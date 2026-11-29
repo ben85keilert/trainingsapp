@@ -1033,6 +1033,9 @@ def kurs_test_view(
         with contextlib.suppress(Exception):
             state.neu_zeichnen()
 
+    #: Material-Knopf und Ebenen-Menü des Fokus in der Titelleiste (P235) — `laeuft` füllt sie
+    fokus_leiste: list[ft.Control] = []
+
     async def zurueck() -> None:
         await page.push_route(zum_kapitel)
 
@@ -1340,7 +1343,7 @@ def kurs_test_view(
 
     def laeuft(e: Einheitslauf, s: Kurstestlauf) -> ft.Control:
         """Der Lauf **ist der Fokus** (Ben, 25.11.2026, `docs/plan_kurs_uebungen.md` §13):
-        derselbe Bildschirm wie beim Üben — Takt · Zeit · Ebenen in einer Zeile, der Balken
+        derselbe Bildschirm wie beim Üben — Takt · Zeit · Bewegung in einer Zeile, der Balken
         der Abschnitte und die Steuerzeile stehen fest oben; darunter rollt, was der Kurs
         dazugibt (Vorgabe, Marke der Anstrengung), die Ebenen, „Eintragen“ und die Sätze."""
         assert e.timer is not None  # `laufender`
@@ -1451,6 +1454,7 @@ def kurs_test_view(
 
         fokus.halt_knopf.on_click = pause
         teile = fokus.bauen(e, lauf)
+        fokus_leiste[:] = fokus.kopf_knoepfe()
         # Was `Fokus.bauen` hinter dem Kopf liefert: Hinweise „bei …“, der Tempo-Regler (Ben,
         # 25.11.2026: „sollte immer dabei sein“ — die Runden des Takts folgen ihm, `anhalten`),
         # die Reihe Video · Bewegung · Herzfrequenz, Kurven, die Zählzeile des Sensors (mit ±1)
@@ -1887,6 +1891,7 @@ def kurs_test_view(
             # steht in der Steuerzeile, wie im Fokus der Übung). Im Ergebnis: ✕ verwirft
             leading=kreuz if stand is not None and stand.phase == ERGEBNIS else None,
             automatically_imply_leading=stand is None or stand.phase == LAEUFT,
+            actions=list(fokus_leiste),
         ),
         padding=0,
         controls=[inhalt],

@@ -243,7 +243,9 @@ Minus oder Nachbearbeitung. Dort die Buttons rein, die man auch in der Normalans
 - **Läufe heute** stehen nur vor und nach dem Lauf, nicht im laufenden Fokus.
 - **Kopf des Fokus:** Takt-Anzeige (kleiner) · Zeit mit Stand · **Ebenen-Knopf** (ein Menü mit
   Haken statt der Chips Takt · Bewegung · HF · Kurve) in einer Zeile; der Tempo-Regler darunter
-  (`components/fokus.py`).
+  (`components/fokus.py`). **Seit 29.11.2026 (P235):** Takt · Zeit mit Stand · **Bewegung**
+  (80 px, ein Tipp zeigt sie groß); Material-Knopf und Ebenen-Menü stehen in der Titelleiste
+  der Ansicht (`Fokus.kopf_knoepfe`), das Begleitvideo in voller Breite als Erstes darunter.
 - **Infotexte** im „i“: unter den Knöpfen (Nächster, Fertig, Abbrechen) und im Kopf der Karte
   „Eintragen“.
 - **Sätze erweitern:** Die Karte zeigt die Knöpfe des Blocks („+10“, „+15“ … aus
@@ -262,7 +264,7 @@ aktivieren“.
 - **Keine Laufleiste im Fokus:** Fokus-Ansichten tragen ``data = FOKUS_ANSICHT``
   (`components/fokus.py`) — die App setzt dort keine Laufleiste ein (`ui/app.py`); das Workout
   zeigt im Lauf auch keine Uhr in der Titelleiste. Nach dem Fokus ist beides wieder da.
-- **Die Uhr steht fest:** Die ersten `fokus.OBEN` Teile (Zeile Takt · Zeit · Ebenen und der
+- **Die Uhr steht fest:** Die ersten `fokus.OBEN` Teile (Zeile Takt · Zeit · Bewegung und der
   Balken) stehen über der scrollenden Spalte — im Timer der Übung und im Workout (dort mit
   Übung und Fortschritt darüber). Beide frischen je Takt den festen Kopf und den Rest auf.
 - **Messung läuft weiter:** `Einheitslauf.stoppt_am_ende("hrv")` — eine mitgestartete Messung

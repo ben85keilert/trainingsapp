@@ -116,6 +116,8 @@ def workout_view(
     # Im Lauf steht oben fest, was jetzt zählt: Übung, Fortschritt und die Uhr des Fokus (Ben,
     # 8.11.2026 spät: „beim Runterscrollen soll die Uhr oben fixiert bleiben“)
     fest = ft.Column(spacing=8)
+    #: Material-Knopf und Ebenen-Menü des Fokus in der Titelleiste (P235) — je Schritt neu gefüllt
+    fokus_leiste = ft.Row(spacing=0, tight=True)
     # „Messung läuft weiter“ ist überall die Vorgabe (Ben, 8.11.2026 spät)
     wahl: dict[str, Any] = {"ohne": None, "noch_einmal": False, "hrv": True, "hrv_beenden": False}
     stand: dict[str, Any] = {
@@ -1403,6 +1405,7 @@ def workout_view(
 
         # -- Uhr, Frage oder Pause ---------------------------------------------------------
         stand["fokus"], stand["ohne_timer"] = None, None
+        fokus_leiste.controls = []
         if s.frage is not None and s.frage.wahl:
             teile.append(antwort_auswahl(teil, s.frage))
         elif s.frage is not None:
@@ -1425,7 +1428,8 @@ def workout_view(
             fokus.halt_knopf.on_click = anhalten
             stand["fokus"] = fokus
             teile.extend(fokus.bauen(e, teil.timer.lauf))
-            stand["oben"] += FOKUS_OBEN  # die Zeile Takt · Zeit · Ebenen und der Balken
+            fokus_leiste.controls = fokus.kopf_knoepfe()
+            stand["oben"] += FOKUS_OBEN  # die Zeile Takt · Zeit · Bewegung und der Balken
         else:
             zeit = ft.Text(dauer_text(int(teil.seit_s())), size=56, weight=ft.FontWeight.W_600)
             stand["ohne_timer"] = zeit
@@ -1860,6 +1864,7 @@ def workout_view(
         k = schluessel()
         stand["schluessel"] = k
         fest.controls = []
+        fokus_leiste.controls = []
         if k[0] == "lauf":
             paar = plan_ablauf.laufender(state, plan.id)
             assert paar is not None
@@ -1876,6 +1881,7 @@ def workout_view(
             inhalt.controls = vorher()
         _auffrischen(fest)
         _auffrischen(inhalt)
+        _auffrischen(fokus_leiste)
 
     def auffrischen() -> None:
         """Je Takt: neu bauen, wenn sich Phase oder Schritt änderten — sonst nur Werte."""
@@ -1920,6 +1926,7 @@ def workout_view(
                     else []
                 ),
                 *([] if im_lauf else [timer_knopf(page, state, "workout")]),
+                *([fokus_leiste] if im_lauf else []),
                 info_knopf(page, "Workout", WORKOUT_MD),
             ],
         ),
@@ -1953,7 +1960,7 @@ def _bed_farbe(erf: bd.Erfuellung) -> str:
     return ft.Colors.SURFACE_CONTAINER_HIGHEST
 
 
-def _auffrischen(spalte: ft.Column) -> None:
+def _auffrischen(spalte: ft.Column | ft.Row) -> None:
     with contextlib.suppress(Exception):  # vor dem ersten Anzeigen
         spalte.update()
 

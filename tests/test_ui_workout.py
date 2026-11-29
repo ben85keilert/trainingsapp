@@ -175,7 +175,10 @@ async def test_workout_start_weich_ueberzeit_weiter_und_ende(umgebung) -> None:
     # des Fokus steht fest oben, außerhalb der scrollenden Spalte
     from trainingsapp.ui.components.fokus import FOKUS_ANSICHT
 
-    assert laufend.data == FOKUS_ANSICHT and len(laufend.appbar.actions) == 1
+    # In der Titelleiste: die Knöpfe des Fokus (hier das Ebenen-Menü, P235) und das „i“
+    assert laufend.data == FOKUS_ANSICHT and len(laufend.appbar.actions) == 2
+    leiste = laufend.appbar.actions[0]
+    assert isinstance(leiste, ft.Row) and [type(x) for x in leiste.controls] == [ft.PopupMenuButton]
     scroll = next(
         x for x in _alle(laufend) if isinstance(x, ft.Column) and x.scroll == ft.ScrollMode.AUTO
     )

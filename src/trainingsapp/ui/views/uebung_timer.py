@@ -981,7 +981,7 @@ def uebung_timer_view(
     # -- Zusammensetzen ---------------------------------------------------------------------------
 
     inhalt = ft.Column(spacing=12)
-    # Im Lauf steht der Kopf des Fokus fest oben — Takt · Zeit · Ebenen und der Balken (Ben,
+    # Im Lauf steht der Kopf des Fokus fest oben — Takt · Zeit · Bewegung und der Balken (Ben,
     # 8.11.2026 spät: „beim Runterscrollen soll die Uhr oben fixiert bleiben“)
     fest = ft.Container(padding=ft.Padding.only(left=16, right=16, top=8), visible=False)
     if laufend is not None:
@@ -1020,6 +1020,8 @@ def uebung_timer_view(
             actions=[
                 *(
                     [
+                        # Material und Ebenen des Fokus (P235: neben der Zeit steht die Bewegung)
+                        *fokus.kopf_knoepfe(),
                         zaehlt_chip,
                         # Die Erklärung der Knöpfe — oben bei den Einstellungen, nicht zwischen
                         # den Knöpfen (Ben, 10.11.2026)

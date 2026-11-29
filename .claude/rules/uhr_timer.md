@@ -24,8 +24,10 @@ Ausgelagert aus `CLAUDE.md` (11.11.2026); dort steht je Absatz die Kurzfassung m
   `person/wdh|skala|auspraegung`, eingetragen erst mit dem Ende des Laufs; Wiederholungen mit
   den Knöpfen des Blocks — **jeder Tipp ein Satz dazu**, „−“ nimmt den letzten zurück
   (`person/wdh` mit `dazu`). Im laufenden Fokus nur, was gerade passiert: keine „Läufe heute“,
-  Erklärungen im „i“ (Titelleiste), Takt · Zeit · Ebenen-Knopf in einer Zeile, die **beim
-  Scrollen oben stehen bleibt** (`fokus.OBEN`) — direkt darunter, ebenfalls fest, die
+  Erklärungen im „i“ (Titelleiste), **Takt · Zeit · Bewegung** in einer Zeile (Ben, 29.11.2026,
+  P235: die Bewegung 80 px klein rechts neben der Zeit, ein Tipp zeigt sie groß —
+  `bewegungsbild.bewegung_gross`; Material-Knopf und Ebenen-Menü stehen dafür in der Titelleiste,
+  `Fokus.kopf_knoepfe`), die **beim Scrollen oben stehen bleibt** (`fokus.OBEN`) — direkt darunter, ebenfalls fest, die
   **Steuerzeile** (`fokus.steuerzeile`, Ben 10.11.2026, §9.4): ⏸ · Fertig · „Wiederholen“ · ⏭ ·
   ✕ in einer Zeile, Pause/Überspringen/Abbrechen nur als Symbol; **„Weiter: …“ und Wege erst
   nach der Übung, dann vorn** (Ben, 15./16.11.2026, §10: als Erstes unter der Steuerzeile; keine
@@ -73,9 +75,11 @@ Ausgelagert aus `CLAUDE.md` (11.11.2026); dort steht je Absatz die Kurzfassung m
 
 - Eine Begleitung, die die App selbst abspielt (`core.material.Material.begleitvideos`), läuft im
   Fokus als Fläche (`Fokus.video_platz`) und **folgt der Uhr** — nur bei einem Wechsel
-  (`_video_nachziehen`), damit ein ⏸ von Hand nicht je Tick überstimmt wird. Video und Bewegung
-  teilen sich die Fläche, das Video geht vor; Ebene `FOKUS_VIDEO`, gespeichert „aus“ als
-  `OHNE_VIDEO` (alte Listen ohne beides: an).
+  (`_video_nachziehen`), damit ein ⏸ von Hand nicht je Tick überstimmt wird. **In voller Breite
+  als Erstes unter dem festen Kopf** (Ben, 29.11.2026, P235: „Videos bleiben breit unter der
+  Uhr“; `fokus.VIDEO_HOEHE`, keine feste Breite) — die Bewegung steht neben der Zeit und bleibt
+  dabei zu sehen (bis dahin 320 × 180 und „entweder oder“); Ebene `FOKUS_VIDEO`, gespeichert
+  „aus“ als `OHNE_VIDEO` (alte Listen ohne beides: an).
 - Videos immer über `components/videospieler.Videospieler` (Knöpfe unter dem Bild, nicht die
   von media_kit, die nach 3 s gehen) — nie `on_position_change` abonnieren (ein Ereignis je Bild).
 - **Spieler** (Ben, 20.11.2026): unter dem Bild Zeitleiste · Knöpfe (⟲ ▶ ⟳ · Schleife ·

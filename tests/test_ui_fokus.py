@@ -27,7 +27,14 @@ from trainingsapp.core.takt import VORLAGEN  # noqa: E402
 from trainingsapp.core.timer import Abschnitt, TimerProfil  # noqa: E402
 from trainingsapp.core.zaehlen import SensorWahl  # noqa: E402
 from trainingsapp.devices.messlauf import Messlauf  # noqa: E402
-from trainingsapp.ui.components.bewegungsbild import Bildfolge, bewegung_im_fokus  # noqa: E402
+from trainingsapp.ui.components.bewegungsbild import (  # noqa: E402
+    HOEHE_GROSS,
+    HOEHE_NEBEN_DER_ZEIT,
+    Bewegungswahl,
+    Bildfolge,
+    bewegung_im_fokus,
+)
+from trainingsapp.ui.components.fokus import VIDEO_HOEHE  # noqa: E402
 from trainingsapp.ui.state import FOKUS_HF, FOKUS_VIDEO, OHNE_VIDEO, AppState  # noqa: E402
 from trainingsapp.ui.views.uebung_timer import uebung_timer_view  # noqa: E402
 
@@ -235,10 +242,76 @@ def _sichtbar(ansicht, ziel) -> bool:
     return all(getattr(c, "visible", True) is not False for c in kette)
 
 
-async def test_begleitvideo_im_fokus_laeuft_mit_der_uhr_statt_der_bewegung(umgebung) -> None:
+async def test_bewegung_steht_neben_der_zeit_und_knoepfe_in_der_titelleiste(umgebung) -> None:
+    """Ben, 29.11.2026 (P235, Entwurf B): „die Simulation wird dezenter … Takt und Simulation
+    ungefähr auf gleicher Höhe“ — Takt links, Zeit in der Mitte, Bewegung rechts in derselben
+    Zeile; Material und Ebenen stehen dafür in der Titelleiste; ein Tipp zeigt die Bewegung
+    groß."""
+    state, uhr, gurt = umgebung
+    u = _kniebeuge(state, bild=True)
+    seite = Seite()
+    basis = f"/uebung/{u.id}"
+    _knopf(uebung_timer_view(seite, state, basis, u), "Starten").on_click()
+    await _sekunden(state, uhr, gurt, 2)
+    fokus = uebung_timer_view(seite, state, basis, u)
+    streifen = next(
+        x
+        for x in _alle(fokus)
+        if isinstance(x, ft.Stack) and x.controls and isinstance(x.controls[0], ft.Image)
+    )
+    # klein und quadratisch — ein Bild des Streifens ist zu sehen
+    assert streifen.width == streifen.height == HOEHE_NEBEN_DER_ZEIT
+    # Die Zeile der Zeit: Takt · Zeit (64) mit Stand · Bewegung — und sonst nichts
+    zeile = next(
+        x
+        for x in _alle(fokus)
+        if isinstance(x, ft.Row) and any(streifen in list(_alle(k)) for k in x.controls)
+    )
+    takt, mitte, bild = zeile.controls
+    assert any(isinstance(x, ft.Text) and x.size == 64 for x in _alle(mitte))
+    assert streifen in list(_alle(bild)) and streifen not in list(_alle(takt))
+    assert not any(isinstance(x, ft.PopupMenuButton | ft.IconButton) for x in _alle(zeile))
+    # Das Ebenen-Menü steht in der Titelleiste
+    assert _ebenen_menue(fokus) in fokus.appbar.actions
+    # Ein Tipp zeigt die Bewegung groß — der Dialog zieht mit dem Ticker nach und meldet sich ab
+    tipp = next(x for x in _alle(bild) if getattr(x, "data", None) == "bewegung_gross")
+    tipp.on_click(None)
+    dialog = seite.dialoge[-1]
+    gross = next(
+        x
+        for x in _alle(dialog)
+        if isinstance(x, ft.Stack) and x.controls and isinstance(x.controls[0], ft.Image)
+    )
+    assert gross.width == gross.height == HOEHE_GROSS
+    assert "bewegung_gross" in state.timer_beobachter
+    state.timer_beobachter["bewegung_gross"]()
+    dialog.on_dismiss(None)
+    assert "bewegung_gross" not in state.timer_beobachter
+    state.einheit.timer.lauf.abbrechen()
+    await _sekunden(state, uhr, gurt, 2)
+
+
+def test_kleine_bewegung_blaettert_nicht_die_grosse_nimmt_sie_mit(tmp_path) -> None:
+    eins, zwei = tmp_path / "a.png", tmp_path / "b.png"
+    eins.write_bytes(STREIFEN)
+    zwei.write_bytes(STREIFEN)
+    klein = Bewegungswahl([str(eins), str(zwei)], hoehe=HOEHE_NEBEN_DER_ZEIT, blaettern=False)
+    assert klein.knopf.visible is False  # neben der Zeit ist kein Platz für „1/2 ›“
+    gross = Bewegungswahl(
+        klein.pfade, hoehe=HOEHE_GROSS, index=klein.index, on_wechsel=klein.gehe_zu
+    )
+    assert gross.knopf.visible is True and gross.zaehler.value == "1/2"
+    gross.weiter()
+    assert gross.zaehler.value == "2/2" and klein.index == 1
+    gross.weiter()
+    assert klein.index == 0
+
+
+async def test_begleitvideo_im_fokus_laeuft_mit_der_uhr_neben_der_bewegung(umgebung) -> None:
     """Ben, 18.11.2026: „Begleitvideos werden noch nicht automatisch im Fokusmodus abgespielt
-    … nicht in voller Bildbreite, aber groß genug … mit Steuerungsbuttons. Überlegen, ob
-    daneben die Animation Sinn macht, eigentlich entweder oder?“"""
+    … mit Steuerungsbuttons.“ Seit 29.11.2026 (P235, Ben: „Videos bleiben breit unter der
+    Uhr“) in voller Breite; die Bewegung steht neben der Zeit und bleibt zu sehen — bis dahin
+    320 breit und „entweder oder“."""
     state, uhr, gurt = umgebung
     u = _kniebeuge(state, bild=True)
     pfad = _begleitvideo(state, u)
@@ -248,20 +321,21 @@ async def test_begleitvideo_im_fokus_laeuft_mit_der_uhr_statt_der_bewegung(umgeb
     await _sekunden(state, uhr, gurt, 2)
     fokus = uebung_timer_view(seite, state, basis, u)
     huelle, video = _spieler(fokus)
-    # Es läuft von selbst, in einer Fläche — nicht über die ganze Breite
+    # Es läuft von selbst — so breit wie die Ansicht (keine feste Breite), in fester Höhe
     assert video.autoplay is True and [m.resource for m in video.playlist] == [pfad]
-    assert huelle.width == 320 and _sichtbar(fokus, huelle)
+    assert huelle.width is None and _sichtbar(fokus, huelle)
+    assert huelle.content.controls[0].height == VIDEO_HOEHE
     # Die Knöpfe stehen unter dem Bild, nicht darüber (die von media_kit gehen nach 3 s weg)
     assert {"video_zurueck", "video_spielen", "video_vor", "video_vollbild"} <= {
         getattr(x, "data", None) for x in _alle(huelle)
     }
-    # Entweder oder: die Bewegung tritt zurück, solange das Video da ist
+    # Die Bewegung bleibt neben der Zeit zu sehen, auch wenn das Video läuft
     streifen = next(
         x
         for x in _alle(fokus)
         if isinstance(x, ft.Stack) and x.controls and isinstance(x.controls[0], ft.Image)
     )
-    assert not _sichtbar(fokus, streifen)
+    assert _sichtbar(fokus, streifen)
     menue = _ebenen_menue(fokus)
     assert [_ebene_text(i) for i in menue.items] == ["Takt", "Bewegung", "Video", "HF", "Kurve"]
 
@@ -285,7 +359,7 @@ async def test_begleitvideo_im_fokus_laeuft_mit_der_uhr_statt_der_bewegung(umgeb
     await ruhe()
     assert knopf.icon == ft.Icons.PLAY_ARROW
 
-    # „Video“ abwählen: die Bewegung kommt zurück — gemerkt je Gerät
+    # „Video“ abwählen: Das Video geht, die Bewegung bleibt — gemerkt je Gerät
     video_eintrag = next(i for i in menue.items if _ebene_text(i) == "Video")
     video_eintrag.content.on_click(None)
     assert FOKUS_VIDEO not in state.fokus_ebenen()

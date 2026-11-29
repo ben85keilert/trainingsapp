@@ -6,7 +6,12 @@ Eine Komponente für den Timer der Übung (`views/uebung_timer.py`) und das Work
 Takt-Animation mit Tempo-Regler, Bild der Bewegung (Bildfolge im Takt), HF-Kachel, die
 **Kurven-Einblendung** (Live-Reihen der letzten `KURVEN_FENSTER_S` Sekunden — HF, RR, RMSSD,
 SDNN, Atemfrequenz, RSA; nur Anzeige, `ui.state.FOKUS_KURVEN`), Zählstand des Sensors, Sätze.
-Die Ebenen Takt · Bewegung · HF · Kurve stehen als Chips oben, gemerkt je Gerät.
+Die Ebenen Takt · Bewegung · Video · HF · Kurve stellt ein Menü um, gemerkt je Gerät.
+
+**Die Zeile der Zeit** (Ben, 29.11.2026, P235): Takt links · Zeit in der Mitte · Bewegung
+rechts, klein und auf der Höhe des Takts (ein Tipp zeigt sie groß). Material-Knopf und
+Ebenen-Menü gehören in die Titelleiste der Ansicht (`kopf_knoepfe`). Das Begleitvideo steht
+darunter in voller Breite, als Erstes im scrollenden Teil — die Bewegung bleibt daneben zu sehen.
 
 **Einmal gebaut** (`bauen`), je Tick zieht `nachziehen` nur Werte nach (V1); die Kurven
 werden höchstens einmal je Sekunde neu gezeichnet — `kurve()` baut je Aufruf ein Diagramm.
@@ -32,7 +37,12 @@ from trainingsapp.core.timer_eintrag import gelaufene_zeiten
 from trainingsapp.devices.einheit import Einheitslauf
 from trainingsapp.devices.zaehlen import ZaehlBaustein
 from trainingsapp.ui.components import zaehl_stand
-from trainingsapp.ui.components.bewegungsbild import Bewegungswahl, bewegung_im_fokus
+from trainingsapp.ui.components.bewegungsbild import (
+    HOEHE_NEBEN_DER_ZEIT,
+    Bewegungswahl,
+    bewegung_gross,
+    bewegung_im_fokus,
+)
 from trainingsapp.ui.components.karte import hinweis
 from trainingsapp.ui.components.kurve import Reihe, kurve
 from trainingsapp.ui.components.takt_anzeige import ZeitMitTakt, takt_gross
@@ -54,8 +64,11 @@ from trainingsapp.ui.state import (
 #: der Fokus zeigt, was jetzt wichtig ist (Ben, 8.11.2026 spät: „Die übergeordneten Läufe
 #: braucht es nicht, die kommen nach dem Fokus wieder rein“)
 FOKUS_ANSICHT = "fokus"
+#: Höhe des Bilds im Begleitvideo — die Breite folgt der Ansicht (Ben, 29.11.2026: „Videos
+#: bleiben breit unter der Uhr“; bis dahin fest 320 × 180)
+VIDEO_HOEHE = 200
 #: So viele Controls vorn in `Fokus.bauen` gehören in den festen Kopf: die Zeile Takt · Zeit ·
-#: Ebenen und der Balken — sie scrollen nicht mit (Ben: „beim Runterscrollen soll die Uhr oben
+#: Bewegung und der Balken — sie scrollen nicht mit (Ben: „beim Runterscrollen soll die Uhr oben
 #: fixiert bleiben“). Direkt darunter setzt der Aufrufer seine `steuerzeile`, ebenfalls fest
 OBEN = 2
 
@@ -237,10 +250,12 @@ class Fokus:
         self.kurven = state.fokus_kurven()
         self.bild_platz = ft.Container()
         self.bildfolge: Bewegungswahl | None = None
-        #: Das Begleitvideo (Ben, 18.11.2026: „sollte automatisch abgespielt sein, nicht in
-        #: voller Bildbreite, aber groß genug … mit Steuerungsbuttons“) — dieselbe Fläche wie die
-        #: Bewegung, es geht ihr vor („entweder oder“); läuft und steht mit der Uhr
-        self.video_platz = ft.Container()
+        #: Das Begleitvideo (Ben, 18.11.2026: „sollte automatisch abgespielt sein … mit
+        #: Steuerungsbuttons“) — läuft und steht mit der Uhr. Seit 29.11.2026 (P235) in voller
+        #: Breite unter dem festen Kopf; die Bewegung steht neben der Zeit und bleibt zu sehen
+        #: (bis dahin teilten sich beide eine Fläche, „entweder oder“)
+        self.video_platz = ft.Container(expand=True)
+        self.video_zeile = ft.Row(controls=[self.video_platz], visible=False)
         self.spieler: Videospieler | None = None
         #: Lief die Uhr beim letzten Nachziehen — das Video folgt nur einem Wechsel
         self._uhr_lief: bool | None = None
@@ -299,6 +314,18 @@ class Fokus:
         if self._lauf is not None:
             takt_gross(self.page, self.state, self._lauf)
 
+    def _bewegung_gross(self) -> None:
+        if self._lauf is not None and self.bildfolge is not None:
+            bewegung_gross(self.page, self.state, self.bildfolge, self._lauf)
+
+    def kopf_knoepfe(self) -> list[ft.Control]:
+        """Material-Knopf (wenn es Material gibt) und Ebenen-Menü für die Titelleiste der
+        Ansicht — erst nach `bauen` (Ben, 29.11.2026, P235: Neben der Zeit steht jetzt die
+        Bewegung, die beiden Knöpfe machten ihr Platz)."""
+        material = getattr(self, "material_control", None)
+        knopf = getattr(self, "ebenen_control", None)
+        return [c for c in (material, knopf) if c is not None]
+
     # -- Ebenen ----------------------------------------------------------------------------
 
     def ebenen_anwenden(self) -> None:
@@ -307,15 +334,13 @@ class Fokus:
         for name, haken in self._haken.items():
             an = name in self.ebenen
             haken.icon = ft.Icons.CHECK_BOX if an else ft.Icons.CHECK_BOX_OUTLINE_BLANK
-        # Video und Bewegung teilen sich die Fläche — das Video geht vor (Ben, 18.11.2026:
-        # „eigentlich entweder oder?“); wer die Bewegung sehen will, wählt „Video“ ab
         self.video_platz.visible = (
             FOKUS_VIDEO in self.ebenen and self.video_platz.content is not None
         )
+        self.video_zeile.visible = self.video_platz.visible
+        # Die Bewegung steht neben der Zeit — auch, wenn ein Video läuft (P235)
         self.bild_platz.visible = (
-            FOKUS_BEWEGUNG in self.ebenen
-            and self.bild_platz.content is not None
-            and not (self.video_platz.visible and self.spieler is not None)
+            FOKUS_BEWEGUNG in self.ebenen and self.bild_platz.content is not None
         )
         self.hf_karte.visible = FOKUS_HF in self.ebenen
         self.kurven_karte.visible = FOKUS_KURVE in self.ebenen
@@ -368,9 +393,9 @@ class Fokus:
         )
 
     def ebenen_knopf(self) -> ft.Control:
-        """Was der Fokus zeigt — Takt · Bewegung · Video · HF · Kurve — als ein Knopf neben der
-        Zeit (Ben, 8.11.2026 spät: „Die Buttons Takt-Bewegung … in einen Button auslagern, der in
-        die gleiche Zeile wie die Zeit kommt“); gemerkt je Gerät. „Video“ nur, wenn die Übung ein
+        """Was der Fokus zeigt — Takt · Bewegung · Video · HF · Kurve — als ein Knopf (Ben,
+        8.11.2026 spät: „Die Buttons Takt-Bewegung … in einen Button auslagern“; seit 29.11.2026
+        in der Titelleiste, `kopf_knoepfe`); gemerkt je Gerät. „Video“ nur, wenn die Übung ein
         Begleitvideo hat. Das Menü bleibt beim Umschalten offen (`_ebene_eintrag`)."""
         self._haken = {}
         self._ebenen_eintraege = {
@@ -388,13 +413,12 @@ class Fokus:
     # -- Begleitvideo ------------------------------------------------------------------------
 
     def _video_einsetzen(self, pfade: list[str], spielen: bool) -> None:
-        """Den Spieler in die Fläche — 320 × 180, nicht über die ganze Breite (Ben)."""
+        """Den Spieler in die Fläche — so breit wie die Ansicht, `VIDEO_HOEHE` hoch (P235)."""
         try:
             self.spieler = Videospieler(
                 pfade,
                 autoplay=spielen,
-                hoehe=180,
-                breite=320,
+                hoehe=VIDEO_HOEHE,
                 schleife=self._video_schleife(pfade),
                 beim_spielen=self._video_getippt,
                 beim_schliessen=self._video_weg,
@@ -464,7 +488,6 @@ class Fokus:
             await link_laden(self.page, self.state, medium, danach)
 
         return ft.Container(
-            width=320,
             padding=ft.Padding.symmetric(horizontal=12, vertical=10),
             border_radius=12,
             bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
@@ -596,8 +619,9 @@ class Fokus:
     # -- Bauen -----------------------------------------------------------------------------
 
     def bauen(self, e: Einheitslauf, lauf: Any) -> list[ft.Control]:
-        """Die Controls des Fokus (ohne Knöpfe — die gehören dem Aufrufer): Chips, Zeit, Stand,
-        Balken, die Reihe Takt · Bewegung · HF, Kurven, Zählstand. Die Sätze stehen danach in
+        """Die Controls des Fokus (ohne Knöpfe — die gehören dem Aufrufer; Material und Ebenen
+        setzt er aus `kopf_knoepfe` in seine Titelleiste): die Zeile Takt · Zeit · Bewegung, Balken,
+        Hinweise „bei …“, Tempo, Video, HF, Kurven, Zählstand. Die Sätze stehen danach in
         `saetze_karte` — der Aufrufer setzt sie hinter seine Karte „Eintragen“."""
         from trainingsapp.ui.components import zaehlen
         from trainingsapp.ui.components.karte import karte
@@ -605,7 +629,14 @@ class Fokus:
 
         self.tempo_platz.content = TempoRegler(self.state, self.key, lauf).control
         self._zonen_laden()
-        bewegung = bewegung_im_fokus(self.state, self.uebung, self.item)
+        bewegung = bewegung_im_fokus(
+            self.state,
+            self.uebung,
+            self.item,
+            hoehe=HOEHE_NEBEN_DER_ZEIT,
+            blaettern=False,
+            on_click=self._bewegung_gross,
+        )
         self.bild_platz.content, self.bildfolge = bewegung if bewegung is not None else (None, None)
         if self.spieler is None and self.video_platz.content is None:
             # Das Begleitvideo startet mit der Uhr (Ben, 18.11.2026) — nicht, wenn sie steht
@@ -638,27 +669,19 @@ class Fokus:
         )
         self.ebenen_anwenden()
         self.saetze_karte = karte(self.saetze_spalte, abstand=0, padding=10)
-        #: Material-Knopf und Ebenen-Menü — für Aufrufer, die die Zeile der Uhr selbst zeichnen
-        #: (der Lauf im Kurs, `views/kurs_testlauf.py`)
+        #: Material-Knopf und Ebenen-Menü — der Aufrufer setzt sie in seine Titelleiste
+        #: (`kopf_knoepfe`)
         self.material_control: ft.Control | None = material
         self.ebenen_control: ft.Control = knopf
         return [
-            # Takt · Zeit (mit Stand) · Material · Ebenen — eine Zeile (8.11.2026 spät)
-            self.uhr.zeile(
-                unter=[self.stand_text],
-                rechts=[*([material] if material is not None else []), knopf],
-            ),
+            # Takt · Zeit (mit Stand) · Bewegung — eine Zeile, Takt und Bewegung auf einer Höhe
+            # (Ben, 29.11.2026, P235)
+            self.uhr.zeile(unter=[self.stand_text], rechts=[self.bild_platz]),
             self.balken_platz,
             self.ereignis_platz,
             self.tempo_platz,
-            ft.Row(
-                alignment=ft.MainAxisAlignment.CENTER,
-                wrap=True,
-                spacing=12,
-                run_spacing=8,
-                vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                controls=[self.video_platz, self.bild_platz, self.hf_karte],
-            ),
+            self.video_zeile,
+            ft.Row(alignment=ft.MainAxisAlignment.CENTER, controls=[self.hf_karte]),
             self.kurven_karte,
             *([karte(*zaehl, abstand=4, padding=10)] if zaehl else []),
         ]

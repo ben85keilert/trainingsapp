@@ -48,6 +48,11 @@ from trainingsapp.ui.state import AppState
 #: Kantenlänge der Kacheln (px) und Höhe des Bilds im „Während“
 KACHEL = 72
 HOEHE_WAEHREND = 180
+#: Im Fokus steht die Bewegung klein rechts neben der Zeit, auf der Höhe des Takts (Ben,
+#: 29.11.2026: „die Simulation wird dezenter … Takt und Simulation ungefähr auf gleicher Höhe“,
+#: P235); ein Tipp zeigt sie groß (`bewegung_gross`)
+HOEHE_NEBEN_DER_ZEIT = 80
+HOEHE_GROSS = 240
 
 
 def bewegungsbild_pfad(state: AppState, uebung: Exercise) -> str | None:
@@ -120,9 +125,12 @@ class Bildfolge:
             self.zeigen(bild_fuer_zeit(self.anzahl, t_s))
 
 
-def _bewegung_control(pfad: str, hoehe: float) -> tuple[ft.Control, Bildfolge | None]:
+def _bewegung_control(
+    pfad: str, hoehe: float, breite: float | None = None
+) -> tuple[ft.Control, Bildfolge | None]:
     """Eine Datei als Bewegung: ein Streifen als `Bildfolge`, sonst das Bild (ein GIF läuft von
-    selbst als Schleife)."""
+    selbst als Schleife). ``breite``: ein Bild, das kein Streifen ist, bleibt in dieser Breite
+    (neben der Zeit nähme ein breites GIF ihr sonst den Platz)."""
     anzahl = 1
     with contextlib.suppress(OSError):
         with open(pfad, "rb") as f:
@@ -134,11 +142,16 @@ def _bewegung_control(pfad: str, hoehe: float) -> tuple[ft.Control, Bildfolge | 
         return folge.control, folge
     return (
         ft.Container(
+            width=breite,
             height=hoehe,
             border_radius=16,
             clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
             content=ft.Image(
-                src=bildquelle(pfad), height=hoehe, fit=ft.BoxFit.CONTAIN, gapless_playback=True
+                src=bildquelle(pfad),
+                width=breite,
+                height=hoehe,
+                fit=ft.BoxFit.CONTAIN,
+                gapless_playback=True,
             ),
         ),
         None,
@@ -148,12 +161,32 @@ def _bewegung_control(pfad: str, hoehe: float) -> tuple[ft.Control, Bildfolge | 
 class Bewegungswahl:
     """Die Bewegungen einer Übung im Fokus (M2, Ben 18.11.2026): zu sehen ist eine — die erste
     ist die Vorgabe (`core.bewegungsbild.bewegungen`); mit mehreren blättert „1/2 ›“ unten
-    rechts weiter. `nachziehen` geht an die Bildfolge, die gerade zu sehen ist."""
+    rechts weiter. `nachziehen` geht an die Bildfolge, die gerade zu sehen ist.
 
-    def __init__(self, pfade: list[str], *, hoehe: float = HOEHE_WAEHREND) -> None:
-        self.pfade, self.hoehe, self.index = pfade, hoehe, 0
+    ``blaettern=False``: ohne den Knopf und quadratisch (die kleine Fassung neben der Zeit —
+    dort blättert die große); ``on_click``: ein Tipp auf das Bild; ``on_wechsel``: nach jedem
+    Blättern, mit der neuen Nummer."""
+
+    def __init__(
+        self,
+        pfade: list[str],
+        *,
+        hoehe: float = HOEHE_WAEHREND,
+        blaettern: bool = True,
+        on_click: Callable[[], Any] | None = None,
+        on_wechsel: Callable[[int], Any] | None = None,
+        index: int = 0,
+    ) -> None:
+        self.pfade, self.hoehe, self.blaettern = pfade, hoehe, blaettern
+        self.index = index % len(pfade)
+        self.on_wechsel = on_wechsel
         self.folge: Bildfolge | None = None
         self.platz = ft.Container()
+        if on_click is not None:
+            self.platz.on_click = lambda _e=None: on_click()
+            self.platz.border_radius = 16
+            self.platz.tooltip = "Bewegung groß zeigen"
+            self.platz.data = "bewegung_gross"
         self.zaehler = ft.Text(size=11, weight=ft.FontWeight.W_500)
         self.knopf = ft.Container(
             content=ft.Row(
@@ -166,7 +199,7 @@ class Bewegungswahl:
             bgcolor=ft.Colors.with_opacity(0.85, ft.Colors.SURFACE_CONTAINER_HIGHEST),
             on_click=self.weiter,
             tooltip="Nächste Bewegung",
-            visible=len(pfade) > 1,
+            visible=blaettern and len(pfade) > 1,
             data="bewegung_weiter",
         )
         self.control = ft.Stack(
@@ -175,11 +208,22 @@ class Bewegungswahl:
         self._zeigen()
 
     def _zeigen(self) -> None:
-        self.platz.content, self.folge = _bewegung_control(self.pfade[self.index], self.hoehe)
+        self.platz.content, self.folge = _bewegung_control(
+            self.pfade[self.index], self.hoehe, None if self.blaettern else self.hoehe
+        )
         self.zaehler.value = f"{self.index + 1}/{len(self.pfade)}"
 
     def weiter(self, _e: Any = None) -> None:
-        self.index = (self.index + 1) % len(self.pfade)
+        self.gehe_zu(self.index + 1)
+        if self.on_wechsel is not None:
+            self.on_wechsel(self.index)
+
+    def gehe_zu(self, index: int) -> None:
+        """Die Bewegung mit dieser Nummer zeigen (über das Ende hinaus von vorn)."""
+        index %= len(self.pfade)
+        if index == self.index:
+            return
+        self.index = index
         self._zeigen()
         with contextlib.suppress(Exception):  # vor dem ersten Anzeigen
             self.control.update()
@@ -209,10 +253,13 @@ def bewegung_im_fokus(
     item: PlanItem | None = None,
     *,
     hoehe: float = HOEHE_WAEHREND,
+    blaettern: bool = True,
+    on_click: Callable[[], Any] | None = None,
 ) -> tuple[ft.Control, Bewegungswahl] | None:
     """Was der Fokus als Bewegung zeigt: die Bewegungen der Übung (`bewegungspfade` — aus der
     Planübung, das eigene Bild, aus dem Paket), sonst die mitgelieferte Folge zur Sensor-Vorlage
-    (Kniebeuge) — ``None`` ohne alles. Eine Bildfolge läuft im Takt, ein GIF als Schleife."""
+    (Kniebeuge) — ``None`` ohne alles. Eine Bildfolge läuft im Takt, ein GIF als Schleife.
+    ``blaettern``, ``on_click``: wie bei `Bewegungswahl`."""
     pfade = bewegungspfade(state, uebung, item)
     if not pfade:
         vorlage = zl.wirksame_wahl(uebung, item).vorlage
@@ -220,8 +267,36 @@ def bewegung_im_fokus(
         if datei is None or not (ASSETS / datei).is_file():
             return None
         pfade = [str(ASSETS / datei)]
-    wahl = Bewegungswahl(pfade, hoehe=hoehe)
+    wahl = Bewegungswahl(pfade, hoehe=hoehe, blaettern=blaettern, on_click=on_click)
     return wahl.control, wahl
+
+
+def bewegung_gross(page: Any, state: AppState, wahl: Bewegungswahl, lauf: Any) -> None:
+    """Die Bewegung groß (ein Tipp auf die kleine neben der Zeit, wie `takt_gross`): ein Dialog,
+    der mit dem Ticker nachzieht und sich beim Schließen abmeldet. Hier wird geblättert
+    („1/2 ›“) — die kleine folgt."""
+    gross = Bewegungswahl(wahl.pfade, hoehe=HOEHE_GROSS, index=wahl.index, on_wechsel=wahl.gehe_zu)
+
+    def nachziehen() -> None:
+        lage = lauf.takt_lage()
+        stand = lauf.stand()
+        gross.nachziehen(
+            lauf.takt_effektiv() if lage else None, lage, stand.abschnitt_s - stand.rest_s
+        )
+
+    def zu(_e: object = None) -> None:
+        state.timer_beobachter.pop("bewegung_gross", None)
+
+    nachziehen()
+    state.timer_beobachter["bewegung_gross"] = nachziehen
+    dialog: ft.AlertDialog = ft.AlertDialog(
+        on_dismiss=zu,
+        content=ft.Container(
+            width=300, height=HOEHE_GROSS, content=gross.control, alignment=ft.Alignment.CENTER
+        ),
+        actions=[ft.TextButton("Schließen", on_click=lambda: schliessen(dialog))],
+    )
+    page.show_dialog(dialog)
 
 
 def bewegungsbild_blatt(
@@ -371,8 +446,8 @@ def bewegungsbild_blatt(
                     ],
                 ),
                 ft.Text(
-                    "Läuft neben der Takt-Anzeige im Timer, als Schleife — nicht synchron zum "
-                    "Takt. App-privat: nie in Paket, Export oder Sync.",
+                    "Steht im Fokus rechts neben der Zeit. Eine Bildfolge läuft im Takt, ein GIF "
+                    "als Schleife. App-privat: nie in Paket, Export oder Sync.",
                     size=12,
                     opacity=0.7,
                 ),
@@ -397,10 +472,13 @@ def bewegungsbild_blatt(
 
 
 __all__ = [
+    "HOEHE_GROSS",
+    "HOEHE_NEBEN_DER_ZEIT",
     "HOEHE_WAEHREND",
     "KACHEL",
     "Bewegungswahl",
     "Bildfolge",
+    "bewegung_gross",
     "bewegung_im_fokus",
     "bewegungsbild_blatt",
     "bewegungsbild_control",

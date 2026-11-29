@@ -9,7 +9,9 @@ im Plan-Editor und über die Übungsseite (Karte „In diesem Plan“, „In Pl�
    holen“ die Felder des Vorrats, die die Übung nicht hat (Ben, 14.10.2026: „die ganze
    Übungsauswahl herholen“). Darunter je eingeschaltetem Parameter eine **Karte**: Chips zum
    Antippen (`components/chips_wahl.py`) und das **Ziel** für diesen Parameter — was „Wie
-   geplant“ einträgt.
+   geplant“ einträgt. Unter einem Ziel mit einer Zahl **„Steigern …“** (Ben, 29.11.2026, P234,
+   Skizze C4): ein Blatt, das das Ziel einmal um eine Zahl oder Prozent erhöht — ein Rechner
+   fürs Ziel, keine Automatik; gespeichert wird wie immer mit „Speichern“.
 2. **Varianten** (P58) — beim Eintragen zeigen oder nicht; sie gehören der Übung. Dazu die
    Ziel-Variante.
 3. **Uhr und Timer** — Uhr wie die Übung, an oder aus; Timer wie die Übung oder ein anderer nur
@@ -45,6 +47,7 @@ import flet as ft
 
 from trainingsapp.core import ablauf as ab
 from trainingsapp.core import medien_stellen as ms
+from trainingsapp.core import steigern as st
 from trainingsapp.core import varianten as var
 from trainingsapp.core import weg_eingabe
 from trainingsapp.core import zaehlen as zl
@@ -98,6 +101,7 @@ from trainingsapp.ui import paketdatei
 from trainingsapp.ui.components import editor_reiter as er
 from trainingsapp.ui.components import medium_dazu, titelbild_blatt
 from trainingsapp.ui.components.abschnitt_editor import AbschnittEditor
+from trainingsapp.ui.components.blatt import blatt_spalte
 from trainingsapp.ui.components.chips_wahl import chips_zeile
 from trainingsapp.ui.components.dialoge import Nachher, schliessen
 from trainingsapp.ui.components.editor_reiter import editor_reiter
@@ -940,9 +944,102 @@ def plan_einstellen(
             on_select=umschalter(f.key),
         )
 
+    def steigern_oeffnen(f: FieldSpec) -> None:
+        """Das Blatt „Steigern“ (Skizze C4): eine Zahl, die Einheit des Feldes oder „%“, die
+        Vorschau „von … auf …“ — „Übernehmen“ setzt das Ziel im Formular, einmal."""
+        ziel_werte()
+        alt = ziel_gemerkt.get(f.key)
+        einheit = st.um_text(st.Schritt(f.key, 1), f).removeprefix("+1").strip()
+        stand: dict[str, str] = {"um": "", "einheit": ""}
+        zahl = ft.TextField(
+            label="um",
+            width=110,
+            prefix="+ ",
+            keyboard_type=ft.KeyboardType.NUMBER,
+            autofocus=True,
+            data="ziel_steigern_um",
+        )
+        vorschau = ft.Text("", size=15, data="ziel_steigern_vorschau")
+        uebernehmen = ft.FilledButton(
+            "Übernehmen", icon=ft.Icons.CHECK, disabled=True, data="ziel_steigern_ok"
+        )
+        einheiten = ft.Row(spacing=6)
+        blatt: ft.BottomSheet
+
+        def schritt() -> st.Schritt | None:
+            try:
+                um = float(str(zahl.value or "").replace(",", ".").strip())
+            except ValueError:
+                return None
+            return st.Schritt(f.key, min(um, st.MAX_UM), stand["einheit"]) if um > 0 else None
+
+        def rechnen(_e: Any = None) -> None:
+            s = schritt()
+            neu = st.wert_steigern(alt, s, f) if s is not None else alt
+            vorschau.value = st.ziel_text(f, alt, neu, s) if s is not None else ""
+            uebernehmen.disabled = s is None or neu == alt
+            einheiten.controls = [
+                ft.Chip(
+                    label=ft.Text(wort),
+                    selected=stand["einheit"] == wert,
+                    show_checkmark=False,
+                    on_select=lambda _e=None, w=wert: einheit_setzen(w),
+                    data=("ziel_steigern_einheit", wert),
+                )
+                for wert, wort in (("", einheit or "Zahl"), (st.PROZENT, "%"))
+            ]
+            for c in (vorschau, uebernehmen, einheiten):
+                with contextlib.suppress(Exception):
+                    c.update()
+
+        def einheit_setzen(wert: str) -> None:
+            stand["einheit"] = wert
+            rechnen()
+
+        def nehmen(_e: Any = None) -> None:
+            s = schritt()
+            if s is None:
+                return
+            ziel_werte()  # die anderen Ziele aus ihren Feldern, bevor neu gezeichnet wird
+            ziel_formulare.pop(f.key, None)  # … dieses nicht: sein Feld hält noch den alten Wert
+            ziel_gemerkt[f.key] = st.wert_steigern(alt, s, f)
+            schliessen(blatt)
+            neu_zeichnen()
+
+        zahl.on_change = rechnen
+        uebernehmen.on_click = nehmen
+        rechnen()
+        blatt = ft.BottomSheet(
+            show_drag_handle=True,
+            scrollable=True,
+            data="ziel_steigern_blatt",
+            content=blatt_spalte(
+                [
+                    ft.Text("Steigern", size=20, weight=ft.FontWeight.W_500),
+                    ft.Row(
+                        spacing=12,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[ft.Text(f.label, size=15, expand=True), zahl, einheiten],
+                    ),
+                    vorschau,
+                ],
+                [
+                    ft.Row(
+                        alignment=ft.MainAxisAlignment.END,
+                        controls=[
+                            ft.TextButton("Abbrechen", on_click=lambda _e=None: schliessen(blatt)),
+                            uebernehmen,
+                        ],
+                    )
+                ],
+                geschaetzt=200,
+            ),
+        )
+        page.show_dialog(blatt)
+
     def ziel_teil(f: FieldSpec) -> ft.Control | None:
         """Das Ziel dieses Parameters — mit Schild „nur hier“, wenn es vom Ziel der Übung
-        abweicht."""
+        abweicht; darunter „Steigern …“, wenn das Ziel eine Zahl trägt (P234)."""
         felder = ziel_spec(ResultSpec(fields=[f])).fields
         if not felder:
             return None
@@ -956,12 +1053,31 @@ def plan_einstellen(
         eigen = ziel_bereinigen({f.key: ziel_gemerkt.get(f.key)}, ResultSpec(fields=[f])) != (
             ziel_bereinigen({f.key: uebung.default_target.get(f.key)}, ResultSpec(fields=[f]))
         )
-        return ft.Row(
+        zeile = ft.Row(
             spacing=8,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
             controls=[
                 ft.Container(expand=True, content=form.control),
                 schild(eigen, ziel_zuruecksetzer(f.key) if eigen else None),
+            ],
+        )
+        if not st.steigerbar(f) or ziel_gemerkt.get(f.key) in (None, "", []):
+            return zeile
+        return ft.Column(
+            spacing=0,
+            tight=True,
+            controls=[
+                zeile,
+                ft.Row(
+                    controls=[
+                        ft.TextButton(
+                            "Steigern …",
+                            icon=ft.Icons.TRENDING_UP,
+                            on_click=lambda _e=None: steigern_oeffnen(f),
+                            data=("ziel_steigern", f.key),
+                        )
+                    ]
+                ),
             ],
         )
 

@@ -436,3 +436,37 @@ def test_im_plan_einstellen_timer_zeile_und_editor_im_fenster(page, state) -> No
     assert eigen is not None and eigen.name == "Planke 30/15 (Testplan)"
     assert eigen.abschnitte[0].zaehlt is False
     assert state.uebungen.laden(uebung.id).timer[0].get("abschnitte")[0].get("zaehlt") is None
+
+
+def test_im_plan_einstellen_ziel_steigern(page, state) -> None:
+    """P234 (Skizze C4): „Steigern …“ unter dem Ziel — ein Rechner fürs Ziel, einmal
+    angewandt; ohne Zahl lässt er sich nicht übernehmen; gespeichert wird mit „Speichern“."""
+    from trainingsapp.ui.views.plan_einstellen import plan_einstellen
+
+    uebung = _uebung(state)  # Haltezeit 3 × 45 s
+    plan, item = _plan(state, uebung)
+    ansicht = plan_einstellen(page, state, plan, item, uebung)
+
+    def mit(c, data):
+        return next(x for x in _alle(c) if getattr(x, "data", None) == data)
+
+    _klick(mit(ansicht, ("ziel_steigern", "hold")))
+    blatt = page.dialoge[-1]
+    ok = mit(blatt, "ziel_steigern_ok")
+    assert ok.disabled is True  # ohne Zahl nichts zu übernehmen
+    zahl = mit(blatt, "ziel_steigern_um")
+    zahl.value = "10"
+    zahl.on_change(None)
+    _klick(mit(blatt, ("ziel_steigern_einheit", "%")))
+    vorschau = mit(blatt, "ziel_steigern_vorschau").value
+    assert vorschau.startswith("Haltezeit von ") and vorschau.endswith("(+10 %)"), vorschau
+    assert ok.disabled is False
+    _klick(ok)
+    _klick(
+        next(
+            x
+            for x in _alle(ansicht)
+            if isinstance(x, ft.TextButton | ft.FilledButton) and x.content == "Speichern"
+        )
+    )
+    assert state.plaene.item_laden(item.id).target == {"hold": [50, 50, 50]}  # 49,5 → 50

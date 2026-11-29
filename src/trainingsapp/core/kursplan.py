@@ -48,6 +48,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Final
 
 from . import ablauf as ab
+from . import steigern as st
 from .bedingung import Bedingung
 from .kursbloecke import (
     FRAGE,
@@ -72,10 +73,11 @@ from .kursbloecke import (
 )
 from .kurse import Kapitel, Kurs, Kursplan, PlanVorlage, plan_aus_vorlage
 from .kurstest import SKALA_NAME, herkunft, skala_name, uhr_fuer, vorgabe_fuer
-from .models import Plan, PlanItem
+from .models import Exercise, Plan, PlanItem, new_id
 from .result_spec import FieldSpec, FieldType, ResultSpec, vorrat_feld, wert_text
 from .takt import AUS, Takt
 from .timer import TimerProfil
+from .uebung_timer import plan_timer, timer_fuer
 
 if TYPE_CHECKING:
     from .pakete import PaketPlan
@@ -110,6 +112,10 @@ EINSTELLEN: Final = "einstellen"
 #: (``plan_tauschen``) — Ben, 23.11.2026, `docs/plan_kurs_uebungen.md` §11.3 Punkt 3
 ENTFERNEN: Final = "entfernen"
 TAUSCHEN: Final = "tauschen"
+#: das Ziel oder den Timer einer Planübung **steigern** (``plan_einstellen`` mit ``steigern``;
+#: Ben, 29.11.2026, P234) — nur in der ID der Zeile (``<block>#steigern.<was>``), die Art ist
+#: `ZIEL` bzw. `TIMER`
+STEIGERN: Final = "steigern"
 
 #: Die Marke des Plans selbst im Kurs-Stand
 DER_PLAN: Final = ""
@@ -120,6 +126,9 @@ GRUNDLAGE: Final = "g:"
 KursStand = dict[str, dict[str, Any]]
 #: ``(Übung, Feldschlüssel)`` → das Feld, wie die Übung es nennt — ``None``: aus dem Vorrat
 Feldsuche = Callable[[str, str], FieldSpec | None]
+#: ID → die Übung (ihr Ziel und ihre Timer — wovon ein Schritt ausgeht, wenn die Planübung
+#: der Übung folgt) — ``None``: unbekannt
+Uebungssuche = Callable[[str], Exercise | None]
 
 _WAHL_FEHLT: Final = "Triff zuerst deine Auswahl."
 #: Was an einer Marke gilt, an der der Kurs nie etwas gesetzt hat
@@ -311,6 +320,7 @@ def aenderungen(
     zusatz: Mapping[str, str] | None = None,
     planwerte: Mapping[str, Planwert] | None = None,
     antworten: Mapping[str, Gegeben] | None = None,
+    uebung_von: Uebungssuche | None = None,
 ) -> list[Aenderung]:
     """Die Zeilen „Das ändert sich an deinem Plan“ zu den Bausteinen **eines** Kapitels.
 
@@ -329,6 +339,9 @@ def aenderungen(
         zusatz: je Test (`wert_schluessel`), wie er gemacht wurde — für die Herkunft.
         planwerte: je Test (`wert_schluessel`) der **Wert für den Plan**, den die Person
             gewählt hat (W3, Ben 17.11.2026) — er ist das Ziel, statt Testwert × Faktor.
+        antworten: die gespeicherten Antworten (für ``wenn``).
+        uebung_von: ID → Übung — wovon ein Schritt (``steigern``) ausgeht, wenn die
+            Planübung der Übung folgt: ihr Ziel, ihr Timer. Ohne: nur, was im Plan steht.
 
     Ein ``plan_uebung`` ergibt eine Zeile „… kommt dazu“ und je Angabe (Ziel, Parameter,
     Timer, Takt) eine eigene — jede lässt sich einzeln abwählen:
@@ -443,9 +456,36 @@ Plan. | anker_fehlt
     ([], ['uebernommen'])
     >>> [z.stand for z in aenderungen(leer, eins, {}, {}, lstand, namen)]  # kommt nicht wieder
     ['uebernommen']
+
+    **Steigern** (``plan_einstellen`` mit ``steigern``; Ben, 29.11.2026, P234): Der Schritt
+    geht vom Wert im Plan der Person aus — auch von ihrem eigenen; je Feld eine Zeile, die
+    Schritte am Timer in einer. Übernommen gilt er nie wieder:
+
+    >>> steig = [Block(PLAN_EINSTELLEN, id="s", an="b1",
+    ...                steigern=[st.Schritt("hold", 10, st.PROZENT)])]
+    >>> zeigen(aenderungen(basis, steig, {}, {}, bstand, namen))
+    s#steigern.hold | Planke: Haltezeit 60 s → 66 s (+10 %) | aus dem Kurs | neu
+    >>> eigen = copy.deepcopy(basis)
+    >>> eigen.items[0].target = {"hold": 45}
+    >>> zeigen(aenderungen(eigen, steig, {}, {}, bstand, namen))
+    s#steigern.hold | Planke: Haltezeit 45 s → 50 s (+10 %) | aus dem Kurs | neu
+    >>> hoch, hstand = anwenden(basis, steig, {}, {}, {"s#steigern.hold"}, (), bstand)
+    >>> hoch.items[0].target, [z.stand for z in aenderungen(hoch, steig, {}, {}, hstand, namen)]
+    ({'hold': 66}, ['uebernommen'])
     """
     lauf = _Lauf(
-        plan, bloecke, werte, wahl, kurs_stand, namen, feld_von, bezug, zusatz, planwerte, antworten
+        plan,
+        bloecke,
+        werte,
+        wahl,
+        kurs_stand,
+        namen,
+        feld_von,
+        bezug,
+        zusatz,
+        planwerte,
+        antworten,
+        uebung_von=uebung_von,
     )
     # Zur Vorschau gilt jede neue Zeile als gewählt: Ein Baustein darf sich auf die Planübung
     # eines Bausteins davor beziehen, auch wenn beide noch nicht übernommen sind
@@ -469,13 +509,14 @@ def anwenden(
     zusatz: Mapping[str, str] | None = None,
     planwerte: Mapping[str, Planwert] | None = None,
     antworten: Mapping[str, Gegeben] | None = None,
+    uebung_von: Uebungssuche | None = None,
 ) -> tuple[Plan, KursStand]:
     """Wendet die gewählten Zeilen an — und nur sie. ``gewaehlt`` sind ihre IDs
     (`Aenderung.id`); eine Zeile, in der der Plan abweicht, gilt nur, wenn ihre ID auch in
     ``trotz`` steht („Vorschlag übernehmen“). Zurück kommen der neue Plan — eine Kopie, die
     Eingabe bleibt, wie sie ist — und der fortgeschriebene Kurs-Stand. ``namen``, ``feld_von``
-    ``bezug``, ``zusatz`` und ``planwerte`` wie bei `aenderungen` (``namen=None``: jede Übung
-    gilt als vorhanden).
+    ``bezug``, ``zusatz``, ``planwerte``, ``antworten`` und ``uebung_von`` wie bei
+    `aenderungen` (``namen=None``: jede Übung gilt als vorhanden).
 
     ``lassen`` sind die Zeilen, in denen der Plan abweicht und die Person **ihren Wert
     lässt**: Sie werden im Kurs-Stand als erledigt vermerkt, ohne den Plan zu ändern — sonst
@@ -528,7 +569,18 @@ def anwenden(
     ['uebernommen']
     """
     lauf = _Lauf(
-        plan, bloecke, werte, wahl, kurs_stand, namen, feld_von, bezug, zusatz, planwerte, antworten
+        plan,
+        bloecke,
+        werte,
+        wahl,
+        kurs_stand,
+        namen,
+        feld_von,
+        bezug,
+        zusatz,
+        planwerte,
+        antworten,
+        uebung_von=uebung_von,
     )
     bleibt = set(lassen)
     ja, auch = set(gewaehlt), set(trotz) - bleibt
@@ -595,8 +647,13 @@ class _Lauf:
         zusatz: Mapping[str, str] | None = None,
         planwerte: Mapping[str, Planwert] | None = None,
         antworten: Mapping[str, Gegeben] | None = None,
+        *,
+        uebung_von: Uebungssuche | None = None,
     ) -> None:
         self.plan = copy.deepcopy(plan)
+        #: ID → Übung — wovon ein Schritt (``steigern``) ausgeht, wenn die Planübung der Übung
+        #: folgt (ihr Ziel, ihr Timer)
+        self.uebung_von = uebung_von
         #: die gespeicherten Antworten — worauf ``wenn`` an einem Baustein schaut
         self.antworten = antworten or {}
         self.stand: KursStand = {
@@ -1148,7 +1205,12 @@ class _Lauf:
 
     def _einstellen(self, b: Block) -> None:
         an_uebung = bool(
-            b.ziel or b.ziel_aus or b.felder is not None or b.timer or b.takt is not None
+            b.ziel
+            or b.ziel_aus
+            or b.felder is not None
+            or b.timer
+            or b.takt is not None
+            or b.steigern
         )
         if b.an and an_uebung:
             gruppe = self._gruppe(b.an)
@@ -1168,16 +1230,20 @@ class _Lauf:
                 )
             for item in gruppe:
                 marke = item.kurs_marke
+                zusatz = f":{marke}" if len(gruppe) > 1 else ""
+                # die Planübung kommt erst mit dieser Karte dazu: nur mit ihrer Zeile
+                braucht = marke if marke in self.frisch else ""
                 self._werte(
                     b,
                     item,
                     marke,
                     item.exercise_id,
                     basis=b.id,
-                    zusatz=f":{marke}" if len(gruppe) > 1 else "",
-                    # die Planübung kommt erst mit dieser Karte dazu: nur mit ihrer Zeile
-                    braucht=marke if marke in self.frisch else "",
+                    zusatz=zusatz,
+                    braucht=braucht,
                 )
+                if b.steigern:
+                    self._steigern(b, item, zusatz, braucht)
         plan = self.plan
 
         def am_plan(art: str, neu: Any, text: str, unter: str = "aus dem Kurs") -> None:
@@ -1202,6 +1268,106 @@ class _Lauf:
             am_plan(UEBERGANG, b.uebergang, b.uebergang, hinweis)
         if b.pause_ohne_timer is not None:
             am_plan(PAUSE, b.pause_ohne_timer, "an" if b.pause_ohne_timer else "aus")
+
+    # -- steigern (Ben, 29.11.2026, P234) --------------------------------------------------------
+
+    def _steigern(self, b: Block, item: PlanItem, zusatz: str, braucht: str) -> None:
+        """Die Schritte eines ``plan_einstellen`` an einer Planübung: je Feld des Ziels eine
+        Zeile, die Schritte am Timer zusammen in einer (Skizze C3) — jede einzeln abwählbar.
+
+        **Vom Wert im Plan der Person** (Ben, 29.11.2026, Frage 1): Ausgang ist, was jetzt an
+        der Planübung steht — auch ihr eigener Wert; folgt sie der Übung, deren Ziel bzw. Timer
+        (``uebung_von``). Darum weicht hier nie etwas ab. **Einmal:** Ist die Zeile übernommen,
+        steht sie im Kurs-Stand als erledigt und wird nie wieder angeboten — ein Neuaufbau
+        schlägt nichts noch einmal auf. Mehrere Kapitel steigern nacheinander.
+
+        Ein Timer aus der Bibliothek (Vermerk) oder der Timer der Übung bzw. des Plans steigt
+        nie selbst: Die Planübung bekommt eine **eigene Kopie** (neue ID, ohne Vermerk), die
+        steigt (`docs/plan_timer_zuordnen.md`)."""
+        marke, uebung = item.kurs_marke, item.exercise_id
+        name = self._name(uebung)
+        erledigt = self._erledigt(marke)
+        vorlage = self.uebung_von(uebung) if self.uebung_von is not None else None
+        for s in b.steigern:
+            if s.am_timer:
+                continue
+            zid = f"{b.id}#{STEIGERN}.{s.was}{zusatz}"
+            feld = self._feld(uebung, s.was)
+            if zid in erledigt:
+                titel = f"{name}: {feld.label} {st.um_text(s, feld)}"
+                self._zeile(Aenderung(zid, b.id, ZIEL, titel, "steht in deinem Plan", UEBERNOMMEN))
+                continue
+            bisher = (
+                dict(item.target)
+                if item.target is not None
+                else dict(vorlage.default_target)
+                if vorlage is not None
+                else {}
+            )
+            if s.was not in bisher or not st.steigerbar(feld):
+                titel = f"{name}: {feld.label} {st.um_text(s, feld)}"
+                unter = "Im Plan steht dafür kein Ziel — nichts zu steigern."
+                self._zeile(Aenderung(zid, b.id, ZIEL, titel, unter, ENTFAELLT))
+                continue
+            neu = st.ziel_steigern(bisher, [s], {s.was: feld}.__getitem__)
+            titel = f"{name}: {st.ziel_text(feld, bisher[s.was], neu[s.was], s)}"
+            if neu == bisher:  # das Runden verschluckt den Schritt — gesagt, nicht still
+                self._zeile(Aenderung(zid, b.id, ZIEL, titel, "aus dem Kurs", ENTFAELLT))
+                continue
+            zeile = Aenderung(zid, b.id, ZIEL, titel, "aus dem Kurs", NEU, braucht=braucht)
+            if self._zeile(zeile):
+                item.target = neu
+                self._merken(marke, zid)[ZIEL] = _als_stand(ZIEL, neu)
+        am_timer = [s for s in b.steigern if s.am_timer]
+        if am_timer:
+            self._timer_steigern(b, item, zusatz, braucht, am_timer, vorlage)
+
+    def _timer_steigern(
+        self,
+        b: Block,
+        item: PlanItem,
+        zusatz: str,
+        braucht: str,
+        schritte: Sequence[st.Schritt],
+        vorlage: Exercise | None,
+    ) -> None:
+        marke, name = item.kurs_marke, self._name(item.exercise_id)
+        zid = f"{b.id}#{STEIGERN}.timer{zusatz}"
+        if zid in self._erledigt(marke):
+            titel = f"{name}: Timer gesteigert"
+            self._zeile(Aenderung(zid, b.id, TIMER, titel, "steht in deinem Plan", UEBERNOMMEN))
+            return
+        eigen = _lesen(item, TIMER)
+        bisher = TimerProfil.aus_dict(dict(eigen)) if eigen else None
+        # ohne eigenen Timer gilt der der Übung (oder des Plans) — er wird zur eigenen Kopie
+        kopie = bisher is None or bool(bisher.bibliothek)
+        if bisher is None:
+            bisher = (
+                timer_fuer(vorlage, self.plan, item)
+                if vorlage is not None
+                else plan_timer(self.plan)
+            )
+        if bisher is None or bisher.ist_stoppuhr or bisher.ohne_uhr:
+            titel = f"{name}: Timer steigern"
+            unter = "Die Übung hat hier keinen Timer — nichts zu steigern."
+            self._zeile(Aenderung(zid, b.id, TIMER, titel, unter, ENTFAELLT))
+            return
+        neu = st.timer_steigern(bisher, schritte)
+        text = st.timer_text(bisher, neu, schritte)
+        if not text:
+            titel = f"{name}: Timer „{bisher.anzeigename}“"
+            unter = "Den Abschnitt gibt es in diesem Timer nicht — nichts zu steigern."
+            self._zeile(Aenderung(zid, b.id, TIMER, titel, unter, ENTFAELLT))
+            return
+        if kopie:
+            neu.id, neu.bibliothek, neu.bibliothek_stand = new_id(), "", ""
+            neu.name = f"{bisher.anzeigename} ({name})"
+        titel = f"{name}: {text}"
+        unter = "eigener Timer für diesen Plan" if kopie else "aus dem Kurs"
+        zeile = Aenderung(zid, b.id, TIMER, titel, unter, NEU, braucht=braucht)
+        if self._zeile(zeile):
+            _setzen(item, TIMER, neu.als_dict())
+            self._merken(marke, zid)[TIMER] = _als_stand(TIMER, neu.als_dict())
 
     # -- plan_weg ------------------------------------------------------------------------------
 
@@ -1589,6 +1755,7 @@ __all__ = [
     "OFFEN",
     "PAUSE",
     "STAENDE",
+    "STEIGERN",
     "TAKT",
     "TIMER",
     "UEBERGANG",
@@ -1600,6 +1767,7 @@ __all__ = [
     "Aenderung",
     "Feldsuche",
     "KursStand",
+    "Uebungssuche",
     "aenderungen",
     "anwenden",
     "grundplan",

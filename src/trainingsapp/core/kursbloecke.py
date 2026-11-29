@@ -62,6 +62,7 @@ from typing import Any, Final
 
 from . import ablauf as ab
 from .models import Media, medium_aus_dict, new_id
+from .steigern import Schritt, schritte_dict, schritte_lesen
 from .takt import AUS, Takt
 from .timer import TimerProfil, ohne_verweise
 
@@ -558,6 +559,10 @@ class Block:
     uebergang: str = ""
     #: ``plan_einstellen``: „Pause nach Übungen ohne Timer“ — ``None`` = keine Angabe
     pause_ohne_timer: bool | None = None
+    #: ``plan_einstellen`` an einer Planübung: das Ziel **steigern** — um feste Werte oder
+    #: Prozent, je Feld, je Abschnitt des Timers, die Runden (Ben, 29.11.2026, P234,
+    #: `core.steigern`). Vom Wert im Plan der Person aus, einmal (`core.kursplan`)
+    steigern: list[Schritt] = field(default_factory=list)
     #: ``plan_weg``: von welcher Planübung zu welcher (Marken) — ``zu`` auch `ZU_ENDE`
     von: str = ""
     zu: str = ""
@@ -715,6 +720,8 @@ class Block:
                 d["uebergang"] = self.uebergang
             if self.pause_ohne_timer is not None:
                 d["pause_ohne_timer"] = self.pause_ohne_timer
+            if self.an and self.steigern:
+                d["steigern"] = schritte_dict(self.steigern)
         if self.art == PLAN_WEG:
             d["von"], d["zu"] = self.von, self.zu
             if self.kante:
@@ -769,6 +776,13 @@ class Block:
         >>> e.an, e.uebergang, e.takt.leer
         ('', 'hart', True)
         >>> Block.from_dict({"art": "plan_einstellen", "an": "p"}) is None
+        True
+        >>> s = Block.from_dict({"art": "plan_einstellen", "an": "p",
+        ...                      "steigern": [{"was": "hold", "um": 10, "einheit": "%"}]})
+        >>> s.steigern, s.to_dict()["steigern"]
+        ([Schritt(was='hold', um=10.0, einheit='%')], [{'was': 'hold', 'um': 10, 'einheit': '%'}])
+        >>> am_plan = {"art": "plan_einstellen", "steigern": [{"was": "hold", "um": 5}]}
+        >>> Block.from_dict(am_plan) is None  # am Plan selbst steigt nichts
         True
         >>> w = Block.from_dict({"art": "plan_weg", "von": "p", "zu": "Ende",
         ...                      "kante": {"ausloeser": "zeit", "pflicht": 1, "von": "x"}})
@@ -896,6 +910,8 @@ class Block:
             block.uebergang = uebergang if uebergang in (HART, WEICH) else ""
             pause = roh.get("pause_ohne_timer")
             block.pause_ohne_timer = pause if isinstance(pause, bool) else None
+            # steigern gibt es nur an einer Planübung — am Plan selbst stiege nichts
+            block.steigern = schritte_lesen(roh.get("steigern")) if block.an else []
         if art in (PLAN_UEBUNG, PLAN_EINSTELLEN):
             block.ziel_aus = _marke(roh.get("ziel_aus"))
             ziel = roh.get("ziel")
@@ -969,11 +985,12 @@ class Block:
 
     @property
     def stellt_ein(self) -> bool:
-        """Trägt der Baustein eine Angabe zu Ziel, Parametern, Timer, Takt, Übergang oder
-        Pause? Ein ``plan_einstellen`` ohne eine davon gibt es nicht."""
+        """Trägt der Baustein eine Angabe zu Ziel, Steigerung, Parametern, Timer, Takt,
+        Übergang oder Pause? Ein ``plan_einstellen`` ohne eine davon gibt es nicht."""
         return bool(
             self.ziel
             or self.ziel_aus
+            or (self.an and self.steigern)
             or self.felder is not None
             or self.timer
             or self.takt is not None

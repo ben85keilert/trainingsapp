@@ -87,10 +87,11 @@ FORMAT = "trainingsapp-uebungspaket"
 #: Höchste Formatversion, die diese App liest — 2 seit es Kurse gibt (``kurse``), 3 mit
 #: Plänen, 4 mit Dateien (ZIP, U3), 5 mit Ergänzungen (U5), 6 mit Kursplan und Bausteinen
 #: (``kurse[].kursplan``, ``plan_*``-Blöcke), 7 mit Fragen, die Antworten zum Antippen haben
-#: (``ablauf.fragen[].art``: Ja/Nein, Auswahl — Ben, 17.11.2026). Geschrieben wird immer die
-#: kleinste, die der Inhalt braucht (`noetige_version`): eine Datei ohne Kurse weiter als
-#: Version 1
-FORMAT_VERSION = 9
+#: (``ablauf.fragen[].art``: Ja/Nein, Auswahl — Ben, 17.11.2026), 8 „Übung machen“, 9
+#: Bewegungssensor und Ziel neben dem Test, 10 ``steigern`` am Baustein „Einstellen“ (Ben,
+#: 29.11.2026, P234). Geschrieben wird immer die kleinste, die der Inhalt braucht
+#: (`noetige_version`): eine Datei ohne Kurse weiter als Version 1
+FORMAT_VERSION = 10
 
 #: Namensraum der UUIDv5-IDs — derselbe wie für den Seed vor den Paketen.
 #: Einmal gewählt, nie ändern, sonst bekäme jede Übung eine neue ID.
@@ -1735,6 +1736,21 @@ def nutzt_ziel_neben_test(kurs: Kurs) -> bool:
     return any(bool(b.ziel_aus and b.ziel) for kap in kurs.kapitel for b in kap.bloecke)
 
 
+def nutzt_steigern(kurs: Kurs) -> bool:
+    """Steigert ein Baustein „Einstellen“ ein Ziel oder einen Timer (``steigern``; Ben,
+    29.11.2026, P234, Formatversion 10)? Eine App mit Formatversion 9 ließe den Schritt still
+    fallen — sie lehnt die Datei darum ab.
+
+    >>> from trainingsapp.core.steigern import Schritt
+    >>> def kurs(*schritte):
+    ...     block = Block("plan_einstellen", id="s", an="b1", steigern=list(schritte))
+    ...     return Kurs(name="K", kapitel=[Kapitel(titel="A", bloecke=[block])])
+    >>> nutzt_steigern(kurs()), nutzt_steigern(kurs(Schritt("reps", 10)))
+    (False, True)
+    """
+    return any(b.steigern for kap in kurs.kapitel for b in kap.bloecke)
+
+
 def nutzt_antworten(kurse: Iterable[Kurs], plaene: Iterable[PaketPlan]) -> bool:
     """Steht in einem Plan des Pakets — oder in einer Plan-Vorlage eines Kurses (Kapitelplan,
     Vorlage des Kursplans) — ein Ablauf mit einer Frage, die Antworten zum Antippen hat
@@ -1761,8 +1777,8 @@ def noetige_version(
     Antworten zum Antippen hat (`nutzt_antworten`) · 8 „Übung machen“ im Kurs: Medien,
     Fragen, Sensor am Lauf, Bedingungen, neue Bausteine (`nutzt_uebung_machen`) · 9 der
     Bewegungssensor als Startbedingung eines Laufs (`nutzt_bewegungssensor`) oder ein festes
-    Ziel neben dem Ziel aus einem Test (`nutzt_ziel_neben_test`). Das Höchste
-    zählt.
+    Ziel neben dem Ziel aus einem Test (`nutzt_ziel_neben_test`) · 10 ein Ziel oder Timer
+    steigern (`nutzt_steigern`). Das Höchste zählt.
 
     Version 6 ist mit Absicht eine Schranke: Eine App, die den Kursplan nicht kennt, zeigte
     den Kurs sonst ohne seinen Plan — sie lehnt die Datei ab („… neuer als diese App“,
@@ -1783,10 +1799,17 @@ def noetige_version(
     >>> noetige_version(kurse=[k])
     8
     >>> k.kapitel[0].bloecke[0].braucht = ["messung", "bewegung"]
-    >>> noetige_version(kurse=[k]) == 9 == FORMAT_VERSION
+    >>> noetige_version(kurse=[k])
+    9
+    >>> from trainingsapp.core.steigern import Schritt
+    >>> k.kapitel[0].bloecke.append(Block("plan_einstellen", id="s", an="b1",
+    ...                                   steigern=[Schritt("reps", 10)]))
+    >>> noetige_version(kurse=[k]) == 10 == FORMAT_VERSION
     True
     """
     kurse, plaene = list(kurse), list(plaene)
+    if any(nutzt_steigern(k) for k in kurse):
+        return 10
     if any(nutzt_bewegungssensor(k) or nutzt_ziel_neben_test(k) for k in kurse):
         return 9
     if any(nutzt_uebung_machen(k) for k in kurse):
@@ -1935,6 +1958,7 @@ __all__ = [
     "nutzt_antworten",
     "nutzt_bewegungssensor",
     "nutzt_kursplan",
+    "nutzt_steigern",
     "nutzt_ziel_neben_test",
     "paket_bauen",
     "paket_id",

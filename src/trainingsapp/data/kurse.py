@@ -78,6 +78,7 @@ from ..core.kursplan import (
     Aenderung,
     Feldsuche,
     KursStand,
+    Uebungssuche,
     aenderungen,
     anwenden,
     grundplan,
@@ -940,10 +941,14 @@ class KursRepo:
         subject_id: str,
         plan: Plan,
         wahl: Mapping[str, Sequence[str]] | None,
-    ) -> tuple[dict[str, float], dict[str, list[str]], dict[str, str], Feldsuche, list[Block]]:
+    ) -> tuple[
+        dict[str, float], dict[str, list[str]], dict[str, str], Feldsuche, list[Block], Uebungssuche
+    ]:
         """Was die Rechnung (`core.kursplan`) außer Plan und Kurs-Stand braucht: Testwerte,
-        Wahl, die Namen der Übungen, die es hier gibt, ihre Felder und alle Blöcke des Kurses
-        (ein Baustein darf sich auf Test und Auswahl eines anderen Kapitels beziehen).
+        Wahl, die Namen der Übungen, die es hier gibt, ihre Felder, alle Blöcke des Kurses
+        (ein Baustein darf sich auf Test und Auswahl eines anderen Kapitels beziehen) und die
+        Übungen selbst (wovon ein Schritt ``steigern`` ausgeht, wenn die Planübung der Übung
+        folgt).
 
         Testwerte kommen wie in `testwerte` aus der Variable des Tests, sonst aus dem jüngsten
         Eintrag seit dem Erreichen des Kapitels, in dem der Test steht — gewöhnliche Einträge,
@@ -969,7 +974,8 @@ class KursRepo:
             return uebung.result_spec.field_by_key(key) if uebung is not None else None
 
         namen = {uid: u.name for uid, u in katalog.items()}
-        return werte, _wahl_zusammen(bloecke, plan, wahl), namen, feld_von, bloecke
+        wahl_jetzt = _wahl_zusammen(bloecke, plan, wahl)
+        return werte, wahl_jetzt, namen, feld_von, bloecke, katalog.get
 
     def _test_ausfuehrung(self, kurs: Kurs, subject_id: str) -> dict[str, str]:
         """Je Test (`wert_schluessel`), wie er gemacht wurde — die Ausführung aus seinem
@@ -1013,7 +1019,7 @@ class KursRepo:
             plan, stand = self._grundplan(kurs, subject_id)
         else:
             stand = PlanRepo(self.con).kurs_stand(plan.id)
-        werte, gewaehlt, namen, feld_von, bloecke = self._kursplan_eingaben(
+        werte, gewaehlt, namen, feld_von, bloecke, uebung_von = self._kursplan_eingaben(
             kurs, subject_id, plan, wahl
         )
         return aenderungen(
@@ -1028,6 +1034,7 @@ class KursRepo:
             zusatz=self._test_ausfuehrung(kurs, subject_id),
             planwerte=self.planwerte(kurs.id, subject_id, werte),
             antworten=self.antworten(kurs.id, subject_id),
+            uebung_von=uebung_von,
         )
 
     def plan_uebernehmen(
@@ -1057,7 +1064,7 @@ class KursRepo:
         with transaktion(self.con):
             plan = self.kursplan_anlegen(kurs, subject_id)
             stand = plaene.kurs_stand(plan.id)
-            werte, wahl_jetzt, namen, feld_von, bloecke = self._kursplan_eingaben(
+            werte, wahl_jetzt, namen, feld_von, bloecke, uebung_von = self._kursplan_eingaben(
                 kurs, subject_id, plan, wahl
             )
             neu, neuer_stand = anwenden(
@@ -1075,6 +1082,7 @@ class KursRepo:
                 zusatz=self._test_ausfuehrung(kurs, subject_id),
                 planwerte=self.planwerte(kurs.id, subject_id, werte),
                 antworten=self.antworten(kurs.id, subject_id),
+                uebung_von=uebung_von,
             )
             if neu != plan:
                 plaene.speichern(neu)
@@ -1111,7 +1119,7 @@ class KursRepo:
             plan, stand = self._grundplan(kurs, subject_id)
         else:
             stand = PlanRepo(self.con).kurs_stand(plan.id)
-        werte, gewaehlt, namen, feld_von, _bloecke = self._kursplan_eingaben(
+        werte, gewaehlt, namen, feld_von, _bloecke, uebung_von = self._kursplan_eingaben(
             kurs, subject_id, plan, wahl
         )
         stelle = next(n for n, kapitel in enumerate(kurs.kapitel) if kapitel.id == dran.id)
@@ -1126,6 +1134,7 @@ class KursRepo:
             feld_von,
             self.planwerte(kurs.id, subject_id, werte),
             self.antworten(kurs.id, subject_id),
+            uebung_von=uebung_von,
         )
 
     # -- Kapitelplan neu laden (U2, `docs/plan_paketinhalte.md` §9) ---------------------

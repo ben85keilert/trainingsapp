@@ -92,6 +92,8 @@ def kommt_noch(
     feld_von: kp.Feldsuche | None = None,
     planwerte: Mapping[str, Planwert] | None = None,
     antworten: Mapping[str, Gegeben] | None = None,
+    *,
+    uebung_von: kp.Uebungssuche | None = None,
 ) -> list[KapitelVorschau]:
     """Je Kapitel **nach** dem aktuellen, das am Plan noch etwas vorschlägt, seine Zeilen.
     ``planwerte``: der Wert für den Plan je Test, den die Person gewählt hat (W3, wie in
@@ -111,6 +113,7 @@ def kommt_noch(
             als ganz übernommen und kommen nicht vor.
         namen: die Übungen, die es hier gibt (ID → Name).
         feld_von: wie in `core.kursplan.aenderungen`.
+        uebung_von: wie in `core.kursplan.aenderungen` (wovon ``steigern`` ausgeht).
 
     Bens Beispiel aus der Skizze — Kapitel 1 ist übernommen, Kapitel 2 läuft:
 
@@ -190,6 +193,7 @@ def kommt_noch(
             bezug=alle,
             planwerte=planwerte,
             antworten=antworten,
+            uebung_von=uebung_von,
         )
         # „wenn du alles übernimmst“: jede Zeile gilt als gewählt — wo der Plan abweicht,
         # bleibt der Wert der Person (kein ``trotz``). `anwenden` arbeitet auf einer Kopie
@@ -206,6 +210,7 @@ def kommt_noch(
             bezug=alle,
             planwerte=planwerte,
             antworten=antworten,
+            uebung_von=uebung_von,
         )
         # auch die Kapitel bis zum aktuellen gehen durch: Was dort auf eine Wahl wartet,
         # müssen die späteren wissen

@@ -220,6 +220,14 @@ das bleibt innerhalb der Zweckbestimmung (nie aus Messwerten; `docs/recht/00_zwe
 - **Rechnung nur in `core/`** (neu `core/steigern.py`, gerufen aus `core/kursplan.py`), die
   Oberfläche zeichnet.
 
+**Gebaut (Stufe C1), wo es vom Plan abweicht:** Gewicht und freie Zahlen werden auf zwei
+Stellen gerundet (nur Wiederholungen, Zeiten, Winkel, Strecken ganz). Verschluckt das Runden
+den Schritt, steht die Zeile als „entfällt“ mit dem Satz da („Wiederholungen bleibt 3 Wdh.
+(10 % sind weniger als 1 Wdh.)“) und lässt sich nicht übernehmen. Ein Feld, das im Ziel gar
+nicht steht, steigt nicht („Im Plan steht dafür kein Ziel“) — folgt die Planübung der Übung,
+gilt deren Ziel. `timer:runden` ohne Teil trifft jeden Teil, der sich wiederholt, sonst den
+ersten.
+
 ### 4.3 Vom Kurswert oder vom Wert der Person? (Frage 1)
 
 Was die Person im Plan selbst geändert hat, bleibt (Vertrag `plan_kurs_ablauf.md` §11). Für
@@ -231,6 +239,12 @@ einen **Schritt** gibt es zwei Lesarten:
   wieder 10 % dazukommen.
 - **(b) Vom Kurswert**: 48 → 53 s, egal was im Plan steht. Hat die Person 60 s, fragt der Kurs
   wie heute (Vorgabe „lassen“) — dann steigt bei ihr nichts.
+
+**Entschieden (Ben, 29.11.2026): (a).** **Gebaut (C1), anders als oben:** kein Stempel beim
+Erreichen des Kapitels. Ausgang ist der Wert, der im Augenblick der Vorschau bzw. von
+„Übernehmen“ im Plan steht; einmal übernommen, steht die Zeile im Kurs-Stand als erledigt und
+wird nie wieder angeboten (wie jede andere Zeile) — so schlägt kein Neuaufbau etwas noch einmal
+auf. Ändert die Person den Wert, bevor sie übernimmt, geht der Schritt von ihrem neuen Wert aus.
 
 ### 4.4 Was die Person sieht
 

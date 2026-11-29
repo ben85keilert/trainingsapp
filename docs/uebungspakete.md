@@ -355,7 +355,8 @@ Bausteine `plan_*` und Tests mit `aus`, Ben 16.11.2026 — Abschnitt
 Fragen mit Antworten zum Antippen im Ablauf eines Plans (`fragen[].art`, Ben 17.11.2026),
 **Version 8** „Übung machen“ im Kurs (Ben, 23.11.2026), **Version 9** den Bewegungssensor als
 Startbedingung eines Laufs (`braucht = ["bewegung"]`) und ein festes Ziel neben dem Ziel aus
-einem Test (`ziel` neben `ziel_aus`, beides Ben 25.11.2026).
+einem Test (`ziel` neben `ziel_aus`, beides Ben 25.11.2026), **Version 10** ein Ziel oder einen
+Timer steigern (`steigern` am Baustein `plan_einstellen`, Ben 29.11.2026, P234).
 Geschrieben wird
 immer die **kleinste Version, die der Inhalt braucht** (`core.pakete.noetige_version`, das
 Höchste zählt): eine Datei ohne Kurse und Pläne weiter als Version 1, ohne Pläne als
@@ -612,7 +613,7 @@ Ziffern, `-`, `_`, nicht `ende` und nicht `g`; im Kurs eindeutig wie jede Block-
 | `art` | Felder | Zeile in der Karte |
 |---|---|---|
 | `plan_uebung` | `uebung` (Schlüssel oder ID) **oder** `aus` (`id` einer `auswahl`: „die gewählte“ — bei `anzahl` ≥ 2 alle Gewählten), `hinter` (Marke; fehlt = ans Ende), dazu wahlweise `ziel` (Tabelle Feld → Wert) oder `ziel_aus` (`id` eines `test`) mit `faktor` (0,1–3, Vorgabe 1), `felder` (Liste der Parameter; `[]` = nur abhaken), `timer` (ein Timer-Profil wie in `timer[]` der Übung), `takt` (wie an der Planübung, `{}` = ausdrücklich keiner) | „Käfer kommt dazu — hinter Planke“, je Angabe eine weitere: „Ziel für Käfer: 30 Wiederholungen — aus deinem Test“ |
-| `plan_einstellen` | `an` (Marke; fehlt = der Plan selbst) und mindestens eine Angabe: an der Planübung `ziel` oder `ziel_aus` + `faktor`, `felder`, `timer`, `takt`; am Plan `timer` (für alle Übungen) und `takt`; immer am Plan `uebergang` (`hart` oder `weich` — nur die Vorgabe, umschalten kann die Person jederzeit) und `pause_ohne_timer` (`true`/`false`) | „Timer für Käfer: 3 Runden …“ · „Übergang im Workout: weich“ |
+| `plan_einstellen` | `an` (Marke; fehlt = der Plan selbst) und mindestens eine Angabe: an der Planübung `ziel` oder `ziel_aus` + `faktor`, `felder`, `timer`, `takt`, `steigern` (Formatversion 10, unten); am Plan `timer` (für alle Übungen) und `takt`; immer am Plan `uebergang` (`hart` oder `weich` — nur die Vorgabe, umschalten kann die Person jederzeit) und `pause_ohne_timer` (`true`/`false`) | „Timer für Käfer: 3 Runden …“ · „Übergang im Workout: weich“ |
 | `plan_weg` | `von`, `zu` (Marken; `zu` auch `ende`), `kante` — wie eine Kante im `ablauf` eines Plans, ohne `von` und `nach`: `ausloeser` (`frei`, `zeit`, `wdh`, `wdh_in_zeit`, `skala`), `n`, `sekunden`, `bis`, `pflicht`, `ausfuehren`, `wiederholen`, `text`, `inhalt`; fehlt sie, ist der Weg frei. Der erste Weg macht den Plan zum Workout | „Von Planke weiter zu Käfer nach 60 s — Pflicht“ |
 
 `ziel_aus` geht vor `ziel`: Das Ziel ist der Testwert × `faktor`, im Feld des Tests (bei Sätzen
@@ -730,6 +731,7 @@ davon nutzt, bleibt bei seiner Formatversion.
 | `plan_uebung`, `plan_einstellen` | `ziel_aus = "<test>.<feld>"` | das Ziel kommt aus diesem Feld des Laufs und steht in diesem Feld |
 | Baustein | `art = "plan_entfernen"`, `an` | die Planübung dieser Marke geht aus dem Plan |
 | Baustein | `art = "plan_tauschen"`, `an`, `uebung` | die Planübung dieser Marke wird die Übung `uebung`; Ziel und Parameter beginnen neu |
+| `plan_einstellen` (mit `an`) | `steigern = [{ was = "hold", um = 10, einheit = "%" }]` | **Formatversion 10** (Ben, 29.11.2026, P234, `docs/plan_kurs_editor_steigern.md` §4): das Ziel oder den Timer der Planübung **erhöhen** — `um` größer 0, `einheit = "%"` oder weggelassen (dann in der Einheit des Feldes, beim Timer Sekunden). `was`: ein Feld des Ziels (`reps`, `hold`, `duration` = die Übungszeit, `weight` …; je Satz für sich), ein Abschnitt des Timers `timer:<Abschnitt>` (in jedem Teil) oder `timer:<Teil>/<Abschnitt>`, die Runden `timer:runden` (jeder Teil, der sich wiederholt — sonst der erste) oder `timer:runden:<Teil>`. Gerechnet wird vom Wert im Plan der Person aus (folgt die Planübung der Übung: von deren Ziel bzw. Timer), kaufmännisch gerundet (Wiederholungen, Zeiten, Winkel, Strecken ganz; Gewicht auf zwei Stellen); jeder Schritt gilt einmal, nur auf Tipp. Ein Timer aus der Bibliothek oder der Übung steigt nie selbst — die Planübung bekommt eine eigene Kopie. Am Plan selbst (ohne `an`) fällt `steigern` weg. Eine App mit Formatversion 9 lehnt die Datei ab |
 
 Antworten und Werte der Person stehen nie im Paket (gerätelokal, `course_variable`).
 `trainingsapp-paket pruefen`: ein `wenn`, dessen Frage es im Kurs nicht gibt, ist ein Fehler;

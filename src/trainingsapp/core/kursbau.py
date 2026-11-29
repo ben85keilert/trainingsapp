@@ -124,6 +124,7 @@ from .result_spec import (
     vorrat_feld,
 )
 from .standards import waehlbare_felder, ziel_spec
+from .steigern import beschreibung as steigern_text
 from .takt import Takt
 from .timer import TimerProfil, dauer_text, ohne_verweise
 from .timer_eintrag import ZEITFELDER
@@ -2037,6 +2038,10 @@ class Kurssicht:
             teile.append(f"Timer {timer_text(block.timer)}")
         if block.takt is not None:
             teile.append("kein Takt" if block.takt.leer else f"Takt {block.takt.kurztext()}")
+        if block.art == PLAN_EINSTELLEN and block.steigern:
+            teile.append(
+                "steigern: " + steigern_text(block.steigern, lambda k: self.feld(uebungen, k))
+            )
         if block.art == PLAN_EINSTELLEN:
             if block.uebergang:
                 teile.append(f"Übergang {block.uebergang}")
@@ -2149,7 +2154,17 @@ class Kurssicht:
         plan = grundplan(self.kurs, "", set(self.katalog))
         stand = grundstand(plan)
         for k, liste in kapitel:
-            zeilen = aenderungen(plan, liste, werte, wahl, stand, namen, feld_von, bezug=alle)
+            zeilen = aenderungen(
+                plan,
+                liste,
+                werte,
+                wahl,
+                stand,
+                namen,
+                feld_von,
+                bezug=alle,
+                uebung_von=self.katalog.get,
+            )
             if k.id == self.kapitel_id:
                 return Vorschau(tuple(zeilen), wahl, werte)
             plan, stand = anwenden(
@@ -2163,6 +2178,7 @@ class Kurssicht:
                 namen,
                 feld_von,
                 bezug=alle,
+                uebung_von=self.katalog.get,
             )
         return Vorschau((), wahl, werte)
 

@@ -52,6 +52,7 @@ from .kursbloecke import (
     AUSWAHL,
     BAUSTEINE,
     FRAGE,
+    FRAGE_VORSATZ,
     MENGE,
     PLAN_EINSTELLEN,
     PLAN_ENTFERNEN,
@@ -854,15 +855,34 @@ def umschreiben(block: Block, neu: Mapping[str, str]) -> Block:
     >>> w = umschreiben(Block(PLAN_WEG, id="b3", von="g:1", zu="b2:k"), {"b2": "uebung-2"})
     >>> w.von, w.zu, umschreiben(Block(PLAN_WEG, von="b2", zu="ende"), {"b2": "x"}).zu
     ('g:1', 'uebung-2:k', 'ende')
+
+    Auch die **Bedingungen** (``wenn``) zeigen auf Blöcke: auf eine Frage im Kapitel (ihre
+    Block-ID) oder auf eine Frage am Lauf (``<Test>.f:<Frage>``) — ohne Umschreiben fänden sie
+    in der Kopie nichts mehr („eine Frage, die es hier nicht gibt“; Befund 29.11.2026, P234):
+
+    >>> from trainingsapp.core.kursbloecke import TEXT, Wenn
+    >>> t = umschreiben(Block(TEXT, wenn=[Wenn("lauf.f:wie", ("leicht",)), Wenn("frage")]),
+    ...                 {"lauf": "L2", "frage": "F2"})
+    >>> [w.frage for w in t.wenn]
+    ['L2.f:wie', 'F2']
     """
 
     def um(verweis: str) -> str:
         ziel = marke_ziel(verweis)
         return neu[ziel] + verweis[len(ziel) :] if ziel in neu else verweis
 
+    def um_frage(name: str) -> str:
+        if name in neu:
+            return neu[name]
+        test, punkt, rest = name.partition(".")
+        if punkt and rest.startswith(FRAGE_VORSATZ) and test in neu:
+            return f"{neu[test]}.{rest}"
+        return name
+
     kopie = replace(block, id=neu.get(block.id, block.id))
     for f in VERWEISFELDER.get(block.art, ()):
         setattr(kopie, f, um(str(getattr(block, f))))
+    kopie.wenn = [replace(w, frage=um_frage(w.frage)) for w in block.wenn]
     return kopie
 
 
@@ -1903,14 +1923,15 @@ class Kurssicht:
 
     # -- Fragen und Bedingungen (Ben, 23.11.2026, `docs/plan_kurs_uebungen.md` §10.3) -----------
 
-    def fragen(self, ohne: str = "") -> list[tuple[str, str, ab.Frage]]:
+    def fragen(self, ohne: str = "", *, ueberall: bool = False) -> list[tuple[str, str, ab.Frage]]:
         """Die Fragen, an deren Antwort ein Block hängen kann (``wenn``): Name der Antwort
         (`core.kursbloecke.antwort_name` bzw. die Block-ID), wie sie in der Liste heißt, und
         die Frage selbst — die Fragen im Kapitel, die ihre Antwort speichern, und die Fragen
         an den Läufen, bis zu diesem Kapitel. ``ohne``: die ID des Blocks, der gerade
-        bearbeitet wird (eine Frage hängt nicht an sich selbst)."""
+        bearbeitet wird (eine Frage hängt nicht an sich selbst). ``ueberall``: die Fragen aller
+        Kapitel — für Übersichten, die auch spätere Kapitel nennen (P234)."""
         ergebnis: list[tuple[str, str, ab.Frage]] = []
-        for b in self.bis_hier():
+        for b in self.alle() if ueberall else self.bis_hier():
             if b.id == ohne:
                 continue
             if b.art == FRAGE and b.frage is not None:
@@ -1920,9 +1941,10 @@ class Kurssicht:
                 ergebnis.extend((antwort_name(b.id, f.id), f"{wer}: {f.text}", f) for f in b.fragen)
         return ergebnis
 
-    def wenn_text(self, wenn: Sequence[Wenn]) -> str:
-        """Die Bedingungen eines Blocks in einer Zeile: „nur wenn „Wie war das?“ = leicht“."""
-        namen = {name: text for name, text, _ in self.fragen()}
+    def wenn_text(self, wenn: Sequence[Wenn], *, ueberall: bool = False) -> str:
+        """Die Bedingungen eines Blocks in einer Zeile: „nur wenn „Wie war das?“ = leicht“.
+        ``ueberall``: die Frage darf in jedem Kapitel stehen (`fragen`)."""
+        namen = {name: text for name, text, _ in self.fragen(ueberall=ueberall)}
         teile: list[str] = []
         for w in wenn:
             frage = namen.get(w.frage, "eine Frage, die es hier nicht gibt")

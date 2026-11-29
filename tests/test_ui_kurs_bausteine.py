@@ -2539,3 +2539,19 @@ def test_baustein_setzt_die_variante_neben_dem_ziel_aus_dem_test(page, state) ->
     assert varianten_im_ziel()
     _waehlen(blatt, "baustein_uebung", "aus:w")
     assert not varianten_im_ziel()
+
+
+def test_kursformular_plan_nach_den_kapiteln_und_klein(page, state) -> None:
+    """P234 (Ben, 29.11.2026: „Setze den Plan nach den Kapiteln, da es eine Übersicht ist“):
+    Kopf → Kapitel → Plan des Kurses; „So wächst der Plan“ steht zuerst klein da, je Kapitel
+    eine Zeile — „Groß“ klappt das Ablaufbild auf."""
+    kurs, _ = _kurs(state)
+    ansicht = kurs_bearbeiten(page, state, kurs)
+    texte = _texte(ansicht)
+    assert texte.index("KAPITEL") < texte.index("PLAN DES KURSES")
+    assert texte.index("PLAN DES KURSES") < texte.index("SO WÄCHST DER PLAN")
+    assert "Kap. 2" in texte
+    gross = _daten(ansicht, "kursbild_gross_teil")
+    assert gross.visible is False
+    _daten(ansicht, "kursbild_gross").on_click()
+    assert gross.visible is True

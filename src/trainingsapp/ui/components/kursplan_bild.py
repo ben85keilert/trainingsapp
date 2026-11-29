@@ -12,6 +12,14 @@ Im Formular eines Kapitels lassen sich hier die **Beziehungen setzen**: ein Tipp
 ruft ``weg_von`` (der Baustein „Weg“ beginnt bei ihr), ein Tipp auf den Griff eines Wegs
 ``weg_oeffnen`` (sein Baustein). Ohne die Rückrufe ist das Bild nur zum Ansehen.
 
+**Klein zuerst** (Ben, 29.11.2026, P234, Skizzen B2/B3: „Der Plan dazwischen nimmt sehr viel
+Platz ein … mache ihn (den Ablauf) kleiner/übersichtlicher“): `kursplan_uebersicht` zeigt den
+Plan als Reihe kleiner Kacheln in seiner Folge (Kacheln 36 px statt 64, Späteres blass) und je
+Kapitel eine Zeile, was es bringt; die Erklärsätze stehen im (i). „Groß“ (im Kapitel „Wege
+zeichnen“) klappt an derselben Stelle das Ablaufbild von `kursplan_bild_karte` auf — mit allen
+Gesten wie bisher; „Klein“ klappt es wieder zu. Beide sind gebaut, das große nur verborgen:
+seine Handgriffe gelten immer.
+
 Hier wird nur gezeichnet — was der Plan ist und welches Kapitel was bringt, rechnet
 `core/kursbild.py`.
 """
@@ -30,7 +38,8 @@ from trainingsapp.core.kursbild import GRUNDLAGE_NR, Planbild, Weg
 from trainingsapp.core.kurse import Kapitel
 from trainingsapp.core.models import Exercise
 from trainingsapp.ui.components import ablaufbild as abbild
-from trainingsapp.ui.components.karte import hinweis, karte, titel
+from trainingsapp.ui.components.karte import hinweis, info_knopf, karte, titel
+from trainingsapp.ui.components.uebungsbild import uebungsbild
 
 TITEL = "So wächst der Plan"
 LEER = "Noch keine Übung im Plan — „Übung dazu“ unter „Am Plan“ bringt die erste."
@@ -47,6 +56,18 @@ START_FEST = "„Start“ ist kein Baustein — der Kursplan beginnt mit seiner 
 OHNE_WEG = (
     "Ohne Weg im Ablauf — im Workout kommt sie nicht dran, in der Liste steht sie. Ein Weg zu "
     "ihr holt sie ins Bild:"
+)
+#: Die Kantenlänge der Kacheln in der kleinen Übersicht (das Ablaufbild hat 64)
+KLEIN_KACHEL = 36
+#: … und die Breite eines Namens darunter
+KLEIN_NAME_B = 70
+#: Die Erklärung hinter dem (i) der kleinen Übersicht
+UEBERSICHT_INFO = (
+    "Die Übungen des Plans in ihrer Folge; blass ist, was erst ein späteres Kapitel bringt. "
+    "Darunter je Kapitel, was es am Plan ändert — „nur wenn“ heißt: nur bei dieser Antwort. "
+    "Bei einer Auswahl steht als Beispiel die erste Übung, die zur Wahl steht.\n\n"
+    "„Groß“ zeigt das Ablaufbild mit den Wegen eines Workouts; im Kapitel setzt man dort die "
+    "Wege (Punkt unter einer Übung auf eine andere ziehen, gedrückt halten für das Menü)."
 )
 #: So hoch wird das Bild höchstens — darüber schiebt man es mit zwei Fingern
 MAX_HOEHE = 900
@@ -319,6 +340,173 @@ def kursplan_bild_karte(
     )
 
 
+def _mini_reihe(
+    state: Any, bild: Planbild, katalog: Mapping[str, Exercise], bis: int
+) -> ft.Control:
+    """Start → 1 → 2 → … als kleine Kacheln mit Nummer und Name, Späteres blass (Skizze B2)."""
+    blass = set(bild.spaeter(bis))
+    teile: list[ft.Control] = [
+        ft.Container(
+            content=ft.Text("Start", size=12, color=ft.Colors.ON_INVERSE_SURFACE),
+            bgcolor=ft.Colors.INVERSE_SURFACE,
+            border_radius=14,
+            padding=ft.Padding.symmetric(horizontal=10, vertical=5),
+            margin=ft.Margin.only(top=4),
+        )
+    ]
+    for nr, item in enumerate(bild.plan.items, start=1):
+        u = katalog.get(item.exercise_id)
+        name = u.name if u is not None else "Übung"
+        teile.append(ft.Icon(ft.Icons.ARROW_FORWARD, size=14, opacity=0.6))
+        teile.append(
+            ft.Column(
+                spacing=2,
+                tight=True,
+                horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                opacity=abbild.NEBEL + 0.15 if item.id in blass else 1.0,
+                data=("kursbild_klein_item", item.id),
+                controls=[
+                    ft.Container(
+                        width=KLEIN_KACHEL,
+                        height=KLEIN_KACHEL,
+                        border_radius=9,
+                        bgcolor=ft.Colors.PRIMARY_CONTAINER,
+                        alignment=ft.Alignment.CENTER,
+                        content=uebungsbild(
+                            state,
+                            u.icon_key if u is not None else None,
+                            u.image_path if u is not None else None,
+                            groesse=20,
+                            medien=u.media if u is not None else (),
+                        ),
+                        badge=ft.Badge(label=str(nr), small_size=16),
+                    ),
+                    ft.Text(
+                        name,
+                        size=11,
+                        width=KLEIN_NAME_B,
+                        max_lines=2,
+                        text_align=ft.TextAlign.CENTER,
+                        overflow=ft.TextOverflow.ELLIPSIS,
+                    ),
+                ],
+            )
+        )
+    return ft.Row(
+        wrap=True,
+        spacing=4,
+        run_spacing=8,
+        vertical_alignment=ft.CrossAxisAlignment.START,
+        controls=teile,
+        data="kursbild_klein_reihe",
+    )
+
+
+def kursplan_uebersicht(
+    page: Any,
+    state: Any,
+    bild: Planbild,
+    katalog: Mapping[str, Exercise],
+    kapitel: Sequence[Kapitel],
+    zeilen: Sequence[tuple[str, Sequence[str], bool]],
+    gross: ft.Control,
+    offen: dict[str, bool],
+    *,
+    bis: int | None = None,
+    knopf: str = "Groß",
+    titel_text: str = TITEL,
+) -> ft.Control:
+    """Die kleine Übersicht (Skizzen B2/B3) und, darunter verborgen, ``gross`` — das Ablaufbild
+    von `kursplan_bild_karte`. ``zeilen``: je Kapitel ``(Name, Sätze, blass)`` — was es am Plan
+    ändert. ``offen["gross"]`` merkt sich über einen Neuaufbau hinweg, ob das große Bild offen
+    ist; ``knopf`` heißt im Kapitel „Wege zeichnen“."""
+    gewaehlt = len(kapitel) if bis is None else max(GRUNDLAGE_NR, min(bis, len(kapitel)))
+    klein = ft.Column(spacing=8, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+    gross_teil = ft.Column(
+        spacing=6,
+        tight=True,
+        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+        data="kursbild_gross_teil",
+    )
+
+    def umschalten(an: bool) -> None:
+        offen["gross"] = an
+        klein_karte.visible, gross_teil.visible = not an, an
+        for c in (klein_karte, gross_teil):
+            with contextlib.suppress(Exception):
+                c.update()
+
+    zeilen_spalte = ft.Column(
+        spacing=6,
+        tight=True,
+        data="kursbild_zeilen",
+        controls=[
+            ft.Row(
+                spacing=8,
+                vertical_alignment=ft.CrossAxisAlignment.START,
+                opacity=0.5 if spaet else 1.0,
+                controls=[
+                    ft.Text(wo, size=12, width=48, opacity=0.75),
+                    ft.Column(
+                        spacing=2,
+                        tight=True,
+                        expand=True,
+                        controls=[ft.Text(s, size=13) for s in saetze],
+                    ),
+                ],
+            )
+            for wo, saetze, spaet in zeilen
+            if saetze
+        ],
+    )
+    klein.controls = [
+        ft.Row(
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=[
+                ft.Container(content=titel(titel_text), expand=True),
+                info_knopf(page, TITEL, UEBERSICHT_INFO),
+                ft.OutlinedButton(
+                    knopf,
+                    icon=ft.Icons.OPEN_IN_FULL,
+                    on_click=lambda _e=None: umschalten(True),
+                    data="kursbild_gross",
+                ),
+            ],
+        ),
+        _mini_reihe(state, bild, katalog, gewaehlt) if bild.plan.items else hinweis(LEER),
+        *(
+            [hinweis("Ein Workout mit Wegen — „Groß“ zeigt sie.")]
+            if bild.workout and knopf == "Groß"
+            else []
+        ),
+        ft.Text(stand_text(bild, kapitel, gewaehlt), size=12, opacity=0.75),
+        *([zeilen_spalte] if zeilen_spalte.controls else []),
+    ]
+    klein_karte = karte(klein, abstand=8)
+    gross_teil.controls = [
+        ft.Row(
+            alignment=ft.MainAxisAlignment.END,
+            controls=[
+                ft.TextButton(
+                    "Klein",
+                    icon=ft.Icons.CLOSE_FULLSCREEN,
+                    on_click=lambda _e=None: umschalten(False),
+                    data="kursbild_klein",
+                )
+            ],
+        ),
+        gross,
+    ]
+    an = bool(offen.get("gross"))
+    klein_karte.visible, gross_teil.visible = not an, an
+    return ft.Column(
+        spacing=0,
+        tight=True,
+        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+        controls=[klein_karte, gross_teil],
+    )
+
+
 __all__ = [
     "BEISPIEL",
     "KEIN_BAUSTEIN",
@@ -328,6 +516,8 @@ __all__ = [
     "OHNE_WEG",
     "START_FEST",
     "TITEL",
+    "UEBERSICHT_INFO",
     "KursplanBild",
     "kursplan_bild_karte",
+    "kursplan_uebersicht",
 ]

@@ -159,7 +159,7 @@ from trainingsapp.ui.components.kursfrage_form import (
     FragenListe,
     folgen_teil,
 )
-from trainingsapp.ui.components.kursplan_bild import kursplan_bild_karte
+from trainingsapp.ui.components.kursplan_bild import kursplan_bild_karte, kursplan_uebersicht
 from trainingsapp.ui.components.layout import sicher
 from trainingsapp.ui.components.spec_form import SpecForm
 from trainingsapp.ui.components.takt_blatt import takt_blatt
@@ -387,6 +387,25 @@ def block_kurz(
     namen = [katalog[u].name for u in block.uebungen if u in katalog]
     menge = f"{block.anzahl} von {len(block.uebungen)}"
     return f"{menge} · {', '.join(namen)}" if namen else f"{menge} Übungen"
+
+
+def plan_zeilen(
+    sicht: Kurssicht, katalog: dict[str, Exercise], bis: int | None = None
+) -> list[tuple[str, list[str], bool]]:
+    """Je Kapitel, was es am Plan ändert — für die kleine Übersicht „So wächst der Plan“
+    (Ben, 29.11.2026, P234, Skizze B2): ``(„Kap. 2“, [Satz je Baustein], blass)``; blass ist,
+    was nach Kapitel ``bis`` kommt. Ein Baustein mit Bedingung nennt sie dahinter."""
+    zeilen: list[tuple[str, list[str], bool]] = []
+    for nr, (_k, liste) in enumerate(sicht.kapitel(), start=1):
+        saetze: list[str] = []
+        for b in liste:
+            if not b.baustein:
+                continue
+            satz = block_kurz(b, katalog, sicht)
+            wenn = sicht.wenn_text(b.wenn, ueberall=True)
+            saetze.append(f"{satz} · {wenn}" if wenn else satz)
+        zeilen.append((f"Kap. {nr}", saetze, bis is not None and nr > bis))
+    return zeilen
 
 
 def zeilen_text(block: Block, katalog: dict[str, Exercise], kurz: str) -> tuple[str, str]:
@@ -800,6 +819,8 @@ def kurs_bearbeiten(page: Any, state: Any, kurs: Kurs) -> ft.View:
     )
     katalog: dict[str, Exercise] = {u.id: u for u in state.uebungen.alle(mit_archivierten=True)}
     #: die Karte „So wächst der Plan“ (`components/kursplan_bild.py`) — nur mit Kursplan
+    #: Ist das große Bild aufgeklappt? Bleibt über einen Neuaufbau hinweg (P234)
+    bild_offen: dict[str, bool] = {"gross": False}
     bild_spalte = ft.Column(
         spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH
     )
@@ -821,7 +842,19 @@ def kurs_bearbeiten(page: Any, state: Any, kurs: Kurs) -> ft.View:
             bild_spalte.controls, bild_spalte.data = [], None
             return
         handgriffe = kursplan_bild_karte(page, state, bild, katalog, kurs.kapitel)
-        bild_spalte.controls = [handgriffe.control]
+        # klein zuerst, „Groß“ klappt das Bild an derselben Stelle auf (P234, Skizze B2)
+        bild_spalte.controls = [
+            kursplan_uebersicht(
+                page,
+                state,
+                bild,
+                katalog,
+                kurs.kapitel,
+                plan_zeilen(sicht(), katalog),
+                handgriffe.control,
+                bild_offen,
+            )
+        ]
         # ``data`` geht nicht an den Client: Bild und Handgriffe für die Tests
         bild_spalte.data = ("kursbild", bild, handgriffe)
 
@@ -1306,8 +1339,8 @@ def kurs_bearbeiten(page: Any, state: Any, kurs: Kurs) -> ft.View:
                             ],
                             on_select=freischaltung_gewaehlt,
                         ),
-                        karte(kursplan_spalte),
-                        bild_spalte,
+                        # Kopf → Kapitel → Plan des Kurses (Ben, 29.11.2026, P234, Skizzen B1/B2:
+                        # „Setze den Plan nach den Kapiteln, da es eine Übersicht ist“)
                         titel("Kapitel"),
                         spalte,
                         ft.Row(
@@ -1320,6 +1353,9 @@ def kurs_bearbeiten(page: Any, state: Any, kurs: Kurs) -> ft.View:
                                 )
                             ]
                         ),
+                        titel("Plan des Kurses"),
+                        karte(kursplan_spalte),
+                        bild_spalte,
                         hinweis(
                             "Änderungen hier gelten sofort. Weitergeben lässt sich der Kurs über "
                             "ein eigenes Paket (Einstellungen → Pakete)."
@@ -1375,6 +1411,8 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
     #: Hinter welcher Zeile gerade die Arten zum Einfügen aufgeklappt sind (`einfuege_stelle`)
     einfuegen: dict[str, Block | None] = {"nach": None}
     #: die Karte „So wächst der Plan“ (`components/kursplan_bild.py`) — nur mit Kursplan
+    #: Ist das große Bild aufgeklappt? Bleibt über einen Neuaufbau hinweg (P234)
+    bild_offen: dict[str, bool] = {"gross": False}
     bild_spalte = ft.Column(
         spacing=0, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH
     )
@@ -3514,7 +3552,22 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
             weg_ziehen=weg_gezogen,
             einstellen=einstellen_an,
         )
-        bild_spalte.controls = [handgriffe.control]
+        # klein, bis zu diesem Kapitel; „Wege zeichnen“ klappt das Bild mit seinen Gesten auf
+        bild_spalte.controls = [
+            kursplan_uebersicht(
+                page,
+                state,
+                bild,
+                katalog_alle,
+                folge,
+                plan_zeilen(sicht(), katalog_alle, nummer),
+                handgriffe.control,
+                bild_offen,
+                bis=bisher,
+                knopf="Wege zeichnen",
+                titel_text=f"So wächst der Plan · bis Kapitel {nummer}",
+            )
+        ]
         # ``data`` geht nicht an den Client: Bild und Handgriffe für die Tests
         bild_spalte.data = ("kursbild", bild, handgriffe)
 

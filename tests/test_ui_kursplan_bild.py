@@ -23,6 +23,7 @@ from trainingsapp.ui.components.kursplan_bild import (  # noqa: E402
     MAX_HOEHE,
     OHNE_WEG,
     kursplan_bild_karte,
+    kursplan_uebersicht,
 )
 from trainingsapp.ui.state import AppState  # noqa: E402
 
@@ -285,3 +286,45 @@ def _alle_tief(c):
                 yield from _alle_tief(k)
         elif kind is not None and hasattr(kind, "__dict__"):
             yield from _alle_tief(kind)
+
+
+def test_kleine_uebersicht_zuerst_gross_auf_tipp(state) -> None:
+    """P234 (Skizzen B2/B3): klein zuerst — Kacheln in der Folge, Späteres blass, je Kapitel
+    eine Zeile; „Groß“ klappt das Ablaufbild an derselben Stelle auf, „Klein“ wieder zu, und
+    der Merker hält es über einen Neuaufbau."""
+    kurs = _kurs()
+    bild = _bild(kurs)
+    gross = kursplan_bild_karte(None, state, bild, KATALOG, kurs.kapitel, bis=1)
+    offen: dict[str, bool] = {"gross": False}
+    zeilen = [
+        ("Kap. 1", ["Planke, ans Ende"], False),
+        ("Kap. 2", ["die gewählte aus …"], True),
+        ("Kap. 3", [], True),  # ohne Baustein: keine Zeile
+    ]
+    ganz = kursplan_uebersicht(
+        None, state, bild, KATALOG, kurs.kapitel, zeilen, gross.control, offen, bis=1
+    )
+    klein_karte, gross_teil = ganz.controls
+    assert klein_karte.visible is True and gross_teil.visible is False
+    texte = _texte(klein_karte)
+    assert "Bis Kapitel 1 „Anfang“: 1 von 3 Übungen im Plan." in texte
+    assert {"Kap. 1", "Planke, ans Ende", "Kap. 2"} <= set(texte) and "Kap. 3" not in texte
+    # die Kacheln in der Folge des Plans, Späteres blass
+    kacheln = [
+        x
+        for x in _alle(klein_karte)
+        if isinstance(getattr(x, "data", None), tuple) and x.data[0] == "kursbild_klein_item"
+    ]
+    assert [k.data[1] for k in kacheln] == [i.id for i in bild.plan.items]
+    assert [k.opacity == 1.0 for k in kacheln] == [True, False, False]
+    # Groß und wieder klein
+    _mit(klein_karte, "kursbild_gross").on_click()
+    assert offen["gross"] is True and gross_teil.visible and not klein_karte.visible
+    _mit(gross_teil, "kursbild_klein").on_click()
+    assert offen["gross"] is False and klein_karte.visible
+    # der Merker gilt beim nächsten Aufbau
+    offen["gross"] = True
+    wieder = kursplan_uebersicht(
+        None, state, bild, KATALOG, kurs.kapitel, zeilen, gross.control, offen
+    )
+    assert [c.visible for c in wieder.controls] == [False, True]

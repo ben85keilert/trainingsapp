@@ -19,8 +19,9 @@ Ben, 29.11.2026:
 > Übungsgesamtzeit (Timer und Übungsgesamtzeit sind ähnlich aber nicht das gleiche) — erhöht
 > werden können prozentual oder um feste Werte (Wdh +10), Timerabschnitt +10 %, Zeit +15 % usw.
 
-**Stand: Planung, nichts gebaut.** Alle drei Teile ändern Kurse und Pläne — gebaut wird erst
-nach Bens Ja (Setzung vom 21.10.2026). Skizzen: https://claude.ai/artifact/ND7P4F2xTdqaAoAbtnbQFw
+**Stand: gebaut (29.11.2026, Zweig `kurs-editor-steigern`, Stufen A1–C3) — was gilt und wo
+es vom Plan abweicht, steht in §7.** Ben: „Deine Skizzen sind gut, bau das ein“; die Fragen in
+§6 sind mit den Vorschlägen beantwortet. Skizzen: https://claude.ai/artifact/ND7P4F2xTdqaAoAbtnbQFw
 
 Gesucht im Katalog (Entscheidungszeilen): `steiger`, `progress`, `erhöh`, `prozent`, `+10`,
 `anheben`, `aufforderung`, `so wächst`, `planbild`, `übungswahl`, `filter` — zur Steigerung
@@ -312,3 +313,45 @@ auslieferbar. Gerätetest danach als T-Zeile im Katalog.
 5. **Senken** (−10 %) mit demselben Feld zulassen? Vorschlag: nein, solange nicht gewünscht —
    ein Kurs, der nach Beschwerden senkt, gehört vor der Veröffentlichung in die fachanwaltliche
    Prüfung (`docs/recht/00_zweckbestimmung.md`).
+
+## 7. Gebaut (29.11.2026) — das gilt
+
+Ben: „Deine Skizzen sind gut, bau das ein“ — die Fragen 1–5 nach den Vorschlägen: (1) vom Wert
+der Person, (2) „Steigern …“ auch in „Im Plan einstellen“, (3) Überschrift und Text bleiben zwei
+Felder, (4) Name, Tage und Grundlage wandern mit nach unten, (5) kein Senken.
+
+| Stufe | Was | Wo |
+|---|---|---|
+| A1 | Übung als Kachel, Blatt „Übung wählen“ mit Suche und Filter Typ · Region · Paket, „Aus einer Auswahl“; überall im Kurs-Editor (Übung machen, Auswahl, Bedingung „summe“, Bausteine „Übung dazu“ und „Tauschen“). Der Filter liegt im AppState (`kurs_uebung_filter`) | `components/uebung_waehlen.py` |
+| A2 | Karte „Übung machen“ wie Skizze A1/A2: Übung · So läuft es (Uhr, Takt, Ausführung, **Endet**) · **Wert** (Chips, `components/chipwahl.py`, „nur machen“ als letzter Chip) · je Baustein eine Zeile zu ihm, blass das Beispiel · Text (Überschrift, „Text vor dem Start“) · Vor dem Start (Sensoren als Chips) · Medien · Fragen. Kopf „Test“ oder „freiwillig“. Erklärungen im (i): `LAUF_INFO`, `WERT_INFO`, `MEDIEN_INFO` | `views/kurs_bearbeiten.py` |
+| B | Kurs-Formular: Kopf → Kapitel → „Plan des Kurses“. Kleine Übersicht `kursplan_uebersicht` in Kurs- und Kapitel-Formular | `components/kursplan_bild.py` |
+| C1 | `Block.steigern`, Rechnung `core/steigern.py`, Zeilen der Sammelkarte in `core/kursplan.py`, Paketformat 10 | Fork, Commit 8fbf7a0 |
+| C2 | Blatt „Am Plan einstellen“: Ziel „steigern“ mit Zeilen je Größe und getrennt für den Timer der Übung | `components/baustein_form.py` |
+| C3 | „Steigern …“ unter dem Ziel in „Im Plan einstellen“ | `views/plan_einstellen.py` |
+
+**Anders als im Plan:**
+
+- **„Groß“ und „Wege zeichnen“ klappen das Ablaufbild an derselben Stelle auf**, nicht
+  bildschirmfüllend: Das Bild mit allen Gesten bleibt, wie es war, und ist immer gebaut (nur
+  verborgen) — ein eigenes Vollbild hätte die Gesten und Blätter des Kapitel-Formulars ein
+  zweites Mal gebraucht. „Klein“ klappt zu; der Merker hält über einen Neuaufbau.
+- **Die kleine Übersicht zeigt den Plan als Reihe in seiner Folge**, ohne Wege: Kacheln 36 px
+  (statt 40), Übungen mit „nur wenn“ stehen nicht im Beispielplan, sondern in der Zeile ihres
+  Kapitels. Ein Workout sagt „Ein Workout mit Wegen — „Groß“ zeigt sie.“
+- **Ohne Plan gibt es keinen Faktor** (vorher stand „Ziel in % des Tests“ auch in einem Kapitel
+  ohne Plan): Ein Faktor erscheint, sobald ein Kapitelplan da ist.
+- **Die Vorschau im Kopf der Karte** („So steht es im Kapitel“) entfällt: Die Überschrift, die
+  die Karte ohne eigene trüge, steht als Hinweis im leeren Feld „Überschrift“; der Satz, wie der
+  Lauf läuft („Käfer · mit Takt · Timer …“), steht nicht mehr im Editor — die Zeilen darüber
+  zeigen es.
+- **Texte „von … auf …“ statt „→“**: Die Schrift der App kennt den Pfeil nicht (Web-Foto,
+  schon am 26.11. vermerkt).
+- **Steigern im Blatt**: Die Abschnitte stehen nach dem Timer der Übung zur Wahl; gilt an der
+  Planübung später ein anderer Timer ohne diesen Abschnitt, sagt die Sammelkarte „Den Abschnitt
+  gibt es in diesem Timer nicht“. Runden ohne Teil (`timer:runden`).
+- **Befund beim Bauen, behoben:** `core.kursbau.kurs_kopie` schrieb die Bedingungen (``wenn``)
+  nicht um — in jeder Kopie eines Kurses zeigten sie auf die alten Block-IDs und griffen nie
+  („nur wenn „eine Frage, die es hier nicht gibt““). Neue Kopien sind richtig; **schon angelegte
+  Kopien bleiben kaputt** — neu kopieren oder die Bedingung im Editor neu wählen.
+
+Gerätetest: T164.

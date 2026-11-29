@@ -18,6 +18,7 @@ from trainingsapp.core.kurse import Kapitel, Kurs, PlanVorlage, VorlageItem  # n
 from trainingsapp.core.models import Exercise, Session  # noqa: E402
 from trainingsapp.core.pakete import kurs_aus_stand, kurs_stand  # noqa: E402
 from trainingsapp.core.result_spec import ResultSpec, vorrat_feld  # noqa: E402
+from trainingsapp.ui.components.uebung_waehlen import Uebungsfeld  # noqa: E402
 from trainingsapp.ui.state import AppState  # noqa: E402
 from trainingsapp.ui.views.kurse import kapitel_view  # noqa: E402
 
@@ -411,7 +412,7 @@ def _felder(dialog) -> dict[str, object]:
     return {
         str(x.label): x
         for x in _alle(dialog)
-        if isinstance(x, ft.TextField | ft.Dropdown) and isinstance(x.label, str)
+        if isinstance(x, ft.TextField | ft.Dropdown | Uebungsfeld) and isinstance(x.label, str)
     }
 
 

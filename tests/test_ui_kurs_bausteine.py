@@ -83,6 +83,7 @@ from trainingsapp.ui.components.baustein_form import (  # noqa: E402
     WAEHLEN,
 )
 from trainingsapp.ui.components.kursplan_bild import KEIN_BAUSTEIN  # noqa: E402
+from trainingsapp.ui.components.uebung_waehlen import Uebungsfeld  # noqa: E402
 from trainingsapp.ui.state import AppState  # noqa: E402
 from trainingsapp.ui.views import kurs_bearbeiten as editor  # noqa: E402
 from trainingsapp.ui.views.kurs_bearbeiten import (  # noqa: E402
@@ -161,6 +162,12 @@ def _waehlen(blatt, daten: str, wert: str) -> None:
     assert wert in [o.key for o in feld.options], (daten, wert, [o.key for o in feld.options])
     feld.value = wert
     feld.on_select()
+
+
+def _uebung_dazu(page, dialog, uid: str) -> None:
+    """„Übung zur Auswahl hinzufügen“: das Blatt „Übung wählen“ öffnen, die Übung antippen."""
+    _daten(dialog, "auswahl_dazu").on_click()
+    _daten(page.dialoge[-1], ("uebung_waehlen", uid)).on_click()
 
 
 def _speichern(ansicht) -> None:
@@ -259,7 +266,7 @@ def _felder(dialog) -> dict[str, object]:
     return {
         str(x.label): x
         for x in _alle(dialog)
-        if isinstance(x, ft.TextField | ft.Dropdown) and isinstance(x.label, str)
+        if isinstance(x, ft.TextField | ft.Dropdown | Uebungsfeld) and isinstance(x.label, str)
     }
 
 
@@ -499,7 +506,11 @@ def test_kurs_ohne_kursplan_wie_vorher(page, state) -> None:
     _daten(ansicht, ("block_neu", TEST)).on_click()
     assert arten.visible is False
     dialog = _daten(ansicht, "block_editor")
-    felder = {str(x.label): x for x in _alle(dialog) if isinstance(x, ft.TextField | ft.Dropdown)}
+    felder = {
+        str(x.label): x
+        for x in _alle(dialog)
+        if isinstance(x, ft.TextField | ft.Dropdown | Uebungsfeld)
+    }
     assert "Ziel in % des Tests" in felder  # der Test wird Ziel im Kapitelplan
     felder["Übung"].value = u["Planke"].id
     felder["Übung"].on_select()
@@ -519,7 +530,7 @@ def test_im_kursplan_kurs_brauchen_test_und_tage_keinen_kapitelplan(page, state)
     felder = {
         str(x.label): x
         for x in _alle(_daten(ansicht, "block_editor"))
-        if isinstance(x, ft.TextField | ft.Dropdown)
+        if isinstance(x, ft.TextField | ft.Dropdown | Uebungsfeld)
     }
     assert "Ziel in % des Tests" not in felder
     _daten(ansicht, "bedingung_art").on_select(_an(TAGE))
@@ -872,10 +883,8 @@ def test_test_misst_die_gewaehlte(page, state) -> None:
     # Eine weitere Auswahl, noch ungespeichert: Planke oder Käfer — ohne gemeinsames Feld
     _daten(ansicht, ("block_neu", AUSWAHL)).on_click()
     dialog = _daten(ansicht, "block_editor")
-    dazu = _felder(dialog)["Übung zur Auswahl hinzufügen"]
     for name in ("Planke", "Käfer"):
-        dazu.value = u[name].id
-        dazu.on_select()
+        _uebung_dazu(page, dialog, u[name].id)
     _felder(dialog)["Aufforderung (leer = Vorgabe)"].value = "Halten oder zählen"
     _daten(dialog, "block_uebernehmen").on_click()
     neue_wahl = next(b for b in _daten_ids(ansicht, "block") if b not in ("w", "t"))

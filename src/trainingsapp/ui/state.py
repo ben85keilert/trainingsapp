@@ -309,6 +309,8 @@ class AppState:
     hinzufuegen_filter: Uebungsfilter = field(default_factory=Uebungsfilter)
     #: Filter der Seite „Zuordnen“ eines Timers (`views/timer_zuordnen.py`)
     zuordnen_filter: Uebungsfilter = field(default_factory=Uebungsfilter)
+    #: Filter des Blatts „Übung wählen“ im Kurs-Editor (`components/uebung_waehlen.py`)
+    kurs_uebung_filter: Uebungsfilter = field(default_factory=Uebungsfilter)
     #: Wie viele Übungen der letzte Start neu angelegt hat (für den Startbildschirm)
     neu_eingespielt: int = field(default=0)
     #: Je Paket, was beim Update aus dem Paket fiel und auf „übernehmen oder löschen“

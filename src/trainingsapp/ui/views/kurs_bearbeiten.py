@@ -148,7 +148,7 @@ from trainingsapp.core.result_spec import FieldSpec, ResultSpec, basis_key, ist_
 from trainingsapp.core.takt import Takt
 from trainingsapp.core.timer import TimerProfil
 from trainingsapp.ui import paketdatei
-from trainingsapp.ui.components import medienkarte, medium_dazu, titelbild_blatt
+from trainingsapp.ui.components import medienkarte, medium_dazu, titelbild_blatt, uebung_waehlen
 from trainingsapp.ui.components.baustein_form import baustein_blatt, timer_editor_teil
 from trainingsapp.ui.components.blatt import blatt_spalte
 from trainingsapp.ui.components.dialoge import Nachher, schliessen
@@ -166,6 +166,7 @@ from trainingsapp.ui.components.spec_form import SpecForm
 from trainingsapp.ui.components.takt_blatt import takt_blatt
 from trainingsapp.ui.components.timer_editor import timer_editor
 from trainingsapp.ui.components.timer_zeile import neuer_timer
+from trainingsapp.ui.components.uebung_waehlen import Uebungsfeld, aus_katalog
 from trainingsapp.ui.components.wenn_form import wenn_fehler, wenn_teil
 from trainingsapp.ui.components.zeit_stellen import zeit_blatt
 from trainingsapp.ui.components.zurueck import zurueck_speichert
@@ -1387,24 +1388,35 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
         frisch(bild_spalte, bild_zeichnen)
 
     def uebung_wahl(
-        wert: str, label: str = "Übung", auswahlen: Sequence[tuple[str, str]] = ()
-    ) -> ft.Dropdown:
-        """Eine Übung aus dem Katalog. ``auswahlen`` (ID, Name): davor „die gewählte aus …“ —
-        der Schlüssel ist dann ``aus:<Block-ID>``, wie im Blatt „Übung in den Plan“."""
-        optionen = [
-            *(
-                ft.DropdownOption(key=f"aus:{k}", text=f"die gewählte aus „{n}“")
-                for k, n in auswahlen
-            ),
-            *(ft.DropdownOption(key=u.id, text=u.name) for u in uebungen),
-        ]
-        return ft.Dropdown(
+        wert: str,
+        label: str = "Übung",
+        auswahlen: Sequence[tuple[str, str]] = (),
+        *,
+        data: str | None = None,
+    ) -> Uebungsfeld:
+        """Eine Übung aus dem Katalog — als Zeile wie eine Kachel, der Tipp öffnet „Übung
+        wählen“ mit Suche und Filter (Ben, 29.11.2026, P234; `components/uebung_waehlen.py`).
+        ``auswahlen`` (ID, Name): davor „die gewählte aus …“ — der Schlüssel ist dann
+        ``aus:<Block-ID>``, wie im Blatt „Übung in den Plan“."""
+        return Uebungsfeld(
+            page,
+            state,
+            aus_katalog(uebungen, auswahlen),
+            wert,
             label=label,
-            value=wert if wert in [o.key for o in optionen] else None,
-            options=optionen,
-            enable_filter=True,
-            editable=True,
-            menu_height=320,
+            data=data,
+        )
+
+    def uebung_dazu(label: str, nehmen: Callable[[str], None]) -> ft.Control:
+        """Ein Knopf, der „Übung wählen“ öffnet und die Wahl an ``nehmen`` gibt — für Listen
+        (die Übungen einer Auswahl), in denen die Wahl nicht stehen bleibt."""
+        return ft.TextButton(
+            label,
+            icon=ft.Icons.ADD,
+            on_click=lambda _e=None: uebung_waehlen.blatt_oeffnen(
+                page, state, aus_katalog(uebungen), on_wahl=nehmen
+            ),
+            data="auswahl_dazu",
         )
 
     # -- Blöcke ---------------------------------------------------------------------------
@@ -1698,6 +1710,7 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
         uebung = uebung_wahl(
             f"aus:{block.aus}" if block.aus else block.uebung,
             auswahlen=sicht().auswahlen_fuer_test() if block.art == TEST else (),
+            data="test_uebung",
         )
         # Im Kurs mit Kursplan liefern Test und Auswahl nur Wert und Wahl — was daraus wird,
         # sagen die Bausteine „Am Plan“ (`docs/plan_kurs_ablauf.md` §11.2). Der Faktor des Tests
@@ -2113,7 +2126,6 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
         )
         gewaehlt: list[str] = [u for u in block.uebungen if u in katalog]
         wahl_reihe = ft.Row(wrap=True, spacing=6, run_spacing=6)
-        dazu = uebung_wahl("", "Übung zur Auswahl hinzufügen")
         meldung = ft.Text("", size=12, color=ft.Colors.ERROR, visible=False)
         inhalt: ft.Column
 
@@ -2628,8 +2640,7 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
             gewaehlt.remove(uid)
             frisch(wahl_reihe, wahl_zeichnen)  # type: ignore[arg-type]
 
-        def wahl_dazu(_e: Any = None) -> None:
-            uid = str(dazu.value or "")
+        def wahl_dazu(uid: str) -> None:
             if uid in katalog and uid not in gewaehlt:
                 gewaehlt.append(uid)
                 frisch(wahl_reihe, wahl_zeichnen)  # type: ignore[arg-type]
@@ -2641,7 +2652,6 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
                 return vorgabe
 
         uebung.on_select = uebung_gewaehlt
-        dazu.on_select = wahl_dazu
         wahl_zeichnen()
         if block.art == TEST:
             uebung.expand = True
@@ -2795,7 +2805,7 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
                 kopf,
                 text,
                 wahl_reihe,
-                dazu,
+                uebung_dazu("Übung zur Auswahl hinzufügen", wahl_dazu),
                 anzahl,
                 *([] if nur_liefern else [nach]),
                 hinweis(
@@ -3637,7 +3647,7 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
         value=f"{bedingung.soll:g}" if bedingung.soll else "",
         keyboard_type=ft.KeyboardType.NUMBER,
     )
-    bed_uebung = uebung_wahl(bedingung.exercise_id)
+    bed_uebung = uebung_wahl(bedingung.exercise_id, data="bed_uebung")
     bed_feld = ft.Dropdown(label="Feld")
 
     def bed_felder() -> None:

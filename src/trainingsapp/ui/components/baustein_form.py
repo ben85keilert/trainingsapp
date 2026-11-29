@@ -74,6 +74,7 @@ from trainingsapp.ui.components.spec_form import SpecForm
 from trainingsapp.ui.components.takt_blatt import takt_blatt, takt_zeile_text
 from trainingsapp.ui.components.timer_editor import TimerEditor, timer_editor
 from trainingsapp.ui.components.timer_zeile import neuer_timer
+from trainingsapp.ui.components.uebung_waehlen import Uebungsfeld, Wahl, aus_katalog
 from trainingsapp.ui.components.wenn_form import wenn_fehler, wenn_teil
 
 #: Titel des Blatts je Art
@@ -386,7 +387,6 @@ def baustein_blatt(
         setzen: Callable[[str], None],
         daten: str,
         *,
-        filtern: bool = False,
         daneben: Sequence[ft.Control] = (),
     ) -> ft.Control:
         """Ein Auswahlfeld in voller Breite; die Wahl geht in den Entwurf, dann wird neu
@@ -395,8 +395,6 @@ def baustein_blatt(
             label=label,
             value=wert if wert in [k for k, _ in optionen] else None,
             options=[ft.DropdownOption(key=k, text=t) for k, t in optionen],
-            enable_filter=filtern,
-            editable=filtern,
             menu_height=320,
             expand=True,
             data=daten,
@@ -413,6 +411,26 @@ def baustein_blatt(
             vertical_alignment=ft.CrossAxisAlignment.START,
             controls=[feld, *daneben],
         )
+
+    def uebung_feld(
+        label: str,
+        wert: str,
+        wahlen: Sequence[Wahl],
+        setzen: Callable[[str], None],
+        daten: str,
+    ) -> ft.Control:
+        """Die Übung als Zeile wie eine Kachel; der Tipp öffnet „Übung wählen“ mit Suche und
+        Filter (Ben, 29.11.2026, P234, `components/uebung_waehlen.py`) — die Wahl geht in den
+        Entwurf, dann wird neu gezeichnet wie bei `wahl`."""
+        feld = Uebungsfeld(page, state, wahlen, wert, label=label, data=daten)
+
+        def gewaehlt(_e: Any = None) -> None:
+            ziel_merken()
+            setzen(str(feld.value or KEIN))
+            neu_zeichnen()
+
+        feld.on_select = gewaehlt
+        return feld
 
     def zahlfeld(
         label: str,
@@ -757,18 +775,17 @@ def baustein_blatt(
 
     def uebung_form() -> list[ft.Control]:
         auswahlen = jetzt().auswahlen()
-        optionen = [
-            *((f"aus:{k}", f"die gewählte aus „{n}“") for k, n in auswahlen),
-            *((f"u:{u.id}", u.name) for u in uebungen),
-        ]
+        optionen = aus_katalog(uebungen, auswahlen, praefix="u:")
         if entwurf.aus:
             wert = f"aus:{entwurf.aus}"
             if entwurf.aus not in dict(auswahlen):
-                optionen.append((wert, "die gewählte — die Auswahl fehlt hier"))
+                optionen.append(Wahl(wert, "die gewählte — die Auswahl fehlt hier", im_blatt=False))
         elif entwurf.uebung:
             wert = f"u:{entwurf.uebung}"
-            if wert not in dict(optionen):
-                optionen.append((wert, f"{jetzt().name(entwurf.uebung)} (archiviert)"))
+            if wert not in {w.key for w in optionen}:
+                optionen.append(
+                    Wahl(wert, f"{jetzt().name(entwurf.uebung)} (archiviert)", im_blatt=False)
+                )
         else:
             wert = KEIN
 
@@ -782,7 +799,7 @@ def baustein_blatt(
             entwurf.hinter = "" if key == KEIN else key
 
         return [
-            wahl("Übung", wert, optionen, uebung_setzen, "baustein_uebung", filtern=True),
+            uebung_feld("Übung", wert, optionen, uebung_setzen, "baustein_uebung"),
             wahl(
                 "Wohin im Plan",
                 entwurf.hinter or KEIN,
@@ -1049,10 +1066,12 @@ def baustein_blatt(
         def uebung_setzen(key: str) -> None:
             entwurf.uebung = key[2:] if key.startswith("u:") else ""
 
-        optionen = [(f"u:{u.id}", u.name) for u in uebungen]
+        optionen = aus_katalog(uebungen, praefix="u:")
         wert = f"u:{entwurf.uebung}" if entwurf.uebung else KEIN
-        if entwurf.uebung and wert not in dict(optionen):
-            optionen.append((wert, f"{jetzt().name(entwurf.uebung)} (archiviert)"))
+        if entwurf.uebung and wert not in {w.key for w in optionen}:
+            optionen.append(
+                Wahl(wert, f"{jetzt().name(entwurf.uebung)} (archiviert)", im_blatt=False)
+            )
         return [
             wahl(
                 "Welche Planübung",
@@ -1061,7 +1080,7 @@ def baustein_blatt(
                 an_setzen,
                 "baustein_an",
             ),
-            wahl("Wird zu", wert, optionen, uebung_setzen, "baustein_uebung", filtern=True),
+            uebung_feld("Wird zu", wert, optionen, uebung_setzen, "baustein_uebung"),
             ft.Text(
                 "Die Planübung bleibt an ihrer Stelle und folgt der neuen Übung — ihr Ziel und "
                 "ihre Parameter beginnen neu.",

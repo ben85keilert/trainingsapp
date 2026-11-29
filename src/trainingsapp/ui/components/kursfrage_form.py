@@ -103,7 +103,7 @@ class FrageForm:
         eigene = frage.antworten if frage is not None and frage.art == ab.F_AUSWAHL else ()
         self.antworten = ft.TextField(
             label="Antworten — eine je Zeile",
-            helper="„Antwort = 30“ schlägt dieses Ziel vor" if mit_zielen else None,
+            helper="„Antwort = 30“ schlägt den Wert für den Plan vor" if mit_zielen else None,
             value=antworten_zeilen(eigene, feste),
             multiline=True,
             min_lines=2,
@@ -112,7 +112,7 @@ class FrageForm:
         # Ja/Nein hat feste Antworten — ein Ziel hängt hier an „Ja“ oder „Nein“
         ja_nein = {a: z for a, z in feste.items() if a in (ab.JA, ab.NEIN)}
         self.ja_nein_ziele = ft.TextField(
-            label="Ziel vorschlagen (optional) — z. B. „Nein = 20“",
+            label="Wert für den Plan vorschlagen (optional) — z. B. „Nein = 20“",
             value=antworten_zeilen(list(ja_nein), ja_nein),
             dense=True,
             data=(kennung, "ja_nein_ziele"),

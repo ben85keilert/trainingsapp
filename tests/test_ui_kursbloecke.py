@@ -553,14 +553,14 @@ def test_kapitel_bearbeiten_bloecke_plan_und_bedingung(page, state) -> None:
     assert "Eine Frage braucht einen Text und mindestens eine Antwort." in _texte(dialog)
     _felder(dialog)["Antworten — eine je Zeile, * = trifft zu, | Hinweis"].value = "Knie\n* Vor"
     _daten(dialog, "block_uebernehmen").on_click()
-    # Ein Test auf die Planke, Ziel 80 %
+    # Ein Test auf die Planke — noch ohne Plan: kein Faktor, der Wert wird kein Ziel (P234)
     _daten(ansicht, ("block_neu", TEST)).on_click()
     dialog = _editor(ansicht)
     felder = _felder(dialog)
     felder["Übung"].value = planke.id
     felder["Übung"].on_select()
-    assert felder["Was wird gemessen"].value == "hold"
-    felder["Ziel in % des Tests"].value = "80"
+    assert _daten(dialog, "test_feld").value == "hold"
+    assert "Ziel in % des Tests" not in felder
     # „Speichern“ in der Titelleiste übernimmt den offenen Block mit — ohne „Fertig“
 
     # Test ohne Plan: geht (Ben, 26.11.2026: „ein Kurs soll auch ohne Plan klappen“) — der
@@ -571,6 +571,10 @@ def test_kapitel_bearbeiten_bloecke_plan_und_bedingung(page, state) -> None:
     assert [b.art for b in state.kurse.laden(kurs.id).kapitel[0].bloecke] == [TEXT, FRAGE, TEST]
     _daten(ansicht, "plan_uebernehmen").on_click()
     _daten(page.dialoge[-1], ("plan_nehmen", plan.id)).on_click()
+    # Mit Kapitelplan steht der Faktor da: Ziel 80 % des Tests
+    test_id = state.kurse.laden(kurs.id).kapitel[0].bloecke[2].id
+    _daten(ansicht, ("block", test_id)).on_click()
+    _felder(_editor(ansicht))["Ziel in % des Tests"].value = "80"
     # Bedingung: drei Tage
     art = _daten(ansicht, "bedingung_art")
     art.on_select(SimpleNamespace(control=SimpleNamespace(value=TAGE)))

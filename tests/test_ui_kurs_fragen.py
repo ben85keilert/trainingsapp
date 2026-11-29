@@ -243,8 +243,8 @@ def test_editor_frage_mit_folge_und_uebung_machen(page, state) -> None:
     felder = _felder(dialog)
     felder["Übung"].value = planke.id
     felder["Übung"].on_select()
-    _d(dialog, "test_braucht").value = True
-    _d(dialog, "test_braucht_bewegung").value = True
+    _d(dialog, "test_braucht").on_select()  # Chips (P234): ein Tipp schaltet um
+    _d(dialog, "test_braucht_bewegung").on_select()
     _d(dialog, "lauf_medium_link").value = "https://example.org/danach"
     _d(dialog, "lauf_medium_link_dazu").on_click()
     stelle = _d(dialog, ("lauf_medium_stelle", 0))
@@ -414,7 +414,8 @@ def test_editor_speichert_lauf_ohne_plan(page, state) -> None:
         for t in _alle_dialog(_d(_editor(ansicht), "test_wirkung"))
         if isinstance(t, ft.Text)
     )
-    assert "Dieses Kapitel hat keinen Plan — der Lauf ist freiwillig" in wirkung
+    assert "Dieses Kapitel hat keinen Plan — der Wert wird kein Ziel." in wirkung
+    assert _d(_editor(ansicht), "test_pflicht").content.value == "freiwillig"
 
 
 def test_foto_am_lauf_kommt_zu_den_medien(page, state) -> None:
@@ -761,8 +762,9 @@ def test_editor_nur_machen_nur_wo_der_wert_nicht_gebraucht_wird(page, state) -> 
     ansicht = kapitel_bearbeiten(page, state, kurs, kurs.kapitel[0])
     _d(ansicht, ("block", "lauf")).on_click()
     haken = _d(_editor(ansicht), "test_nur_machen")
-    assert haken.disabled is False and haken.value is False
-    haken.value = True
+    assert haken.disabled is False and haken.selected is False
+    haken.on_select()  # ein Chip in der Reihe „Wert“ (P234)
+    assert haken.selected is True
     _speichern(ansicht)
     assert state.kurse.laden(kurs.id).kapitel[0].bloecke[0].nur_machen is True
 

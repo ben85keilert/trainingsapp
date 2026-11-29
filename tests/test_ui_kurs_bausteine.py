@@ -28,8 +28,6 @@ from trainingsapp.core.kursbau import (  # noqa: E402
     STANDARD,
     VON_BIS,
     WIE,
-    ZEIT_FAELLT_WEG,
-    ZEIT_UND_TIMER,
     Kurssicht,
     timer_kern,
 )
@@ -162,6 +160,11 @@ def _waehlen(blatt, daten: str, wert: str) -> None:
     assert wert in [o.key for o in feld.options], (daten, wert, [o.key for o in feld.options])
     feld.value = wert
     feld.on_select()
+
+
+def _kopf_hinweis(dialog) -> str:
+    """Die Überschrift, die die Karte ohne eigene trüge — der Hinweis im leeren Feld."""
+    return str(_felder(dialog)["Überschrift (leer = Name der Übung)"].hint_text)
 
 
 def _uebung_dazu(page, dialog, uid: str) -> None:
@@ -511,7 +514,7 @@ def test_kurs_ohne_kursplan_wie_vorher(page, state) -> None:
         for x in _alle(dialog)
         if isinstance(x, ft.TextField | ft.Dropdown | Uebungsfeld)
     }
-    assert "Ziel in % des Tests" in felder  # der Test wird Ziel im Kapitelplan
+    assert "Ziel in % des Tests" not in felder  # ohne Plan wird der Wert kein Ziel
     felder["Übung"].value = u["Planke"].id
     felder["Übung"].on_select()
     _daten(dialog, "block_uebernehmen").on_click()
@@ -906,7 +909,7 @@ def test_test_misst_die_gewaehlte(page, state) -> None:
     # ohne gemeinsames Feld: was wenigstens eine der Übungen hat — und der Hinweis dazu
     uebung.value = f"aus:{neue_wahl}"
     uebung.on_select()
-    feld = _felder(dialog)["Was wird gemessen"]
+    feld = _daten(dialog, "test_feld")
     assert [o.key for o in feld.options] == ["reps", "hold"] and hinweis.visible is True
     # Käfer und Brücke zählen beide Wiederholungen
     uebung.value = "aus:w"
@@ -940,7 +943,7 @@ def test_test_misst_die_gewaehlte(page, state) -> None:
     ansicht = kapitel_bearbeiten(page, state, kurs, zwei)
     _daten(ansicht, ("block", "t")).on_click()
     assert _felder(_daten(ansicht, "block_editor"))["Übung"].value == "aus:w"
-    assert _felder(_daten(ansicht, "block_editor"))["Was wird gemessen"].value == "reps"
+    assert _daten(_daten(ansicht, "block_editor"), "test_feld").value == "reps"
 
     # Paketprüfung und Rundreise (ein Test mit „aus“ braucht Formatversion 6)
     assert _paketpruefung(state, kurs) == ([], [])
@@ -1018,7 +1021,7 @@ def test_test_misst_die_gewaehlte_auch_mit_kapitelplan(page, state) -> None:
     felder = _felder(dialog)
     felder["Übung"].value = "aus:w"
     felder["Übung"].on_select()
-    assert felder["Was wird gemessen"].value == "reps"
+    assert _daten(dialog, "test_feld").value == "reps"
     felder["Ziel in % des Tests"].value = "80"
     _daten(dialog, "block_uebernehmen").on_click()
     assert "die gewählte — wird Ziel im Plan (80 %)" in _texte(ansicht)
@@ -1102,19 +1105,18 @@ def _test_im_kurs(state: AppState, kurs: Kurs, block_id: str = "t") -> Block:
 
 
 def test_test_dialog_ohne_vorgabe_wie_bisher(page, state) -> None:
-    """Ohne Vorgabe steht der Dialog da wie bisher — dazu die Wahl, auf „Ohne“: kein „Gemessen
-    wird“, keine Vorschau, das Feld heißt „Was wird gemessen“, und der Block bleibt ohne."""
+    """Ohne Vorgabe: „Endet“ steht auf „mit „Fertig““, kein Beispiel unter dem Wert, und der
+    Block bleibt ohne Vorgabe (P234: „Endet“ statt „Vorgabe — wann der Test endet“)."""
     kurs, _ = _kurs(state)
     ansicht = kapitel_bearbeiten(page, state, kurs, kurs.kapitel[1])
     dialog = _test_oeffnen(page, ansicht)
-    assert "VORGABE — WANN DER TEST ENDET" in _texte(dialog)
+    assert "Endet" in _texte(dialog)
     assert _daten_ids(dialog, "test_vorgabe") == [OHNE, MENGE, ZEIT, SKALA]
     assert _gewaehlt(dialog, "test_vorgabe") == [OHNE]
     feld = _daten(dialog, "test_feld")
-    assert (feld.label, feld.value) == ("Was wird gemessen", "reps")
+    assert feld.value == "reps"
     for teil in (
-        "test_gemessen",
-        "test_vorschau",
+        "test_beispiel",
         "test_menge",
         "test_zeit",
         ("test_skala_form", AB),
@@ -1156,28 +1158,26 @@ def test_test_mit_vorgabe_einstellen_speichern_wieder_oeffnen(page, state) -> No
     assert _gewaehlt(dialog, "test_vorgabe") == [SKALA]
     assert _gewaehlt(dialog, "test_skala_form") == [AB] and wert(dialog, AB) == "7"
     feld = _daten(dialog, "test_feld")
-    assert (feld.label, feld.value) == ("Ins Ziel kommt", "reps")
+    assert feld.value == "reps"
     assert [(o.key, o.text) for o in feld.options] == [
         ("reps", "Wiederholungen"),
         ("duration", "Zeit"),
     ]
-    assert _texte(_daten(dialog, "test_gemessen")) == ["GEMESSEN WIRD", "Wiederholungen", "Zeit"]
     assert "mal" not in _felder(dialog)  # Kursplan: Den Faktor trägt der Baustein
-    vorschau = _daten(dialog, "test_vorschau")
-    assert vorschau.visible is True
-    assert _texte(vorschau)[:2] == ["SO STEHT ES IM KAPITEL", "Käfer: bis Anstrengung 7"]
+    assert _daten(dialog, "test_beispiel").visible is True
+    assert _kopf_hinweis(dialog) == "Käfer: bis Anstrengung 7"
     _daten(dialog, ("test_skala_minus", AB)).on_click()
     assert wert(dialog, AB) == "6"
-    assert _texte(_daten(dialog, "test_vorschau"))[1] == "Käfer: bis Anstrengung 6"
+    assert _kopf_hinweis(dialog) == "Käfer: bis Anstrengung 6"
     # Die Zeile der Sammelkarte kommt aus der Vorschau des Kapitels — Wort für Wort
     entwurf = replace(next(b for b in zwei.bloecke if b.id == "t"), vorgabe=Vorgabe(SKALA, 6))
     sicht = Kurssicht(kurs, zwei.id, zwei.bloecke, {x.id: x for x in u.values()}).mit(entwurf)
     (ziel,) = [z for z in sicht.vorschau().zeilen if z.block_id == "b2" and z.art == ZIEL]
     assert ziel.titel == "Ziel für Käfer: 15 Wiederholungen" and "Anstrengung 6" in ziel.unter
-    assert f"Sammelkarte: „{ziel.titel} — {ziel.unter}“" in _texte(_daten(dialog, "test_vorschau"))
+    assert f"{ziel.titel} — {ziel.unter}" in _texte(_daten(dialog, "test_beispiel"))
     assert any(
         t.startswith("Beispiel mit der Wahl „Käfer“ und dem Testwert 30 Wiederholungen.")
-        for t in _texte(_daten(dialog, "test_vorschau"))
+        for t in _texte(_daten(dialog, "test_beispiel"))
     )
     _daten(dialog, "block_uebernehmen").on_click()
     assert "Käfer: bis Anstrengung 6 · Wiederholungen" in _texte(ansicht)  # die Zeile der Liste
@@ -1199,7 +1199,7 @@ def test_test_mit_vorgabe_einstellen_speichern_wieder_oeffnen(page, state) -> No
     _daten(dialog, ("test_skala_form", HOECHSTENS)).on_select()
     assert wert(dialog, HOECHSTENS) == "4"
     _daten(dialog, ("test_skala_plus", HOECHSTENS)).on_click()
-    assert _texte(_daten(dialog, "test_vorschau"))[1] == "Käfer: solange höchstens Anstrengung 5"
+    assert _kopf_hinweis(dialog) == "Käfer: solange höchstens Anstrengung 5"
     assert sichern(ansicht, dialog).vorgabe == Vorgabe(SKALA, 0, 5)
     ansicht, dialog = oeffnen()
     assert _gewaehlt(dialog, "test_skala_form") == [HOECHSTENS] and wert(dialog, HOECHSTENS) == "5"
@@ -1220,18 +1220,17 @@ def test_test_mit_vorgabe_einstellen_speichern_wieder_oeffnen(page, state) -> No
     _vorgabe(dialog, MENGE)
     menge = _daten(dialog, "test_menge")
     assert menge.value == "30" and _daten(dialog, "test_feld").value == "reps"
-    assert _texte(_daten(dialog, "test_gemessen")) == ["GEMESSEN WIRD", "Zeit", "Anstrengung"]
     menge.value = ""
     menge.on_blur()
-    assert any("braucht eine Zahl" in t for t in _texte(_daten(dialog, "test_vorschau")))
+    assert any("braucht eine Zahl" in t for t in _texte(_daten(dialog, "test_beispiel")))
     _daten(dialog, "block_uebernehmen").on_click()  # ohne Zahl wird nichts übernommen
     assert "Die Vorgabe „Menge“ braucht eine Zahl von Wiederholungen." in _texte(dialog)
     assert _daten(ansicht, "block_editor") is dialog  # der Block bleibt offen
     menge.value = "12"
     menge.on_blur()
-    texte = _texte(_daten(dialog, "test_vorschau"))
-    assert texte[1] == "Käfer: 12 Wiederholungen"
-    assert any(t.startswith("Sammelkarte: „Ziel für Käfer: 6 Wiederholungen — ") for t in texte)
+    texte = _texte(_daten(dialog, "test_beispiel"))
+    assert _kopf_hinweis(dialog) == "Käfer: 12 Wiederholungen"
+    assert any(t.startswith("Ziel für Käfer: 6 Wiederholungen — ") for t in texte)
     _daten(dialog, "block_uebernehmen").on_click()
     assert "Käfer: 12 Wiederholungen" in _texte(ansicht)  # ohne „· Wiederholungen“ dahinter
     _speichern(ansicht)
@@ -1245,12 +1244,7 @@ def test_test_mit_vorgabe_einstellen_speichern_wieder_oeffnen(page, state) -> No
     assert _daten(dialog, "test_zeit").content == "1:00"
     _zeit_stellen(page, dialog, "1:30")
     assert _daten(dialog, "test_zeit").content == "1:30"
-    assert _texte(_daten(dialog, "test_vorschau"))[1] == "Käfer: 1:30 Minuten"
-    assert _texte(_daten(dialog, "test_gemessen")) == [
-        "GEMESSEN WIRD",
-        "Wiederholungen",
-        "Anstrengung",
-    ]
+    assert _kopf_hinweis(dialog) == "Käfer: 1:30 Minuten"
     assert sichern(ansicht, dialog).vorgabe == Vorgabe(ZEIT, 90)
     ansicht, dialog = oeffnen()
     assert _gewaehlt(dialog, "test_vorgabe") == [ZEIT]
@@ -1271,9 +1265,8 @@ def test_test_mit_vorgabe_einstellen_speichern_wieder_oeffnen(page, state) -> No
 
     # -- „Ohne“ nimmt die Vorgabe weg ------------------------------------------------------
     _vorgabe(dialog, OHNE)
-    assert _daten(dialog, "test_vorschau").visible is False
-    assert _daten(dialog, "test_gemessen").visible is False
-    assert _daten(dialog, "test_feld").label == "Was wird gemessen"
+    assert _daten(dialog, "test_beispiel").visible is False
+    assert _daten(dialog, "test_feld").label == "Wert"
     assert sichern(ansicht, dialog).vorgabe is None
     ansicht, dialog = oeffnen()
     assert _gewaehlt(dialog, "test_vorgabe") == [OHNE]
@@ -1305,13 +1298,10 @@ def test_umschalten_der_vorgabe_belegt_ins_ziel_kommt_vor(page, state) -> None:
     assert stand(dialog) == (["hold"], "hold")
     _vorgabe(dialog, MENGE)
     assert stand(dialog) == (["reps", "hold"], "reps")  # die Vorgabe selbst
-    assert _texte(_daten(dialog, "test_gemessen")) == ["GEMESSEN WIRD", "Zeit", "Anstrengung"]
     _vorgabe(dialog, ZEIT)
     assert stand(dialog) == (["hold"], "hold")
-    assert _texte(_daten(dialog, "test_gemessen")) == ["GEMESSEN WIRD", "Anstrengung"]
     _vorgabe(dialog, SKALA)
     assert stand(dialog) == (["hold"], "hold")  # das Gemessene: die Zeit
-    assert _texte(_daten(dialog, "test_gemessen")) == ["GEMESSEN WIRD", "Zeit"]
     # von Hand gewählt: bleibt, solange es zur Wahl steht
     _vorgabe(dialog, MENGE)
     feld = _daten(dialog, "test_feld")
@@ -1352,7 +1342,7 @@ def test_umschalten_der_vorgabe_belegt_ins_ziel_kommt_vor(page, state) -> None:
     wahl.value = u["Planke"].id
     wahl.on_select()
     assert stand(dialog) == (["hold"], "hold")
-    assert _texte(_daten(dialog, "test_vorschau"))[1] == "Planke: bis Anstrengung 7"
+    assert _kopf_hinweis(dialog) == "Planke: bis Anstrengung 7"
 
 
 def test_faktor_des_tests_gilt_im_kapitelplan(page, state) -> None:
@@ -1376,7 +1366,8 @@ def test_faktor_des_tests_gilt_im_kapitelplan(page, state) -> None:
     assert (mal.label, mal.value, mal.visible, prozent.visible) == ("mal", "0,8", True, False)
     assert _daten(dialog, "test_feld").value == "hold"  # gespeichert: bleibt
     # nur die Überschrift — eine Sammelkarte gibt es ohne Kursplan nicht
-    assert _texte(_daten(dialog, "test_vorschau")) == ["SO STEHT ES IM KAPITEL", "Planke: 1 Minute"]
+    assert _kopf_hinweis(dialog) == "Planke: 1 Minute"
+    assert _texte(_daten(dialog, "test_beispiel")) == []
     mal.value = "0,5"
     _vorgabe(dialog, OHNE)  # der Faktor wandert mit
     assert (prozent.value, prozent.visible, mal.visible) == ("50", True, False)
@@ -1400,7 +1391,7 @@ def test_faktor_des_tests_gilt_im_kapitelplan(page, state) -> None:
     assert not _hat(dialog, "test_mal") and "Ziel in % des Tests" not in _felder(dialog)
     _vorgabe(dialog, SKALA)
     assert not _hat(dialog, "test_mal")
-    assert any("sagt der Baustein unter „Am Plan“" in t for t in _texte(dialog))
+    assert any("nimmt den Wert" in t for t in _texte(dialog))  # die Zeile zum Baustein
     _daten(dialog, "block_uebernehmen").on_click()
     _speichern(ansicht)
     test = _test_im_kurs(state, kurs)
@@ -1464,7 +1455,7 @@ def test_so_laeuft_der_test_steht_auf_den_vorgaben_und_aendert_nichts(page, stat
     vorher = _test_im_kurs(state, kurs).to_dict()
     ansicht = kapitel_bearbeiten(page, state, kurs, kurs.kapitel[1])
     dialog = _test_oeffnen(page, ansicht)
-    assert "SO LÄUFT DER TEST" in _texte(dialog)
+    assert "SO LÄUFT ES" in _texte(dialog)
     assert _lauf(dialog) == (STANDARD,) * 3
     assert [o.text for o in _daten(dialog, "test_uhr").options] == [
         "Stoppuhr",
@@ -1484,18 +1475,17 @@ def test_so_laeuft_der_test_steht_auf_den_vorgaben_und_aendert_nichts(page, stat
     for daten in ("test_uhr", "test_takt", "test_ausfuehrung"):
         assert _zeile(dialog, daten) == "" and not _hat(dialog, f"{daten}_stift")
     hinweis_feld = _daten(dialog, "block_text")
-    assert hinweis_feld.label == "Hinweis vor dem Start" and "Satz darunter" not in _felder(dialog)
-    # die Reihenfolge der Skizze: Übung, Vorgabe, So läuft der Test, Gemessen wird, Ins Ziel
+    assert hinweis_feld.label == "Text vor dem Start" and "Satz darunter" not in _felder(dialog)
+    # die Reihenfolge der Skizze A1/A2 (P234): Übung, So läuft es, Endet, Wert, Text
     folge = [x for x in _alle(dialog.content) if getattr(x, "data", None) is not None]
     stellen = [
         next(n for n, x in enumerate(folge) if x.data == d)
-        for d in (("test_vorgabe", OHNE), "test_lauf", "block_text", "test_gemessen", "test_feld")
+        for d in ("test_uebung", "test_lauf", ("test_vorgabe", OHNE), "test_feld", "block_text")
     ]
     assert stellen == sorted(stellen)
-    # ohne Vorgabe und ohne Gestaltung: wie bisher kein „Gemessen wird“, keine Vorschau
-    assert not _zu_sehen(dialog, _daten(dialog, "test_gemessen"))
+    # ohne Vorgabe und ohne Gestaltung: kein Beispiel unter dem Wert
     assert not _zu_sehen(dialog, _daten(dialog, "test_zeit_weg"))
-    assert _daten(dialog, "test_feld").label == "Was wird gemessen"
+    assert _daten(dialog, "test_feld").label == "Wert"
     _daten(dialog, "block_uebernehmen").on_click()
     _speichern(ansicht)
     assert _test_im_kurs(state, kurs).to_dict() == vorher
@@ -1523,7 +1513,7 @@ def test_so_laeuft_der_test_steht_auf_den_vorgaben_und_aendert_nichts(page, stat
     assert _daten_ids(dialog, "test_vorgabe") == [OHNE, MENGE, ZEIT, SKALA]
     assert _gewaehlt(dialog, "test_vorgabe") == [ZEIT]
     zeile = _daten(dialog, "test_zeit_weg")
-    assert _zu_sehen(dialog, zeile) and zeile.value == ZEIT_UND_TIMER
+    assert _zu_sehen(dialog, zeile) and zeile.value == editor.ENDET_ZEIT_UND_TIMER
     _daten(dialog, "block_uebernehmen").on_click()
     _speichern(ansicht)
     assert _test_im_kurs(state, kurs).to_dict() == vorher
@@ -1548,7 +1538,7 @@ def test_test_gestalten_timer_takt_ausfuehrung_speichern_wieder_oeffnen(page, st
     assert _hat(blatt, "test_timer_editor")
     assert _lauf(dialog)[0] == STANDARD
     _blatt_zu(page, "test_timer_abbrechen")
-    assert _lauf(dialog)[0] == STANDARD and not _daten(dialog, "test_gemessen").visible
+    assert _lauf(dialog)[0] == STANDARD
     _waehlen(dialog, "test_uhr", EIGENE_ANGABE)
     blatt = page.dialoge[-1]
     name = next(x for x in _alle(blatt) if isinstance(x, ft.TextField) and x.label == "Name")
@@ -1563,15 +1553,10 @@ def test_test_gestalten_timer_takt_ausfuehrung_speichern_wieder_oeffnen(page, st
     )
     # ohne Vorgabe, aber gestaltet: ein Lauf — „Ins Ziel kommt“, „Gemessen wird“, die Vorschau
     feld = _daten(dialog, "test_feld")
-    assert (feld.label, feld.value) == ("Ins Ziel kommt", "reps")
+    assert feld.value == "reps"
     assert [o.key for o in feld.options] == ["reps", "duration"]
-    assert _texte(_daten(dialog, "test_gemessen")) == [
-        "GEMESSEN WIRD",
-        "Wiederholungen",
-        "Anstrengung",
-    ]
     # … ohne Vorgabe fragt die Karte wie beim Test von bisher, dahinter der Timer
-    assert _texte(_daten(dialog, "test_vorschau"))[1] == ("Käfer · Timer „3 × 30 s“")
+    assert _kopf_hinweis(dialog) == ("Käfer · Timer „3 × 30 s“")
     # mit einem Timer steht „Zeit“ nicht zur Wahl
     assert _daten_ids(dialog, "test_vorgabe") == [OHNE, MENGE, SKALA]
     assert not _zu_sehen(dialog, _daten(dialog, "test_zeit_weg"))  # es war keine gesetzt
@@ -1582,7 +1567,7 @@ def test_test_gestalten_timer_takt_ausfuehrung_speichern_wieder_oeffnen(page, st
     _takt_uebernehmen(page)
     assert _lauf(dialog)[1] == EIGENE_ANGABE
     assert _zeile(dialog, "test_takt") == "Kniebeuge 2-1-2 · 2-1-2 · 12,0/min"
-    assert _texte(_daten(dialog, "test_vorschau"))[1] == ("Käfer · mit Takt · Timer „3 × 30 s“")
+    assert _kopf_hinweis(dialog) == ("Käfer · mit Takt · Timer „3 × 30 s“")
 
     # -- Ausführung: je Parameter vorgegeben oder frei --------------------------------------
     _waehlen(dialog, "test_ausfuehrung", EIGENE_ANGABE)
@@ -1624,7 +1609,6 @@ def test_test_gestalten_timer_takt_ausfuehrung_speichern_wieder_oeffnen(page, st
     _blatt_zu(page, "test_ausfuehrung_uebernehmen")
     assert _lauf(dialog) == (EIGENE_ANGABE,) * 3
     assert _zeile(dialog, "test_ausfuehrung") == "vorgegeben: links — wählt die Person: Variante"
-    assert _texte(_daten(dialog, "test_gemessen"))[-1] == "Ausführung"
 
     # -- Hinweis vor dem Start, übernehmen, speichern ---------------------------------------
     _daten(dialog, "block_text").value = "Mach dich vorher 5 Minuten warm."
@@ -1663,9 +1647,8 @@ def test_test_gestalten_timer_takt_ausfuehrung_speichern_wieder_oeffnen(page, st
     assert _zeile(dialog, "test_takt") == "Kniebeuge 2-1-2 · 2-1-2 · 12,0/min"
     assert _zeile(dialog, "test_ausfuehrung") == "vorgegeben: links — wählt die Person: Variante"
     assert _daten(dialog, "block_text").value == "Mach dich vorher 5 Minuten warm."
-    texte = _texte(_daten(dialog, "test_vorschau"))
-    assert texte[1] == "Käfer · mit Takt · Timer „3 × 30 s“"
-    assert texte[2] == kurstest.lauf_satz(test, kaefer) and "Timer „3 × 30 s“" in texte[2]
+    # die Überschrift, die die Karte trüge, als Hinweis im leeren Feld (P234)
+    assert _kopf_hinweis(dialog) == "Käfer · mit Takt · Timer „3 × 30 s“"
     _daten(dialog, "test_uhr_stift").on_click()
     blatt = page.dialoge[-1]
     name = next(x for x in _alle(blatt) if isinstance(x, ft.TextField) and x.label == "Name")
@@ -1697,8 +1680,7 @@ def test_test_gestalten_timer_takt_ausfuehrung_speichern_wieder_oeffnen(page, st
     for daten in ("test_uhr", "test_takt", "test_ausfuehrung"):
         _waehlen(dialog, daten, STANDARD)
     assert _lauf(dialog) == (STANDARD,) * 3
-    assert _daten(dialog, "test_feld").label == "Was wird gemessen"
-    assert not _daten(dialog, "test_gemessen").visible
+    assert _daten(dialog, "test_feld").label == "Wert"
     assert _daten_ids(dialog, "test_vorgabe") == [OHNE, MENGE, ZEIT, SKALA]
     _daten(dialog, "block_text").value = ""
     _daten(dialog, "block_uebernehmen").on_click()
@@ -1727,11 +1709,6 @@ def test_wie_die_uebung_und_timer_loest_die_vorgabe_zeit_ab(page, state) -> None
     dialog = _test_oeffnen(page, ansicht)
     _vorgabe(dialog, ZEIT)
     _zeit_stellen(page, dialog, "1:30")
-    assert _texte(_daten(dialog, "test_gemessen")) == [
-        "GEMESSEN WIRD",
-        "Wiederholungen",
-        "Anstrengung",
-    ]
     zeile = _daten(dialog, "test_zeit_weg")
     assert not _zu_sehen(dialog, zeile)
 
@@ -1740,17 +1717,15 @@ def test_wie_die_uebung_und_timer_loest_die_vorgabe_zeit_ab(page, state) -> None
     assert _zeile(dialog, "test_uhr") == "Käfer: 0:20 Los · 0:10 Pause · 8 Runden · gesamt 4:00"
     assert _daten_ids(dialog, "test_vorgabe") == [OHNE, MENGE, SKALA]
     assert _gewaehlt(dialog, "test_vorgabe") == [OHNE]
-    assert _zu_sehen(dialog, zeile) and zeile.value == ZEIT_FAELLT_WEG
+    assert _zu_sehen(dialog, zeile) and zeile.value == editor.ENDET_ZEIT_WEG
     assert not _zu_sehen(dialog, _daten(dialog, "test_zeit"))
     # der Test läuft weiter mit der Uhr — jetzt mit dem Timer der Übung, ohne Vorgabe
-    assert _daten(dialog, "test_feld").label == "Ins Ziel kommt"
-    assert _texte(_daten(dialog, "test_vorschau"))[1] == ("Käfer · Timer der Übung")
+    assert _daten(dialog, "test_feld").label == "Wert"
+    assert _kopf_hinweis(dialog) == ("Käfer · Timer der Übung")
     # Menge und Anstrengung gehen mit Timer; die Zeile hat dann gesagt, was sie zu sagen hatte
     _vorgabe(dialog, MENGE)
     assert _gewaehlt(dialog, "test_vorgabe") == [MENGE] and not _zu_sehen(dialog, zeile)
-    assert _texte(_daten(dialog, "test_vorschau"))[1] == (
-        "Käfer: 30 Wiederholungen · Timer der Übung"
-    )
+    assert _kopf_hinweis(dialog) == ("Käfer: 30 Wiederholungen · Timer der Übung")
     _vorgabe(dialog, SKALA)
     assert _gewaehlt(dialog, "test_vorgabe") == [SKALA]
     # zurück zur Stoppuhr: „Zeit“ steht wieder zur Wahl, mit der gemerkten Dauer
@@ -1771,13 +1746,7 @@ def test_wie_die_uebung_und_timer_loest_die_vorgabe_zeit_ab(page, state) -> None
     assert _lauf(dialog) == (WIE,) * 3
     assert _zeile(dialog, "test_takt") == "Käfer: Kniebeuge 2-1-2 · 2-1-2 · 12,0/min"
     assert _zeile(dialog, "test_ausfuehrung") == "wählt die Person: Variante, Seite, Gewicht"
-    assert _texte(_daten(dialog, "test_gemessen")) == [
-        "GEMESSEN WIRD",
-        "Wiederholungen",
-        "Anstrengung",
-        "Ausführung",
-    ]
-    assert _texte(_daten(dialog, "test_vorschau"))[1] == ("Käfer · mit Takt · Timer der Übung")
+    assert _kopf_hinweis(dialog) == ("Käfer · mit Takt · Timer der Übung")
     _daten(dialog, "block_uebernehmen").on_click()
     assert "Käfer · Wiederholungen · mit Takt · Timer der Übung" in _texte(ansicht)
     _speichern(ansicht)
@@ -1807,7 +1776,6 @@ def test_wie_die_uebung_und_timer_loest_die_vorgabe_zeit_ab(page, state) -> None
         _zeile(dialog, "test_takt") == "Planke hat gerade keinen Takt — dann läuft der Test ohne."
     )
     assert _zeile(dialog, "test_ausfuehrung") == "Planke hat keine Parameter zur Wahl."
-    assert _texte(_daten(dialog, "test_gemessen")) == ["GEMESSEN WIRD", "Zeit", "Anstrengung"]
 
 
 def test_ausfuehrung_bei_der_gewaehlten(page, state) -> None:

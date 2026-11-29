@@ -81,8 +81,6 @@ from trainingsapp.core.kursbau import (
     TAKT_WAHL,
     TESTFELDER,
     UHR_WAHL,
-    ZEIT_FAELLT_WEG,
-    ZEIT_UND_TIMER,
     Folge,
     Kurssicht,
     Laufwahl,
@@ -151,6 +149,7 @@ from trainingsapp.ui import paketdatei
 from trainingsapp.ui.components import medienkarte, medium_dazu, titelbild_blatt, uebung_waehlen
 from trainingsapp.ui.components.baustein_form import baustein_blatt, timer_editor_teil
 from trainingsapp.ui.components.blatt import blatt_spalte
+from trainingsapp.ui.components.chipwahl import Chipwahl
 from trainingsapp.ui.components.dialoge import Nachher, schliessen
 from trainingsapp.ui.components.formular import formular_leiste
 from trainingsapp.ui.components.karte import hinweis, info_knopf, karte, titel
@@ -204,34 +203,6 @@ KEIN_KURSPLAN = (
     "Der Kurs baut keinen Plan — Bausteine bewirken dann nichts. Einschalten: zurück zu „Kurs "
     "bearbeiten“ → „Der Kurs baut einen Plan“."
 )
-#: Der Test-Dialog (Skizze T5): der Satz unter dem Feld des Tests — je nachdem, ob der Test
-#: **läuft** (mit Vorgabe oder gestaltet: ein Lauf mit der Uhr, `Block.laeuft`) und ob er nur
-#: den Wert liefert (Kurs mit Kursplan, ohne Kapitelplan: Was daraus wird, sagt ein Baustein)
-#: oder selbst zum Ziel im Kapitelplan wird
-#: Der Anteil ist eine Vorgabe (Ben, 17.11.2026, W3 — `docs/plan_kurs_ablauf.md` §17): Nach dem
-#: Test steht er auf der Karte „Wert für den Plan“, und die Person kann ihn ändern
-ANTEIL_IST_VORGABE = (
-    "Der Anteil ist die Vorgabe: Nach dem Test sieht die Person, was der Plan nimmt, und kann "
-    "es ändern — ganz, Anteil oder von Hand."
-)
-TEST_HINWEIS: dict[tuple[bool, bool], str] = {
-    (False, True): (
-        "Der Test ist ein gewöhnlicher Eintrag der Übung. Was aus dem Wert wird, sagt ein "
-        "Baustein unter „Am Plan“ (Ziel → „aus dem Test“)."
-    ),
-    (False, False): (
-        "Der Test ist ein gewöhnlicher Eintrag der Übung. Der Wert wird ihr Ziel im "
-        f"Kapitelplan. {ANTEIL_IST_VORGABE}"
-    ),
-    (True, True): (
-        "Zur Wahl steht, was der Lauf misst oder vorgibt. Wie viel davon ins Ziel "
-        "kommt („mal“), sagt der Baustein unter „Am Plan“, der sein Ziel aus dem Test nimmt."
-    ),
-    (True, False): (
-        "Zur Wahl steht, was der Lauf misst oder vorgibt. Der Wert, mal dem Faktor "
-        f"daneben, wird das Ziel der Übung im Kapitelplan. {ANTEIL_IST_VORGABE}"
-    ),
-}
 #: … und der Hinweis, wenn die Übungen einer Auswahl kein Feld gemeinsam haben — ohne Lauf
 #: zählt nur ein Eintrag mit diesem Feld, der Lauf bringt das Feld mit
 #: (`core.kurstest.eintrag`)
@@ -245,21 +216,62 @@ KEIN_GEMEINSAMES: dict[bool, str] = {
         "ein, auch wo die gewählte Übung es sonst nicht anbietet."
     ),
 }
-#: „So läuft der Test“ — die Erklärung hinter dem „i“ (Erklärtexte stehen nicht im Formular)
-LAUF_INFO = """Ohne Angabe läuft ein Test wie bisher: mit der **Stoppuhr**, ohne Takt, ohne
-Ausführung. Jede Zeile lässt sich überschreiben:
+
+
+#: „Endet“ (Ben, 29.11.2026, P234): Wie die Chips heißen — „Ohne“ heißt hier, dass der Lauf
+#: mit „Fertig“ endet, oder mit dem Timer, wenn einer läuft
+def endet_name(art: str, name: str, mit_timer: bool) -> str:
+    """Der Text des Chips unter „Endet“.
+
+    >>> endet_name("ohne", "Ohne", False), endet_name("ohne", "Ohne", True)
+    ('mit „Fertig“', 'mit dem Timer')
+    >>> endet_name("menge", "Menge", True)
+    'Menge'
+    """
+    if art == OHNE:
+        return "mit dem Timer" if mit_timer else "mit „Fertig“"
+    return name
+
+
+#: … und die Zeile, wenn ein Timer die Zeit übernimmt
+ENDET_ZEIT_WEG = "Mit einem Timer endet der Lauf mit dem Timer — „Zeit“ entfällt."
+#: … oder ein Test von früher beides trägt (der Editor ändert ihn nicht von selbst)
+ENDET_ZEIT_UND_TIMER = "Timer und „Zeit“ zusammen gehen nicht — stell „Endet“ oder die Uhr um."
+#: „So läuft es“ — die Erklärung hinter dem „i“ (Erklärtexte stehen nicht im Formular)
+LAUF_INFO = """Ohne Angabe läuft die Übung mit der **Stoppuhr**, ohne Takt, ohne Ausführung,
+und sie endet, wenn man „Fertig“ tippt. Jede Zeile lässt sich überschreiben:
 
 - **Uhr** — die Stoppuhr, der **Timer der Übung** (wie sie gerade eingestellt ist) oder ein
-  **eigener Timer** nur für diesen Test. Mit einem Timer steht die Zeit fest: Die Vorgabe
-  „Zeit“ gibt es dann nicht, Menge und Anstrengung bleiben.
+  **eigener Timer** nur für diesen Lauf. Mit einem Timer endet der Lauf mit dem Timer: „Zeit“
+  steht unter „Endet“ dann nicht zur Wahl.
 - **Takt** — ohne, der Takt der Übung oder ein eigener.
 - **Ausführung** — Variante, Seite, Gewicht, Winkel, Strecke: je Parameter **vorgegeben**
   (steht fest) oder **frei** (die Person wählt vor dem Start). „Wie die Übung“: Sie wählt frei
   unter allen Parametern der Übung.
-- **Hinweis vor dem Start** — ein Satz, den die Person vor dem Test liest.
+- **Endet** — mit „Fertig“, nach einer **Menge** (Wiederholungen), nach einer **Zeit** oder bei
+  einer **Anstrengung** (ab · höchstens · von–bis). Gemessen wird, was dann noch offen ist.
 
-Eine eigene Angabe im Test geht der Übung vor. Sobald Uhr, Takt oder Ausführung gestellt sind,
-wird der Test **mit der Uhr gemacht** — auch ohne Vorgabe."""
+Eine eigene Angabe geht der Übung vor. Sobald etwas gestellt ist, wird die Übung **mit der Uhr
+gemacht**."""
+#: „Wert“ — die Erklärung hinter dem „i“
+WERT_INFO = """Der **Wert** ist, was dieser Lauf weitergibt: eine Größe, die er misst oder
+vorgibt. Eingetragen wird alles, was im Lauf anfällt — je Feld ein Wert; weitergegeben wird nur
+der gewählte.
+
+- Ein Baustein unter „Am Plan“ mit Ziel „aus dem Test“ nimmt ihn — mal seinem Faktor. Dann ist
+  der Lauf ein **Test** und muss gemacht sein, bevor der Plan entsteht. Die Zeile unter dem Wert
+  führt zum Baustein.
+- Im **Kapitelplan** (ohne Kursplan) wird der Wert, mal dem Faktor daneben, das Ziel der Übung.
+- Braucht ihn niemand, ist der Lauf **freiwillig**.
+- **nur machen**: nichts messen — das Ergebnis fragt nichts außer den Fragen am Lauf, der Lauf
+  ist ein Haken. Geht nicht, solange ein Baustein den Wert braucht.
+
+Ohne Vorgabe und ohne Uhr zählt auch ein gewöhnlicher Eintrag der Übung als Wert."""
+#: „Medien am Lauf“ — die Erklärung hinter dem „i“
+MEDIEN_INFO = """Die Medien der Übung zeigt der Lauf ohnehin — diese kommen dazu, je an ihrer
+Stelle (vorher, dabei, nach einer Zeit oder Menge, nachher).
+
+Ein Medium für eine bestimmte Antwort ist ein eigener Block „Medium“ mit „Nur wenn“."""
 #: Das Blatt „Ausführung im Test“ — die Erklärung hinter seinem „i“
 AUSFUEHRUNG_INFO = """Je Parameter der Übung:
 
@@ -1407,6 +1419,17 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
             data=data,
         )
 
+    def abschnitt_kopf(wort: str, titel: str = "", info: str = "") -> ft.Control:
+        """Der Kopf eines Abschnitts in Großbuchstaben, rechts das (i) mit ``info`` — die
+        Erklärung steht dort, nicht im Formular (Ben, 27.11.2026: keine Sätze der App)."""
+        return ft.Row(
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=[
+                ft.Text(wort, size=11, weight=ft.FontWeight.BOLD, opacity=0.6, expand=True),
+                *([info_knopf(page, titel or wort, info)] if info else []),
+            ],
+        )
+
     def uebung_dazu(label: str, nehmen: Callable[[str], None]) -> ft.Control:
         """Ein Knopf, der „Übung wählen“ öffnet und die Wahl an ``nehmen`` gibt — für Listen
         (die Übungen einer Auswahl), in denen die Wahl nicht stehen bleibt."""
@@ -1453,17 +1476,20 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
             state.block_entwurf.pop(kapitel.id, None)
 
         kopf = ft.TextField(
-            label={TEXT: "Überschrift", FRAGE: "Frage", MEDIUM: "Titel"}.get(
-                block.art, "Aufforderung (leer = Vorgabe)"
-            ),
+            label={
+                TEXT: "Überschrift",
+                FRAGE: "Frage",
+                MEDIUM: "Titel",
+                TEST: "Überschrift (leer = Name der Übung)",
+            }.get(block.art, "Aufforderung (leer = Vorgabe)"),
             value=(block.medium.title if block.medium else "")
             if block.art == MEDIUM
             else block.titel,
         )
-        # Der Satz unter der Aufforderung (`Block.text`) — am Test der „Hinweis vor dem Start“,
-        # die vierte Zeile unter „So läuft der Test“ (Skizze F1)
+        # Der Satz unter der Überschrift (`Block.text`) — am Test der „Text vor dem Start“,
+        # unter „Text“ (Skizze A2)
         text = ft.TextField(
-            label={TEXT: "Text (Markdown)", TEST: "Hinweis vor dem Start"}.get(
+            label={TEXT: "Text (Markdown)", TEST: "Text vor dem Start"}.get(
                 block.art, "Satz darunter"
             ),
             value=block.text,
@@ -1720,18 +1746,11 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
         #: ohne Plan klappen“): Der Lauf ist dann nur ein Eintrag — nichts wird ein Ziel
         ohne_plan = not baut_plan and not plaene
 
-        def test_hinweis_text(mit: bool) -> str:
-            if ohne_plan:
-                return (
-                    "Der Lauf ist ein gewöhnlicher Eintrag der Übung. Dieses Kapitel hat "
-                    "keinen Plan — aus dem Wert wird kein Ziel."
-                )
-            return TEST_HINWEIS[(mit, nur_liefern)]
-
-        # Das Feld des Tests (`Block.feld`): „Was wird gemessen“ — läuft der Test mit der Uhr
-        # (mit Vorgabe oder gestaltet), „Ins Ziel kommt“; dasselbe Auswahlfeld, das Angebot
-        # rechnet `Kurssicht.zielfelder`
-        feld = ft.Dropdown(label="Was wird gemessen", expand=True, data="test_feld")
+        # Das Feld des Tests (`Block.feld`) — der **Wert** (Ben, 29.11.2026, P234, Skizze A1):
+        # eine Reihe Chips für „was und ob“, statt „Was wird gemessen“ ↔ „Ins Ziel kommt“,
+        # „Gemessen wird“ und dem Kästchen „Nichts messen“. Das Angebot rechnet
+        # `Kurssicht.zielfelder`; „nur machen“ steht als letzter Chip dahinter (``dazu``)
+        feld = Chipwahl(label="Wert", data="test_feld", ruht=lambda: bool(nur_machen.selected))
         feld_hinweis = hinweis(KEIN_GEMEINSAMES[False])
         # Der Faktor des Tests gilt im **Kapitelplan** (`core.kursbloecke.vorlage_anwenden`); im
         # Kursplan nimmt die Sammelkarte den des Bausteins mit „Ziel aus dem Test“
@@ -1792,17 +1811,6 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
             wrap=True, spacing=12, run_spacing=4, vertical_alignment=ft.CrossAxisAlignment.CENTER
         )
         skala_teil = ft.Column(spacing=8, tight=True, controls=[form_reihe, stell_reihe])
-        gemessen_reihe = ft.Row(wrap=True, spacing=6, run_spacing=6)
-        gemessen_teil = ft.Column(
-            spacing=6,
-            tight=True,
-            data="test_gemessen",
-            controls=[
-                ft.Text("GEMESSEN WIRD", size=11, weight=ft.FontWeight.BOLD, opacity=0.6),
-                gemessen_reihe,
-            ],
-        )
-        test_hinweis = hinweis(test_hinweis_text(False))
 
         def folgen_zeilen_der(name: str) -> list[FolgeZeile]:
             """Was an den Antworten der Frage ``name`` hängt, als Zeilen unter ihr (Skizze A3,
@@ -1838,48 +1846,81 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
         # markiert nur, was gilt
         nehmer = abnehmer(block, sicht().alle()) if block.art == TEST else []
         folgen_am_lauf = sicht().folgen_zahl(block) if block.art == TEST else 0
-        if nehmer or not (nur_liefern or ohne_plan):
-            wirkung_text = (
-                "Wirkt auf den Plan: "
-                + (
-                    f"{len(nehmer)} Baustein{'e' if len(nehmer) != 1 else ''} "
-                    f"nehm{'en' if len(nehmer) != 1 else 't'} das Ziel aus diesem Lauf"
-                    if nehmer
-                    else "Der Wert wird das Ziel im Kapitelplan"
+        # Was aus dem Wert wird — **eine Zeile** unter „Wert“ (Ben, 29.11.2026, P234, Skizze
+        # A1) statt der Kästen „Ergibt sich aus dem Kurs“ und „So steht es im Kapitel“: je
+        # Baustein, der sein Ziel aus diesem Lauf nimmt, ein Sprung zu ihm; darunter blass das
+        # Beispiel (`vorschau_zeichnen`). Pflicht oder freiwillig sagt das Abzeichen im Kopf
+        hier_ids = {b.id for b in bloecke}
+        kapitel_nr = {
+            b.id: nr for nr, (_k, liste) in enumerate(sicht().kapitel(), start=1) for b in liste
+        }
+
+        def zum_baustein(ziel: Block) -> Callable[..., None]:
+            def handler(_e: Any = None) -> None:
+                uebernehmen(danach=lambda _fertig: baustein_oeffnen(ziel, False))
+
+            return handler
+
+        def wirkung_zeile(satz: str, auf: Callable[..., None] | None, daten: Any) -> ft.Control:
+            return ft.Container(
+                padding=ft.Padding.symmetric(horizontal=10, vertical=8),
+                border_radius=10,
+                bgcolor=ft.Colors.SECONDARY_CONTAINER,
+                ink=auf is not None,
+                on_click=auf,
+                data=daten,
+                content=ft.Row(
+                    spacing=8,
+                    controls=[
+                        ft.Icon(ft.Icons.ARROW_FORWARD, size=18, color=ft.Colors.PRIMARY),
+                        ft.Text(satz, size=13, expand=True),
+                        *([ft.Icon(ft.Icons.CHEVRON_RIGHT, size=18)] if auf is not None else []),
+                    ],
+                ),
+            )
+
+        wirkung_zeilen: list[ft.Control] = []
+        for b in nehmer:
+            satz = f"„{block_kurz(b, katalog_alle, sicht())}“ nimmt den Wert"
+            if b.id in hier_ids:
+                wirkung_zeilen.append(wirkung_zeile(satz, zum_baustein(b), ("test_nehmer", b.id)))
+            else:
+                wirkung_zeilen.append(
+                    wirkung_zeile(
+                        f"{satz} (Kapitel {kapitel_nr.get(b.id, '?')})", None, ("test_nehmer", b.id)
+                    )
                 )
-                + ". Darum ist er ein Test und muss gemacht sein, bevor der Plan entsteht."
+        if not nehmer and not (nur_liefern or ohne_plan):
+            wirkung_zeilen.append(
+                wirkung_zeile("Der Wert wird das Ziel im Kapitelplan", None, "test_kapitelplan")
             )
-        else:
-            wirkung_text = (
-                "Dieses Kapitel hat keinen Plan"
-                if ohne_plan
-                else "Kein Baustein verwendet diesen Wert"
-            ) + " — der Lauf ist freiwillig („nur ausprobieren“)."
-        if folgen_am_lauf:  # Skizze A2: „Wirkt auf den Plan: nur über die Antworten“
-            wirkung_text += (
-                f" An den Antworten häng{'en' if folgen_am_lauf != 1 else 't'} "
-                f"{folgen_am_lauf} Folge{'n' if folgen_am_lauf != 1 else ''} — sie stehen "
-                "unten bei den Fragen."
+        elif not nehmer:
+            wirkung_zeilen.append(
+                ft.Text(
+                    "Dieses Kapitel hat keinen Plan — der Wert wird kein Ziel."
+                    if ohne_plan
+                    else "Kein Baustein braucht den Wert.",
+                    size=12,
+                    opacity=0.75,
+                )
             )
-        wirkung = ft.Container(
-            padding=12,
-            border_radius=12,
-            border=ft.Border.all(1, ft.Colors.OUTLINE_VARIANT),
+        if folgen_am_lauf:  # Skizze A2 vom 26.11.: „Wirkt auf den Plan: nur über die Antworten“
+            wirkung_zeilen.append(
+                ft.Text(
+                    f"An den Antworten häng{'en' if folgen_am_lauf != 1 else 't'} "
+                    f"{folgen_am_lauf} Folge{'n' if folgen_am_lauf != 1 else ''} — unten bei den "
+                    "Fragen.",
+                    size=12,
+                    opacity=0.75,
+                )
+            )
+        #: das Beispiel unter der Zeile — `vorschau_zeichnen` füllt es, nur wenn der Test läuft
+        wirkung_beispiel = ft.Column(spacing=2, tight=True, data="test_beispiel")
+        wirkung = ft.Column(
+            spacing=6,
+            tight=True,
             data="test_wirkung",
-            content=ft.Column(
-                spacing=4,
-                tight=True,
-                controls=[
-                    ft.Text(
-                        "ERGIBT SICH AUS DEM KURS", size=11, weight=ft.FontWeight.BOLD, opacity=0.6
-                    ),
-                    ft.Text(
-                        "Geht mit: alles, was im Lauf eingetragen wird — je Feld ein Wert.",
-                        size=13,
-                    ),
-                    ft.Text(wirkung_text, size=13),
-                ],
-            ),
+            controls=[*wirkung_zeilen, wirkung_beispiel],
         )
         # -- Übung machen: Medien, Sensor, Fragen am Lauf (Ben, 23.11.2026) ------------------
         lauf_medien: list[Media] = list(block.medien)
@@ -2034,7 +2075,7 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
             tight=True,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
             controls=[
-                ft.Text("MEDIEN AM LAUF", size=11, weight=ft.FontWeight.BOLD, opacity=0.6),
+                abschnitt_kopf("MEDIEN AM LAUF", "Medien am Lauf", MEDIEN_INFO),
                 medien_spalte,
                 ft.Row(
                     spacing=6,
@@ -2067,35 +2108,62 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
                         )
                     ]
                 ),
-                hinweis(
-                    "Die Medien der Übung zeigt der Lauf ohnehin — diese kommen dazu. Ein Medium "
-                    "für eine bestimmte Antwort ist ein Block „Medium“ mit „Nur wenn“."
-                ),
             ],
         )
-        sensor = ft.Checkbox(
-            label="Sensor nötig: Herzfrequenz",
+        # „Vor dem Start“: die Sensoren als Chips (Skizze A2) statt zweier Kästchen
+        sensor = ft.Chip(
+            label=ft.Text("Herzfrequenz"),
             tooltip=f"Der Lauf startet erst mit: {BRAUCHT[BRAUCHT_MESSUNG]}",
-            value=BRAUCHT_MESSUNG in block.braucht,
+            selected=BRAUCHT_MESSUNG in block.braucht,
+            show_checkmark=True,
             data="test_braucht",
         )
-        bewegung = ft.Checkbox(
-            label="Sensor nötig: Bewegungssensor",
+        bewegung = ft.Chip(
+            label=ft.Text("Bewegungssensor"),
             tooltip=f"Der Lauf startet erst mit: {BRAUCHT[BRAUCHT_BEWEGUNG]}",
-            value=BRAUCHT_BEWEGUNG in block.braucht,
+            selected=BRAUCHT_BEWEGUNG in block.braucht,
+            show_checkmark=True,
             data="test_braucht_bewegung",
         )
+
+        def umschalter(chip: ft.Chip, danach: Callable[[], None] | None = None) -> None:
+            """Ein Tipp schaltet den Chip um — der Stand steht in ``selected`` (gesetzt hier,
+            nicht vom Ereignis gelesen: so wie im Filterblatt)."""
+
+            def handler(_e: Any = None) -> None:
+                chip.selected = not chip.selected
+                with contextlib.suppress(Exception):
+                    chip.update()
+                if danach is not None:
+                    danach()
+
+            chip.on_select = handler
+
+        for haken in (sensor, bewegung):
+            umschalter(haken)
         #: Braucht der Kurs den Wert dieses Laufs? Dann lässt sich „nur machen“ nicht wählen
         wert_gebraucht = bool(nehmer) or not (nur_liefern or ohne_plan)
-        nur_machen = ft.Checkbox(
-            label="Nichts messen — nur machen",
-            tooltip="Das Ergebnis fragt dann nichts außer deinen Fragen; der Lauf ist ein Haken."
+        # „nur machen“ steht als letzter Chip in der Reihe „Wert“ (Skizze A1) — gesperrt,
+        # solange ein Baustein oder der Kapitelplan den Wert braucht
+        nur_machen = ft.Chip(
+            label=ft.Text("nur machen"),
+            tooltip="Nichts messen: Das Ergebnis fragt nichts außer deinen Fragen; der Lauf ist "
+            "ein Haken."
             if not wert_gebraucht
             else "Geht nicht: Ein Baustein oder der Kapitelplan nimmt sein Ziel aus diesem Lauf.",
-            value=block.nur_machen and not wert_gebraucht,
+            selected=block.nur_machen and not wert_gebraucht,
             disabled=wert_gebraucht,
+            show_checkmark=True,
             data="test_nur_machen",
         )
+
+        def nur_machen_getippt() -> None:
+            feld.zeichnen()  # die Wahl des Werts ruht, solange „nur machen“ gilt
+            with contextlib.suppress(Exception):
+                feld.update()
+
+        umschalter(nur_machen, nur_machen_getippt)
+        feld.dazu = [nur_machen]
         fragen_liste = FragenListe(
             block.fragen,
             block.fragen_vorher,
@@ -2106,14 +2174,6 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
             folgen=lambda frage_id: folgen_zeilen_der(antwort_name(block.id, frage_id)),
         )
 
-        vorschau_spalte = ft.Column(spacing=6, tight=True)
-        vorschau_kasten = ft.Container(
-            padding=14,
-            border_radius=16,
-            bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
-            content=vorschau_spalte,
-            data="test_vorschau",
-        )
         anzahl = ft.TextField(
             label="Wie viele wählt man",
             value=str(block.anzahl),
@@ -2198,11 +2258,11 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
                     neuer.frage, neuer.antworten = replace(gelesen[0], id=neuer.id), []
             if block.art == TEST:
                 neuer.medien = list(lauf_medien)
-                neuer.nur_machen = bool(nur_machen.value) and not wert_gebraucht
+                neuer.nur_machen = bool(nur_machen.selected) and not wert_gebraucht
                 neuer.braucht = [
                     art
                     for art, haken in ((BRAUCHT_MESSUNG, sensor), (BRAUCHT_BEWEGUNG, bewegung))
-                    if haken.value
+                    if haken.selected
                 ]
                 am_lauf = fragen_liste.lesen()
                 if isinstance(am_lauf, str):
@@ -2231,60 +2291,31 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
             angebot, gemeinsam = sicht().zielfelder(gemessen(), vorgabe, laeuft=laeuft)
             feld.options = [ft.DropdownOption(key=f.key, text=f.label) for f in angebot]
             feld.value = zielfeld(angebot, test["feld"], "" if laeuft else block.feld)
-            feld.label = "Ins Ziel kommt" if laeuft else "Was wird gemessen"
+            feld.zeichnen()
             feld_hinweis.value = KEIN_GEMEINSAMES[laeuft]
             feld_hinweis.visible = not gemeinsam
 
         def vorschau_zeichnen() -> None:
-            """„Gemessen wird“ und „So steht es im Kapitel“ — beides nur, wenn der Test läuft
-            (mit Vorgabe oder gestaltet)."""
+            """Das Beispiel unter der Zeile „was aus dem Wert wird“ (Skizze A1) und die
+            Überschrift, die ohne eigene im Kapitel stünde, als Hinweis im leeren Feld — nur,
+            wenn der Test läuft (mit Vorgabe oder gestaltet); sonst gibt es keine Vorschau."""
             wahl = wahl_jetzt()
-            mit = laeuft_jetzt()
-            gemessen_teil.visible = vorschau_kasten.visible = mit
-            if not mit:
-                return
-            jetzt = entwurf()
-            jetzt.vorgabe = wahl.vorlaeufig()  # die Größen hängen nur an der Art
-            gemessen_reihe.controls = [
-                ft.Container(
-                    padding=ft.Padding.symmetric(horizontal=12, vertical=6),
-                    border_radius=16,
-                    bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
-                    content=ft.Text(name, size=13),
-                )
-                for name in sicht().misst(jetzt)
-            ]
-            teile: list[ft.Control] = [
-                ft.Text("SO STEHT ES IM KAPITEL", size=11, weight=ft.FontWeight.BOLD, opacity=0.6)
-            ]
-            grund = wahl.fehler()
-            if grund is not None:
-                teile.append(hinweis(grund))
-            else:
-                vorschau = sicht().test_vorschau(entwurf())
-                # je Überschrift der Satz der Testkarte, wie der Test läuft — leer beim Test
-                # von bisher (`Kapitelvorschau.lauf`, `core.kurstest.lauf_satz`)
-                for n, k in enumerate(vorschau.kopf):
-                    teile.append(ft.Text(k, size=15, weight=ft.FontWeight.W_600))
-                    if n < len(vorschau.lauf) and vorschau.lauf[n]:
-                        teile.append(ft.Text(vorschau.lauf[n], size=13))
-                teile += [
-                    ft.Text(
-                        f"Sammelkarte{f' in „{wo}“' if wo else ''}: „{z.titel} — {z.unter}“",
-                        size=13,
-                    )
-                    for wo, z in vorschau.zeilen
-                ]
-                if vorschau.beispiel:
-                    teile.append(hinweis(vorschau.beispiel))
-                elif baut_plan and not vorschau.zeilen:
-                    teile.append(
-                        hinweis(
-                            "Noch nimmt kein Baustein sein Ziel aus diesem Test (unter „Am "
-                            "Plan“: Ziel „aus dem Test“)."
-                        )
-                    )
-            vorschau_spalte.controls = teile
+            teile: list[ft.Control] = []
+            if laeuft_jetzt():
+                grund = wahl.fehler()
+                if grund is not None:
+                    teile.append(hinweis(grund))  # was fehlt, bleibt sichtbar
+                else:
+                    vorschau = sicht().test_vorschau(entwurf())
+                    kopf.hint_text = vorschau.kopf[0] if vorschau.kopf else None
+                    teile += [
+                        ft.Text(f"{z.titel} — {z.unter}", size=12, opacity=0.75)
+                        for _wo, z in vorschau.zeilen
+                    ]
+                    if vorschau.beispiel:
+                        teile.append(ft.Text(vorschau.beispiel, size=12, opacity=0.75))
+            wirkung_beispiel.controls = teile
+            wirkung_beispiel.visible = bool(teile)
 
         def test_zeichnen() -> None:
             """Der Teil des Dialogs, der zum Test gehört, aus dem Stand in ``test`` — Knöpfe
@@ -2305,7 +2336,7 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
             # Mit einem Timer steht „Zeit“ nicht zur Wahl (`core.kursbau.vorgabe_wahl`)
             vorgabe_reihe.controls = [
                 ft.Chip(
-                    label=ft.Text(name),
+                    label=ft.Text(endet_name(art, name, lauf.mit_timer)),
                     selected=wahl.art == art,
                     show_checkmark=False,
                     # schmaler als die Vorgabe: die vier passen so in eine Zeile (Web-Foto)
@@ -2318,7 +2349,7 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
             # … und eine Zeile sagt es, wenn ein Timer die Vorgabe „Zeit“ gerade abgelöst hat —
             # oder wenn ein Test von früher beides trägt (er bleibt, bis jemand umstellt)
             beides = lauf.mit_timer and wahl.art == ZEIT
-            zeit_weg.value = ZEIT_UND_TIMER if beides else ZEIT_FAELLT_WEG
+            zeit_weg.value = ENDET_ZEIT_UND_TIMER if beides else ENDET_ZEIT_WEG
             zeit_weg.visible = beides or bool(test["zeit_weg"])
             lauf_zeichnen()
             menge_zeile.visible = wahl.art == MENGE
@@ -2371,7 +2402,6 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
                 for marke, wert in marken
             ]
             felder_setzen()
-            test_hinweis.value = test_hinweis_text(mit)
             vorschau_zeichnen()
 
         # -- „So läuft der Test“: Uhr, Takt, Ausführung (Skizze F1) ---------------------------
@@ -2574,7 +2604,7 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
 
         def vorschau_neu(_e: Any = None) -> None:
             vorschau_zeichnen()
-            for c in (gemessen_teil, vorschau_kasten):
+            for c in (wirkung_beispiel, kopf):
                 with contextlib.suppress(Exception):
                     c.update()
 
@@ -2749,55 +2779,37 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
                 frage_folgen,
                 wenn_feld,
             ],
-            # Der Test (Skizzen T5 und F1): unter der Übung die Vorgabe, dann „So läuft der
-            # Test“ (Uhr · Takt · Ausführung · Hinweis vor dem Start), was der Lauf misst, was
-            # ins Ziel kommt und die Vorschau. Ohne Vorgabe und ohne Gestaltung bleibt, was es
-            # schon gab: „Was wird gemessen“ und — wo es einen Kapitelplan gibt — „Ziel in %
-            # des Tests“
+            # Der Test (Ben, 29.11.2026, P234, Skizzen A1/A2): **die Übung zuerst**, dann „So
+            # läuft es“ (Uhr · Takt · Ausführung · Endet), „Wert“ — eine Reihe für „was und ob“
+            # — und eine Zeile, was aus ihm wird; Überschrift und Text unten, dann „Vor dem
+            # Start“, Medien, Fragen. Erklärungen stehen im (i), nicht im Formular
             TEST: [
-                kopf,
-                ft.Row(controls=[uebung]),  # die Zeile streckt das Auswahlfeld auf die Breite
-                ft.Text(
-                    "VORGABE — WANN DER TEST ENDET",
-                    size=11,
-                    weight=ft.FontWeight.BOLD,
-                    opacity=0.6,
-                ),
+                ft.Row(controls=[uebung]),  # die Zeile streckt die Kachel auf die Breite
+                abschnitt_kopf("SO LÄUFT ES", "So läuft es", LAUF_INFO),
+                lauf_spalte,
+                ft.Text("Endet", size=14, opacity=0.85),
                 vorgabe_reihe,
                 zeit_weg,
                 menge_zeile,
                 zeit_zeile,
                 skala_teil,
-                ft.Row(
-                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    controls=[
-                        ft.Text(
-                            "SO LÄUFT DER TEST",
-                            size=11,
-                            weight=ft.FontWeight.BOLD,
-                            opacity=0.6,
-                            expand=True,
-                        ),
-                        info_knopf(page, "So läuft der Test", LAUF_INFO),
-                    ],
-                ),
-                lauf_spalte,
-                text,
-                gemessen_teil,
-                ft.Row(
-                    spacing=8,
-                    vertical_alignment=ft.CrossAxisAlignment.START,
-                    controls=[feld, *([] if nur_liefern else [mal])],
-                ),
+                abschnitt_kopf("WERT", "Wert", WERT_INFO),
+                feld,
                 feld_hinweis,
-                *([] if nur_liefern else [faktor]),
-                test_hinweis,
                 wirkung,
-                vorschau_kasten,
+                *([] if nur_liefern or ohne_plan else [ft.Row(controls=[mal]), faktor]),
+                abschnitt_kopf("TEXT"),
+                kopf,
+                text,
+                abschnitt_kopf("VOR DEM START"),
+                ft.Row(
+                    wrap=True,
+                    spacing=6,
+                    run_spacing=6,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    controls=[ft.Text("Startet erst mit:", size=14), sensor, bewegung],
+                ),
                 lauf_medien_teil,
-                nur_machen,
-                sensor,
-                bewegung,
                 fragen_liste.control,
                 wenn_feld,
             ],
@@ -2845,6 +2857,23 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
             controls=[*felder.get(block.art, []), meldung],
         )
+
+        def pflicht_marke() -> ft.Control:
+            """Im Kopf des Tests: „Test“, wenn ein Baustein oder der Kapitelplan den Wert
+            braucht, sonst „freiwillig“ (Skizze A1) — gerechnet, nicht eingestellt."""
+            return ft.Container(
+                padding=ft.Padding.symmetric(horizontal=10, vertical=3),
+                border_radius=12,
+                bgcolor=ft.Colors.SECONDARY_CONTAINER,
+                tooltip="Ein Baustein braucht den Wert — der Lauf muss gemacht sein."
+                if wert_gebraucht
+                else "Kein Baustein braucht den Wert — der Lauf ist freiwillig.",
+                data="test_pflicht",
+                content=ft.Text(
+                    "Test" if wert_gebraucht else "freiwillig", size=12, weight=ft.FontWeight.W_500
+                ),
+            )
+
         # Die Karte in der Liste: oben, was es ist, unten die zwei Knöpfe — „Speichern“ in der
         # Titelleiste übernimmt einen offenen Block mit
         karte_ = ft.Container(
@@ -2872,6 +2901,7 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
                                 color=ft.Colors.PRIMARY,
                                 expand=True,
                             ),
+                            *([pflicht_marke()] if block.art == TEST else []),
                         ],
                     ),
                     inhalt,
@@ -2913,7 +2943,7 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
         einfuegen["nach"] = None
         if zeichnen:
             listen_frisch()
-        if fokus and zeichnen:
+        if fokus and zeichnen and block.art != TEST:  # beim Test steht die Überschrift unten
             with contextlib.suppress(Exception):
                 page.run_task(kopf.focus)
 

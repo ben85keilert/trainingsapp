@@ -464,11 +464,11 @@ Plan. | anker_fehlt
     >>> steig = [Block(PLAN_EINSTELLEN, id="s", an="b1",
     ...                steigern=[st.Schritt("hold", 10, st.PROZENT)])]
     >>> zeigen(aenderungen(basis, steig, {}, {}, bstand, namen))
-    s#steigern.hold | Planke: Haltezeit 60 s → 66 s (+10 %) | aus dem Kurs | neu
+    s#steigern.hold | Planke: Haltezeit von 60 s auf 66 s (+10 %) | aus dem Kurs | neu
     >>> eigen = copy.deepcopy(basis)
     >>> eigen.items[0].target = {"hold": 45}
     >>> zeigen(aenderungen(eigen, steig, {}, {}, bstand, namen))
-    s#steigern.hold | Planke: Haltezeit 45 s → 50 s (+10 %) | aus dem Kurs | neu
+    s#steigern.hold | Planke: Haltezeit von 45 s auf 50 s (+10 %) | aus dem Kurs | neu
     >>> hoch, hstand = anwenden(basis, steig, {}, {}, {"s#steigern.hold"}, (), bstand)
     >>> hoch.items[0].target, [z.stand for z in aenderungen(hoch, steig, {}, {}, hstand, namen)]
     ({'hold': 66}, ['uebernommen'])

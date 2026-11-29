@@ -2555,3 +2555,36 @@ def test_kursformular_plan_nach_den_kapiteln_und_klein(page, state) -> None:
     assert gross.visible is False
     _daten(ansicht, "kursbild_gross").on_click()
     assert gross.visible is True
+
+
+def test_einstellen_steigern_im_blatt(page, state) -> None:
+    """P234 (Skizzen C1/C2): Ziel „steigern“ am Baustein „Einstellen“ — je Größe eine Zahl
+    mit Einheit oder %, leer bleibt; ohne Zahl sagt das Blatt, was fehlt; die Vorschau rechnet
+    vom Wert im Plan, und der Baustein speichert die Schritte."""
+    kurs, _u = _kurs(state)
+    ansicht = kapitel_bearbeiten(page, state, kurs, kurs.kapitel[1])
+    _daten(ansicht, ("baustein_neu", PLAN_EINSTELLEN)).on_click()
+    blatt = page.dialoge[-1]
+    _waehlen(blatt, "baustein_an", "b1")  # der Seitstütz, Ziel 40 s
+    _waehlen(blatt, "baustein_ziel", baustein_form.STEIGERN)
+    _daten(blatt, "baustein_uebernehmen").on_click()
+    assert any(t.startswith("Gib unter „steigern“ an") for t in _texte(blatt))
+    zahl = _daten(blatt, ("steigern_um", "hold"))
+    zahl.value = "10"
+    zahl.on_change(None)
+    _daten(blatt, ("steigern_einheit", "hold", "%")).on_select()
+    assert _daten(blatt, ("steigern_einheit", "hold", "%")).selected is True
+    assert _daten(blatt, ("steigern_um", "hold")).value == "10"  # neu gezeichnet, Wert bleibt
+    assert any("von 40 s auf 44 s (+10 %)" in t for t in _texte(blatt)), _texte(blatt)
+    _daten(blatt, "baustein_uebernehmen").on_click()
+    _speichern(ansicht)
+    (gespeichert,) = [
+        b
+        for b in state.kurse.laden(kurs.id).kapitel[1].bloecke
+        if b.art == PLAN_EINSTELLEN and b.steigern
+    ]
+    assert [(s.was, s.um, s.einheit) for s in gespeichert.steigern] == [("hold", 10.0, "%")]
+    assert gespeichert.ziel == {} and gespeichert.ziel_aus == ""
+    # … und die Paketprüfung nimmt ihn an (ein eigener Kurs lässt sich weitergeben)
+    fehler, _hinweise = _paketpruefung(state, state.kurse.laden(kurs.id))
+    assert fehler == []

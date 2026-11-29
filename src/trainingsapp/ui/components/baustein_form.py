@@ -40,6 +40,7 @@ from typing import Any, Final
 import flet as ft
 
 from trainingsapp.core import ablauf as ab
+from trainingsapp.core import steigern as st
 from trainingsapp.core.kursbau import (
     Kurssicht,
     kante_dict,
@@ -66,6 +67,7 @@ from trainingsapp.core.result_spec import FieldSpec, ResultSpec
 from trainingsapp.core.standards import ziel_bereinigen
 from trainingsapp.core.takt import AUS, Takt
 from trainingsapp.core.timer import TimerProfil, dauer_text
+from trainingsapp.core.uebung_timer import timer_fuer
 from trainingsapp.core.varianten import VARIANTE
 from trainingsapp.ui.components.blatt import blatt_spalte
 from trainingsapp.ui.components.dialoge import Nachher, schliessen
@@ -89,6 +91,8 @@ BLATT_TITEL: Final[dict[str, str]] = {
 #: Schlüssel in den Auswahlfeldern für „nichts“ — eine Marke beginnt nie so
 KEIN: Final = "@kein"
 FEST: Final = "@fest"
+#: Ziel „steigern“ — um feste Werte oder Prozent (Ben, 29.11.2026, P234, Skizzen C1/C2)
+STEIGERN: Final = "@steigern"
 ABHAKEN: Final = "@abhaken"
 WAEHLEN: Final = "@waehlen"
 #: Timer: ein eigener Timer des Bausteins (statt keinem oder einem aus der Bibliothek)
@@ -255,7 +259,19 @@ def baustein_blatt(
 
     bekannt = aus_bibliothek(block.timer) if block.timer else None
     zustand: dict[str, Any] = {
-        "ziel": TEST if block.ziel_aus else FEST if block.ziel else KEIN,
+        "ziel": TEST
+        if block.ziel_aus
+        else STEIGERN
+        if block.steigern
+        else FEST
+        if block.ziel
+        else KEIN,
+        #: „steigern“: je Größe (``was``) die Zahl, wie sie im Feld steht, und die Einheit
+        #: (`core.steigern.PROZENT` oder leer) — Werte, keine Controls (sie entstehen neu)
+        "steigern": {
+            s.was: {"um": f"{s.um:g}".replace(".", ","), "einheit": s.einheit}
+            for s in block.steigern
+        },
         "parameter": KEIN if block.felder is None else WAEHLEN if block.felder else ABHAKEN,
         "kante": kante_von(block),
         "form": None,
@@ -289,6 +305,8 @@ def baustein_blatt(
         form = zustand["form"]
         if form is not None and zustand["ziel"] == FEST:
             entwurf.ziel = ziel_bereinigen(form.werte(), form.spec)
+        if zustand["ziel"] == STEIGERN:
+            entwurf.steigern = steigern_schritte()
         neben = zustand["form_variante"]
         if neben is not None and zustand["ziel"] == TEST:
             gewaehlt = ziel_bereinigen(neben.werte(), neben.spec).get(VARIANTE)
@@ -309,6 +327,8 @@ def baustein_blatt(
         ohne_uebung = b.art == PLAN_EINSTELLEN and not b.an
         if zustand["ziel"] != TEST or ohne_uebung:
             b.ziel_aus, b.faktor = "", 1.0
+        if zustand["ziel"] != STEIGERN or ohne_uebung or b.art != PLAN_EINSTELLEN:
+            b.steigern = []
         if zustand["ziel"] == TEST and not ohne_uebung:
             # neben dem Ziel aus dem Test bleibt nur die Variante fest
             b.ziel = {k: w for k, w in b.ziel.items() if k == VARIANTE}
@@ -346,6 +366,8 @@ def baustein_blatt(
             return "Wähle die Übung, die an ihre Stelle tritt."
         if grund := wenn_fehler(b.wenn):
             return grund
+        if b.art == PLAN_EINSTELLEN and zustand["ziel"] == STEIGERN and not b.steigern:
+            return "Gib unter „steigern“ an, um wie viel — mindestens eine Zahl größer als 0."
         if b.art == PLAN_EINSTELLEN and not b.stellt_ein:
             return "Stell mindestens eines ein — Ziel, Parameter, Timer, Takt, Übergang oder Pause."
         form = zustand["form"]
@@ -481,6 +503,8 @@ def baustein_blatt(
             (KEIN, "keins"),
             (FEST, "fester Wert"),
             *((f"{TEST}:{k}", f"aus dem Test „{n}“") for k, n in tests),
+            # steigern nur an einer Planübung, die es schon gibt (Skizze C1)
+            *([(STEIGERN, "steigern")] if entwurf.art == PLAN_EINSTELLEN else []),
         ]
         wert = f"{TEST}:{entwurf.ziel_aus}" if zustand["ziel"] == TEST else str(zustand["ziel"])
         if zustand["ziel"] == TEST and entwurf.ziel_aus not in dict(tests):
@@ -490,7 +514,8 @@ def baustein_blatt(
             if key.startswith(f"{TEST}:"):
                 zustand["ziel"], entwurf.ziel_aus = TEST, key.split(":", 1)[1]
             else:
-                zustand["ziel"], entwurf.ziel_aus = (FEST if key == FEST else KEIN), ""
+                zustand["ziel"] = key if key in (FEST, STEIGERN) else KEIN
+                entwurf.ziel_aus = ""
 
         def faktor_setzen(roh: str) -> None:
             with contextlib.suppress(ValueError):
@@ -539,6 +564,8 @@ def baustein_blatt(
                         data="baustein_zielvariante",
                     )
                 )
+        if zustand["ziel"] == STEIGERN:
+            teile += steigern_teil()
         if zustand["ziel"] == FEST:
             spec = jetzt().ziel_spec(ziel_uebungen())
             if spec.fields:
@@ -560,6 +587,119 @@ def baustein_blatt(
                     )
                 )
         return teile
+
+    # -- steigern (Ben, 29.11.2026, P234, Skizzen C1/C2) ---------------------------------------
+
+    def steigern_schritte() -> list[st.Schritt]:
+        """Die Schritte, wie sie in den Zeilen stehen — leer oder 0 heißt: bleibt."""
+        schritte: list[st.Schritt] = []
+        for was, stand in zustand["steigern"].items():
+            try:
+                um = float(str(stand["um"]).replace(",", ".").strip())
+            except ValueError:
+                continue
+            if um > 0:
+                schritte.append(st.Schritt(was, min(um, st.MAX_UM), stand["einheit"]))
+        return schritte
+
+    def steig_zeile(was: str, name: str, einheit: str, *, prozent: bool = True) -> ft.Control:
+        """Eine Zeile: Name, „+ Zahl“, die Einheit — Einheit des Feldes oder „%“."""
+        stand = zustand["steigern"].setdefault(was, {"um": "", "einheit": ""})
+        zahl = ft.TextField(
+            value=stand["um"],
+            width=84,
+            dense=True,
+            prefix="+ ",
+            keyboard_type=ft.KeyboardType.NUMBER,
+            data=("steigern_um", was),
+        )
+
+        def getippt(_e: Any = None) -> None:
+            stand["um"] = str(zahl.value or "")
+
+        def verlassen(_e: Any = None) -> None:
+            getippt()
+            vorschau_neu()
+
+        zahl.on_change, zahl.on_blur = getippt, verlassen
+
+        def einheit_setzen(neue: str) -> Callable[..., None]:
+            def handler(_e: Any = None) -> None:
+                stand["einheit"] = neue
+                neu_zeichnen()
+
+            return handler
+
+        rechts: list[ft.Control] = (
+            [
+                ft.Chip(
+                    label=ft.Text(wort),
+                    selected=stand["einheit"] == wert,
+                    show_checkmark=False,
+                    on_select=einheit_setzen(wert),
+                    data=("steigern_einheit", was, wert),
+                )
+                for wert, wort in (("", einheit or "Zahl"), (st.PROZENT, "%"))
+            ]
+            if prozent
+            else [ft.Text(einheit, size=14)]
+        )
+        return ft.Row(
+            spacing=8,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            data=("steigern_zeile", was),
+            controls=[ft.Text(name, size=14, width=104), zahl, *rechts],
+        )
+
+    def timer_der_uebung() -> TimerProfil | None:
+        """Der Timer der einen Übung an der Planübung — seine Abschnitte stehen zur Wahl. Die
+        Rechnung nimmt später den Timer, der dann an der Planübung gilt (`core.kursplan`)."""
+        uids = ziel_uebungen()
+        uebung = jetzt().katalog.get(uids[0]) if len(uids) == 1 else None
+        profil = timer_fuer(uebung) if uebung is not None else None
+        if profil is None or profil.ist_stoppuhr or profil.ohne_uhr:
+            return None
+        return profil
+
+    def steigern_teil() -> list[ft.Control]:
+        """Je Größe des Ziels eine Zeile, darunter **getrennt** der Timer: je Abschnitt und die
+        Runden (Skizze C2: „Timer und Übungsgesamtzeit sind ähnlich, aber nicht das gleiche“)."""
+        spec = jetzt().ziel_spec(ziel_uebungen())
+        zeilen: list[ft.Control] = []
+        for f in spec.fields:
+            if st.steigerbar(f):
+                einheit = st.um_text(st.Schritt(f.key, 1), f).removeprefix("+1").strip()
+                zeilen.append(steig_zeile(f.key, f.label or f.key, einheit))
+        profil = timer_der_uebung()
+        if profil is not None:
+            zeilen.append(
+                ft.Text(
+                    f"TIMER „{profil.anzeigename}“ · {profil.kurztext()}",
+                    size=11,
+                    weight=ft.FontWeight.BOLD,
+                    opacity=0.6,
+                    data="steigern_timer",
+                )
+            )
+            namen: list[str] = []
+            abschnitte = [*profil.abschnitte, *(a for x in profil.teile for a in x.abschnitte)]
+            for a in abschnitte:
+                if a.name and a.name.casefold() not in {n.casefold() for n in namen}:
+                    namen.append(a.name)
+            zeilen += [steig_zeile(f"{st.TIMER}{n}", n, "s") for n in namen]
+            zeilen.append(steig_zeile(f"{st.TIMER}{st.RUNDEN}", "Runden", "Runden", prozent=False))
+        if not zeilen:
+            return [
+                hinweis("Die Übung hat im Ziel keine Zahl und keinen Timer — nichts zu steigern.")
+            ]
+        return [
+            ft.Text("UM WIE VIEL — JE GRÖSSE", size=11, weight=ft.FontWeight.BOLD, opacity=0.6),
+            ft.Container(
+                padding=ft.Padding.only(left=12),
+                data="baustein_steigern",
+                content=ft.Column(spacing=8, tight=True, controls=zeilen),
+            ),
+        ]
 
     def parameter_teil(leer: str) -> list[ft.Control]:
         """Die Parameter der Planübung wie in „Im Plan einstellen“: ``leer`` (keine Angabe —

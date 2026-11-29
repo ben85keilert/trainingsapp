@@ -433,28 +433,30 @@ def bleibt_text(feld: FieldSpec, wert: Any, schritt: Schritt) -> str:
 
 
 def ziel_text(feld: FieldSpec, alt: Any, neu: Any, schritt: Schritt) -> str:
-    """Eine Zeile für Vorschau und Sammelkarte: „Haltezeit 48 s → 53 s (+10 %)“ — oder, wenn
-    das Runden den Schritt verschluckt, `bleibt_text`.
+    """Eine Zeile für Vorschau und Sammelkarte: „Haltezeit von 48 s auf 53 s (+10 %)“ — oder,
+    wenn das Runden den Schritt verschluckt, `bleibt_text`. Ohne Pfeil: „→“ kennt die Schrift
+    der App nicht (Web-Foto 29.11.2026, wie schon am 26.11.).
 
     >>> from trainingsapp.core.result_spec import vorrat_feld
     >>> ziel_text(vorrat_feld("hold"), [48], [53], Schritt("hold", 10, PROZENT))
-    'Haltezeit 48 s → 53 s (+10 %)'
+    'Haltezeit von 48 s auf 53 s (+10 %)'
     >>> ziel_text(vorrat_feld("reps"), [12, 12, 12], [22, 22, 22], Schritt("reps", 10))
-    'Wiederholungen 3 × 12 Wdh. → 3 × 22 Wdh. (+10 Wdh.)'
+    'Wiederholungen von 3 × 12 Wdh. auf 3 × 22 Wdh. (+10 Wdh.)'
     >>> ziel_text(vorrat_feld("duration"), 300, 345, Schritt("duration", 15, PROZENT))
-    'Zeit 5 min → 5:45 min (+15 %)'
+    'Zeit von 5 min auf 5:45 min (+15 %)'
     """
     if alt == neu:
         return bleibt_text(feld, alt, schritt)
     return (
-        f"{feld.label} {wert_text(feld, alt)} → {wert_text(feld, neu)} ({um_text(schritt, feld)})"
+        f"{feld.label} von {wert_text(feld, alt)} auf {wert_text(feld, neu)} "
+        f"({um_text(schritt, feld)})"
     )
 
 
 def timer_text(alt: TimerProfil, neu: TimerProfil, schritte: Iterable[Schritt]) -> str:
-    """Was ein Schritt am Timer bewirkt: „Timer „Arbeit“ 0:30 → 0:33 (+10 %), Runden 8 → 9
-    (+1 Runde)“ — je Schritt der erste Abschnitt bzw. Teil, den er trifft; was nichts trifft,
-    fehlt. Ohne Wirkung: leer.
+    """Was ein Schritt am Timer bewirkt: „Timer „Arbeit“ von 0:30 auf 0:33 (+10 %), Runden von
+    8 auf 9 (+1 Runde)“ — je Schritt der erste Abschnitt bzw. Teil, den er trifft; was nichts
+    trifft, fehlt. Ohne Wirkung: leer.
 
     >>> from trainingsapp.core.timer import Abschnitt
     >>> p = TimerProfil(name="Intervalle", abschnitte=[Abschnitt("Arbeit", 30),
@@ -462,7 +464,7 @@ def timer_text(alt: TimerProfil, neu: TimerProfil, schritte: Iterable[Schritt]) 
     >>> s = [Schritt("timer:Arbeit", 10, PROZENT), Schritt("timer:runden", 1),
     ...      Schritt("timer:Cooldown", 5)]
     >>> timer_text(p, timer_steigern(p, s), s)
-    'Timer „Arbeit“ 0:30 → 0:33 (+10 %), Runden 8 → 9 (+1 Runde)'
+    'Timer „Arbeit“ von 0:30 auf 0:33 (+10 %), Runden von 8 auf 9 (+1 Runde)'
     >>> timer_text(p, p, s)
     ''
     """
@@ -476,7 +478,7 @@ def timer_text(alt: TimerProfil, neu: TimerProfil, schritte: Iterable[Schritt]) 
                 continue
             if s.runden:
                 if a.runden != b.runden:
-                    stuecke.append(f"Runden {a.runden} → {b.runden} ({um_text(s)})")
+                    stuecke.append(f"Runden von {a.runden} auf {b.runden} ({um_text(s)})")
                     break
                 continue
             paar = next(
@@ -490,7 +492,8 @@ def timer_text(alt: TimerProfil, neu: TimerProfil, schritte: Iterable[Schritt]) 
             if paar is not None:
                 x, y = paar
                 stuecke.append(
-                    f"„{x.name}“ {dauer_text(x.dauer_s)} → {dauer_text(y.dauer_s)} ({um_text(s)})"
+                    f"„{x.name}“ von {dauer_text(x.dauer_s)} auf {dauer_text(y.dauer_s)} "
+                    f"({um_text(s)})"
                 )
                 break
     return f"Timer {', '.join(stuecke)}" if stuecke else ""

@@ -36,7 +36,7 @@ def test_vom_wert_der_person_einmal() -> None:
     b = [_einstellen(Schritt("hold", 10, PROZENT))]
     (z,) = kp.aenderungen(plan, b, {}, {}, stand, NAMEN)
     assert (z.id, z.stand, z.art) == ("s#steigern.hold", kp.NEU, kp.ZIEL)
-    assert z.titel == "Planke: Haltezeit 70 s → 77 s (+10 %)"
+    assert z.titel == "Planke: Haltezeit von 70 s auf 77 s (+10 %)"
     neu, neu_stand = kp.anwenden(plan, b, {}, {}, {z.id}, (), stand)
     assert neu.items[0].target == {"hold": [77]}
     # einmal: kein zweites Aufschlagen, auch nicht nach einem Neuaufbau
@@ -56,7 +56,7 @@ def test_mehrere_kapitel_nacheinander_und_saetze() -> None:
     plan, stand = kp.anwenden(plan, k2, {}, {}, {"k2#steigern.reps"}, (), stand)
     assert plan.items[0].target == {"reps": [22, 22, 25]}
     (z,) = kp.aenderungen(plan, k3, {}, {}, stand, NAMEN)
-    assert z.titel == "Hampelmann: Wiederholungen 22/22/25 Wdh. → 24/24/28 Wdh. (+10 %)"
+    assert z.titel == "Hampelmann: Wiederholungen von 22/22/25 Wdh. auf 24/24/28 Wdh. (+10 %)"
 
 
 def test_runden_verschluckt_den_schritt_und_fehlendes_feld() -> None:
@@ -81,7 +81,7 @@ def test_folgt_der_uebung_dann_deren_ziel() -> None:
     ohne = kp.aenderungen(plan, b, {}, {}, stand, NAMEN)
     assert ohne[0].stand == kp.ENTFAELLT  # ohne die Übung weiß der Kurs nichts
     (z,) = kp.aenderungen(plan, b, {}, {}, stand, NAMEN, uebung_von={"p": uebung}.get)
-    assert z.titel == "Planke: Haltezeit 30 s → 35 s (+5 s)"
+    assert z.titel == "Planke: Haltezeit von 30 s auf 35 s (+5 s)"
     neu, _ = kp.anwenden(plan, b, {}, {}, {z.id}, (), stand, uebung_von={"p": uebung}.get)
     assert neu.items[0].target == {"hold": 35, "side": "links"}
 
@@ -103,7 +103,9 @@ def test_timer_aus_der_bibliothek_wird_eigene_kopie() -> None:
     b = [_einstellen(Schritt("timer:Arbeit", 10, PROZENT), Schritt("timer:runden", 1))]
     (z,) = kp.aenderungen(plan, b, {}, {}, stand, NAMEN)
     assert (z.id, z.art, z.stand) == ("s#steigern.timer", kp.TIMER, kp.NEU)
-    assert z.titel == "Hampelmann: Timer „Arbeit“ 0:30 → 0:33 (+10 %), Runden 8 → 9 (+1 Runde)"
+    assert z.titel == (
+        "Hampelmann: Timer „Arbeit“ von 0:30 auf 0:33 (+10 %), Runden von 8 auf 9 (+1 Runde)"
+    )
     assert z.unter == "eigener Timer für diesen Plan"
     neu, neu_stand = kp.anwenden(plan, b, {}, {}, {z.id}, (), stand, NAMEN)
     eigen = TimerProfil.aus_dict(neu.items[0].timer["eigen"])
@@ -155,7 +157,7 @@ def test_frisch_und_wenn() -> None:
         Plan(), bloecke, {}, {}, {}, NAMEN, antworten={"t.f:q": Gegeben(text="leicht")}
     )
     schritt = next(z for z in zeilen if z.id == "s#steigern.hold")
-    assert schritt.titel == "Planke: Haltezeit 48 s → 53 s (+10 %)"
+    assert schritt.titel == "Planke: Haltezeit von 48 s auf 53 s (+10 %)"
     assert schritt.braucht == "m"
     assert schritt.unter.endswith("weil du „leicht“ geantwortet hast")
 
@@ -195,5 +197,5 @@ def test_editor_vorschau_und_kurztext() -> None:
     sicht = Kurssicht(kurs, "k2", zwei_bloecke, katalog)
     assert sicht.kurz(zwei_bloecke[0]) == "Planke: steigern: Haltezeit +10 %"
     (z,) = [z for z in sicht.vorschau().zeilen if z.block_id == "s"]
-    assert z.titel == "Planke: Haltezeit 48 s → 53 s (+10 %)"
+    assert z.titel == "Planke: Haltezeit von 48 s auf 53 s (+10 %)"
     assert vorrat_feld("hold") is not None

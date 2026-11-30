@@ -52,8 +52,10 @@ version = 1
 id = "2c1194ea-67ba-536d-aa7d-bf74bc3c73d4"
 name = "Standard"
 beschreibung = "Die wichtigsten Übungen zum Einstieg: Atmung, Mobilisation, Dehnung, Kräftigung, Gleichgewicht und Messwerte zum Vergleichen."
-version = "0.1.0"
-neuigkeiten = "Die Kniebeuge zeigt beim Üben eine Animation, von der Seite und von vorn."
+version = "0.3.0"
+neuigkeiten = "Sechs weitere Übungen zeigen beim Üben eine Animation: Langsitz, Kobra, Planke, Wadenheben, Schulterkreisen und die Atemübungen im Sitzen."
+# 0.2.0: Kniebeuge und Sit-ups zeigen beim Üben eine Animation mit der neuen Figur.
+# 0.1.0: Die Kniebeuge zeigt beim Üben eine Animation, von der Seite und von vorn.
 # 0.0.6: Neu im Paket: Kobra, Hände fausten, Langsitz (beidbeinig und einbeinig), Beinabduktion, Sit-ups, Klimmzüge und Sitzmeditation, dazu sieben Dehnungen: Oberschenkelinnenseite, Rumpf seitlich, Kindhaltung, Drehdehnlage, Schulterrückseite, Unterarm und Trizeps. Bauchatmung heißt jetzt Atemvertiefung, Unterarmstütz heißt Planke, „Brustwirbelsäule mobilisieren“ heißt Katzenbuckel und Pferderücken.
 
 
@@ -74,6 +76,12 @@ typen = ["Atmung", "Entspannung", "HRV"]
 icon_key = "air"
 limit_spec = { rules = [{ type = "timer", seconds = 300 }] }
 description = "Vier Sekunden einatmen, sieben halten, acht ausatmen. Gut geeignet als Einstieg in eine HRV-Messung."
+# Animation im Fokus: ../simulation-research/bewegungen/sitzatmung/ (Schneidersitz, bewegt wird nur der Atem:
+# Bild 1 ausgeatmet, Bild 12 eingeatmet — läuft in „ein“ vorwärts, in „aus“ rückwärts; mit Atemhof)
+media = [
+  { datei = "medien/standard/sitzatmung_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/sitzatmung_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "kohaerenzatmung"
@@ -82,6 +90,12 @@ typen = ["Atmung", "HRV"]
 icon_key = "waves"
 limit_spec = { rules = [{ type = "timer", seconds = 300 }] }
 description = "Gleichmäßig fünf Sekunden ein, fünf Sekunden aus. Erzeugt einen deutlichen Ausschlag im LF-Band und eignet sich gut, um die HRV-Messung zu prüfen."
+# Animation im Fokus: ../simulation-research/bewegungen/sitzatmung/ (Schneidersitz, bewegt wird nur der Atem:
+# Bild 1 ausgeatmet, Bild 12 eingeatmet — läuft in „ein“ vorwärts, in „aus“ rückwärts; mit Atemhof)
+media = [
+  { datei = "medien/standard/sitzatmung_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/sitzatmung_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "sitzmeditation"
@@ -89,6 +103,12 @@ name = "Sitzmeditation"
 typen = ["Entspannung"]
 icon_key = "self_improvement"
 description = "Aufrecht und bequem sitzen, auf einem Kissen oder Stuhl, die Hände ruhen. Die Aufmerksamkeit liegt beim Atem; schweift sie ab, freundlich zum Atem zurückkehren."
+# Animation im Fokus: ../simulation-research/bewegungen/sitzatmung/ (Schneidersitz, bewegt wird nur der Atem:
+# Bild 1 ausgeatmet, Bild 12 eingeatmet — läuft in „ein“ vorwärts, in „aus“ rückwärts; mit Atemhof)
+media = [
+  { datei = "medien/standard/sitzatmung_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/sitzatmung_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 
 # ── Mobilisation ────────────────────────────────────────────────────────────
@@ -108,6 +128,12 @@ typen = ["Mobilisation"]
 regionen = ["Schulter", "Nacken"]
 icon_key = "accessibility"
 description = "Die Schultern langsam und groß nach hinten kreisen: hoch, zurück, tief. Die Arme hängen locker."
+# Animation im Fokus: ../simulation-research/bewegungen/schulterkreisen/ — ein Umlauf ohne Rückweg, darum eine
+# Schleife als GIF (eigenes Tempo, 3,6 s je Kreis) statt eines Streifens; eine Schulter kreist
+media = [
+  { datei = "medien/standard/schulterkreisen_seite.gif", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/schulterkreisen_vorn.gif", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "brustwirbel_mobilisation"
@@ -140,6 +166,11 @@ typen = ["Mobilisation", "Dehnung"]
 regionen = ["Rücken", "Rumpf"]
 icon_key = "self_improvement"
 description = "Bauchlage, Hände unter den Schultern. Den Oberkörper langsam aufrichten, das Becken bleibt liegen, die Schultern weg von den Ohren; kurz halten und langsam ablegen."
+# Animation im Fokus: ../simulation-research/bewegungen/kobra/ (Hinweg = ablegen, läuft in „ab“ vorwärts)
+media = [
+  { datei = "medien/standard/kobra_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/kobra_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "haende_fausten"
@@ -271,6 +302,11 @@ typen = ["Dehnung"]
 regionen = ["Bein", "Rücken"]
 icon_key = "airline_seat_legroom_extra"
 description = "Am Boden sitzen, die Beine gestreckt nach vorn, Fußspitzen angezogen. Mit langem Rücken aus der Hüfte nach vorn neigen, bis hinten in den Beinen ein Zug entsteht. Die Variante wählt, ob beide Beine gestreckt sind oder eines."
+# Animation im Fokus: ../simulation-research/bewegungen/langsitz/ (beidbeinig; Hinweg = vorneigen)
+media = [
+  { datei = "medien/standard/langsitz_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/langsitz_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 # Wie spec = "halten", dazu das Auswahlfeld für die Variante (Ben, 16.11.2026:
 # „Einbeinlangsitz ist eine Variante von Langsitz“).
@@ -304,8 +340,9 @@ regionen = ["Bein"]
 icon_key = "accessibility_new"
 description = "Füße hüftbreit, Gewicht auf den Fersen, Knie über den Zehen. So tief, wie der Rücken gerade bleibt."
 beschleunigung = { vorlage = "kniebeuge" }
-# Animation im Fokus, aus pakete_design/standard/bewegung/kniebeuge.blend gerendert
-# (pakete_design/README.md); die Dateien liegen nur am Laptop (Regel 6)
+# Animation im Fokus: die Figur (../simulation-research/figur/figur.blend) mit der Bewegung
+# bewegungen/kniebeuge.blend dort, gerendert mit ./bilder.sh streifen kniebeuge (pakete_design/README.md);
+# die Dateien liegen nur am Laptop (Regel 6). Bis 0.1.0 die Gliederpuppe.
 media = [
   { datei = "medien/standard/kniebeuge_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/kniebeuge_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
@@ -350,6 +387,11 @@ typen = ["Kräftigung"]
 regionen = ["Bein", "Fuß"]
 icon_key = "fitness_center"
 description = "Langsam auf die Fußballen, oben kurz halten, noch langsamer ablassen."
+# Animation im Fokus: ../simulation-research/bewegungen/wadenheben/ (Hinweg = ablassen, läuft in „ab“ vorwärts)
+media = [
+  { datei = "medien/standard/wadenheben_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/wadenheben_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "wandsitz"
@@ -379,6 +421,11 @@ regionen = ["Rumpf"]
 spec = "halten"
 icon_key = "horizontal_rule"
 description = "Auf den Unterarmen, Ellbogen unter den Schultern. Gerade Linie von Kopf bis Ferse. Lieber kürzer und sauber als lang und durchhängend."
+# Animation im Fokus: ../simulation-research/bewegungen/planke/ (gehalten, bewegt wird nur der Atem; mit Atemhof)
+media = [
+  { datei = "medien/standard/planke_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/planke_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "seitstuetz"
@@ -404,6 +451,11 @@ typen = ["Kräftigung"]
 regionen = ["Rumpf"]
 icon_key = "fitness_center"
 description = "Rückenlage, Beine aufgestellt, Hände an den Schläfen. Den Oberkörper Wirbel für Wirbel aufrollen und langsam wieder ablegen, ohne Zug am Kopf."
+# Animation im Fokus: ../simulation-research/bewegungen/situps.blend (Hinweg = ablegen, läuft in „ab“ vorwärts)
+media = [
+  { datei = "medien/standard/situps_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/situps_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 
 # ── Kräftigung: Oberkörper ──────────────────────────────────────────────────

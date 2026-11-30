@@ -78,7 +78,16 @@ from trainingsapp.core.kurse import Kapitel, Kurs, PlanVorlage, VorlageItem
 from trainingsapp.core.kursplan import GRUNDLAGE
 from trainingsapp.core.links import erlaubt as links_erlaubt
 from trainingsapp.core.linkvideos import direkt, mit_pruefsumme, nennt_pruefsumme, pruefsumme
-from trainingsapp.core.models import BEGLEITUNG, BEWEGUNG, ROLLEN, Exercise, MediaSource, Plan
+from trainingsapp.core.models import (
+    BEGLEITUNG,
+    BEWEGUNG,
+    LAEUFE,
+    LAUF_KREIS,
+    ROLLEN,
+    Exercise,
+    MediaSource,
+    Plan,
+)
 from trainingsapp.core.paketdatei import (
     PAKET_JSON,
     dateien_einbinden,
@@ -708,13 +717,67 @@ def rollen_pruefen(roh: Mapping[str, Any], ordner: Path) -> tuple[list[str], lis
     Übung „Kniebeuge“: 2 Symbole — höchstens eines
     Medien: „x.svg“: ein Symbol gehört an die Übung
     Übung „Kniebeuge“: Medium „https://x.org/a“: Rolle „tanz“ kennt die Ap
+
+    Die **Laufart** einer Bewegung (``lauf``, ``wende``; Ben, 30.11.2026) prüft es mit:
+
+    >>> roh = {"exercises": [{"name": "Kreisen", "media": [
+    ...     {"datei": "medien/s.gif", "rolle": "bewegung", "lauf": "kreis"},
+    ...     {"datei": "medien/t.png", "rolle": "bewegung", "lauf": "spirale"},
+    ...     {"datei": "medien/u.png", "rolle": "bewegung", "wende": 5},
+    ...     {"uri": "https://x.org/v", "wende": 5}]}]}
+    >>> for zeile in rollen_pruefen(roh, Path("."))[1]:
+    ...     print(zeile.split("Medium ", 1)[1][:52])
+    „medien/s.gif“: lauf wirkt nur bei einer Bildfolge (
+    „medien/t.png“: lauf = „spirale“ kennt die App nicht
+    „medien/u.png“: wende gilt nur mit lauf = „kreis“
+    „https://x.org/v“: lauf und wende gelten nur für ein
     """
     fehler: list[str] = []
     hinweise: list[str] = []
 
+    def laufart(wo: str, name: str, e: Mapping[str, Any], bilder: int | None) -> None:
+        """Laufart einer Bewegung (Ben, 30.11.2026, `docs/plan_bewegung_uhr.md` §2.5):
+        ``lauf`` (``"kreis"``), ``wende`` (Bildnummer ab 1, nur beim Umlauf). ``bilder``: wie
+        viele die Datei hat, ``None`` = nicht gelesen."""
+        lauf, wende = str(e.get("lauf") or ""), e.get("wende")
+        if lauf and lauf not in LAEUFE:
+            hinweise.append(
+                f"{wo}: Medium „{name}“: lauf = „{lauf}“ kennt die App nicht (kreis) — sie "
+                "spielt die Folge hin und zurück"
+            )
+            return
+        if wende is not None and lauf != LAUF_KREIS:
+            hinweise.append(f"{wo}: Medium „{name}“: wende gilt nur mit lauf = „kreis“")
+            return
+        if not lauf:
+            return
+        if bilder is not None and bilder < 2:
+            hinweise.append(
+                f"{wo}: Medium „{name}“: lauf wirkt nur bei einer Bildfolge (Streifen) — ein GIF "
+                "läuft als Schleife, ein Standbild steht"
+            )
+            return
+        if wende is None:
+            return
+        try:
+            nummer = int(wende)
+        except (TypeError, ValueError):
+            nummer = 0
+        if nummer < 2 or (bilder is not None and nummer > bilder):
+            mitte = f" (Bild {bilder // 2 + 1})" if bilder else ""
+            hinweise.append(
+                f"{wo}: Medium „{name}“: wende = {wende} liegt nicht zwischen Bild 2 und "
+                f"{bilder or 'dem letzten'} — die App nimmt die Mitte{mitte}"
+            )
+
     def stueck(wo: str, e: Mapping[str, Any], an_uebung: bool) -> int:
         """Ein Medium prüfen — 1, wenn es ein Symbol ist."""
         rolle = str(e.get("rolle") or "")
+        if rolle != BEWEGUNG and ("lauf" in e or "wende" in e):
+            hinweise.append(
+                f"{wo}: Medium „{e.get('title') or e.get('datei') or e.get('uri') or '?'}“: "
+                "lauf und wende gelten nur für eine Bewegung (rolle = „bewegung“)"
+            )
         if not rolle or rolle == BEGLEITUNG:
             return 0
         datei = str(e.get("datei") or "")
@@ -738,7 +801,10 @@ def rollen_pruefen(roh: Mapping[str, Any], ordner: Path) -> tuple[list[str], lis
                 hinweise.append(
                     f"{wo}: Medium „{name}“: WebP zeigt die App als Standbild, nicht als Bildfolge"
                 )
-            elif datei and endung != "gif" and (ordner / datei).is_file():
+                laufart(wo, name, e, 1)
+            elif endung == "gif":
+                laufart(wo, name, e, 1)
+            elif datei and (ordner / datei).is_file():
                 with (ordner / datei).open("rb") as f:
                     masse = png_masse(f.read(64 * 1024))
                 if masse is not None and bilder_in(*masse) < 2:
@@ -746,6 +812,9 @@ def rollen_pruefen(roh: Mapping[str, Any], ordner: Path) -> tuple[list[str], lis
                         f"{wo}: Medium „{name}“: {masse[0]} × {masse[1]} ist kein Streifen (Breite "
                         "kein Vielfaches der Höhe) — die App zeigt ein Standbild"
                     )
+                laufart(wo, name, e, bilder_in(*masse) if masse is not None else None)
+            else:
+                laufart(wo, name, e, None)
             return 0
         if not an_uebung:
             fehler.append(f"{wo}: „{name}“: ein Symbol gehört an die Übung")

@@ -20,7 +20,8 @@
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,7 @@ import flet as ft
 from trainingsapp.core import zaehlen as zl
 from trainingsapp.core.bewegungsbild import (
     EINGEBAUT,
+    PENDEL_S,
     bewegungen,
     bewegungsbild,
     bild_fuer_lage,
@@ -36,7 +38,7 @@ from trainingsapp.core.bewegungsbild import (
     bilder_in,
     png_masse,
 )
-from trainingsapp.core.models import Exercise, MediaSource, PlanItem
+from trainingsapp.core.models import Exercise, Media, MediaSource, PlanItem
 from trainingsapp.core.takt import Lage, Takt
 from trainingsapp.data.uebungsbilder import Uebungsbild
 from trainingsapp.ui.components.bildquelle import bildquelle
@@ -53,6 +55,16 @@ HOEHE_WAEHREND = 180
 #: P235); ein Tipp zeigt sie groß (`bewegung_gross`)
 HOEHE_NEBEN_DER_ZEIT = 80
 HOEHE_GROSS = 240
+
+
+@dataclass(frozen=True, slots=True)
+class Folge:
+    """Eine Datei, die der Fokus als Bewegung spielt, mit ihrer Laufart (`Media.lauf`,
+    `Media.wende` — Ben, 30.11.2026, `docs/plan_bewegung_uhr.md` §2.1)."""
+
+    pfad: str
+    lauf: str = ""
+    wende: int = 0
 
 
 def bewegungsbild_pfad(state: AppState, uebung: Exercise) -> str | None:
@@ -85,12 +97,22 @@ ASSETS = Path(__file__).resolve().parent.parent / "assets" / "bewegung"
 
 
 class Bildfolge:
-    """Eine Bildfolge (der Hinweg der Bewegung) im Fokus — ein Bild des Streifens ist zu sehen,
-    `nachziehen` wählt es je Takt-Lage (`core.bewegungsbild.bild_fuer_lage`) oder, ohne Takt,
-    als Pendel über die Zeit. Einmal gebaut; je Tick ändert sich nur ``left`` des Streifens."""
+    """Eine Bildfolge im Fokus — ein Bild des Streifens ist zu sehen, `nachziehen` wählt es je
+    Takt-Lage (`core.bewegungsbild.bild_fuer_lage`) oder, ohne Takt, über die Zeit; ``lauf`` und
+    ``wende``: hin und zurück oder ein Umlauf. Einmal gebaut; je Tick ändert sich nur ``left``
+    des Streifens."""
 
-    def __init__(self, pfad: str, anzahl: int, *, hoehe: float = HOEHE_WAEHREND) -> None:
+    def __init__(
+        self,
+        pfad: str,
+        anzahl: int,
+        *,
+        hoehe: float = HOEHE_WAEHREND,
+        lauf: str = "",
+        wende: int = 0,
+    ) -> None:
         self.anzahl, self.hoehe = max(anzahl, 1), hoehe
+        self.lauf, self.wende = lauf, wende
         self.bild = ft.Image(
             src=bildquelle(pfad),
             width=hoehe * self.anzahl,
@@ -120,26 +142,35 @@ class Bildfolge:
 
     def nachziehen(self, takt: Takt | None, lage: Lage | None, t_s: float) -> None:
         if takt is not None and lage is not None:
-            self.zeigen(bild_fuer_lage(self.anzahl, takt, lage))
+            self.zeigen(bild_fuer_lage(self.anzahl, takt, lage, self.lauf, self.wende))
         else:
-            self.zeigen(bild_fuer_zeit(self.anzahl, t_s))
+            self.zeigen(
+                bild_fuer_zeit(self.anzahl, t_s, PENDEL_S, lauf=self.lauf, wende=self.wende)
+            )
 
 
-def _bewegung_control(
-    pfad: str, hoehe: float, breite: float | None = None
-) -> tuple[ft.Control, Bildfolge | None]:
-    """Eine Datei als Bewegung: ein Streifen als `Bildfolge`, sonst das Bild (ein GIF läuft von
-    selbst als Schleife). ``breite``: ein Bild, das kein Streifen ist, bleibt in dieser Breite
-    (neben der Zeit nähme ein breites GIF ihr sonst den Platz)."""
-    anzahl = 1
+def bilder_der_datei(pfad: str | Path) -> int:
+    """Wie viele Bilder die Datei als Bildfolge hat — 1, wenn sie kein Streifen ist (auch ein
+    GIF, ein Standbild) oder sich nicht lesen lässt."""
     with contextlib.suppress(OSError):
         with open(pfad, "rb") as f:
             masse = png_masse(f.read(64 * 1024))
         if masse is not None:
-            anzahl = bilder_in(*masse)
+            return bilder_in(*masse)
+    return 1
+
+
+def _bewegung_control(
+    folge: Folge, hoehe: float, breite: float | None = None
+) -> tuple[ft.Control, Bildfolge | None]:
+    """Eine Datei als Bewegung: ein Streifen als `Bildfolge`, sonst das Bild (ein GIF läuft von
+    selbst als Schleife). ``breite``: ein Bild, das kein Streifen ist, bleibt in dieser Breite
+    (neben der Zeit nähme ein breites GIF ihr sonst den Platz)."""
+    pfad = folge.pfad
+    anzahl = bilder_der_datei(pfad)
     if anzahl >= 2:
-        folge = Bildfolge(pfad, anzahl, hoehe=hoehe)
-        return folge.control, folge
+        bilder = Bildfolge(pfad, anzahl, hoehe=hoehe, lauf=folge.lauf, wende=folge.wende)
+        return bilder.control, bilder
     return (
         ft.Container(
             width=breite,
@@ -165,11 +196,12 @@ class Bewegungswahl:
 
     ``blaettern=False``: ohne den Knopf und quadratisch (die kleine Fassung neben der Zeit —
     dort blättert die große); ``on_click``: ein Tipp auf das Bild; ``on_wechsel``: nach jedem
-    Blättern, mit der neuen Nummer."""
+    Blättern, mit der neuen Nummer. ``pfade``: die Dateien, jede als Pfad (hin und zurück) oder
+    als `Folge` mit ihrer Laufart."""
 
     def __init__(
         self,
-        pfade: list[str],
+        pfade: Sequence[str | Folge],
         *,
         hoehe: float = HOEHE_WAEHREND,
         blaettern: bool = True,
@@ -177,8 +209,10 @@ class Bewegungswahl:
         on_wechsel: Callable[[int], Any] | None = None,
         index: int = 0,
     ) -> None:
-        self.pfade, self.hoehe, self.blaettern = pfade, hoehe, blaettern
-        self.index = index % len(pfade)
+        self.folgen = [f if isinstance(f, Folge) else Folge(f) for f in pfade]
+        self.pfade = [f.pfad for f in self.folgen]
+        self.hoehe, self.blaettern = hoehe, blaettern
+        self.index = index % len(self.folgen)
         self.on_wechsel = on_wechsel
         self.folge: Bildfolge | None = None
         self.platz = ft.Container()
@@ -209,7 +243,7 @@ class Bewegungswahl:
 
     def _zeigen(self) -> None:
         self.platz.content, self.folge = _bewegung_control(
-            self.pfade[self.index], self.hoehe, None if self.blaettern else self.hoehe
+            self.folgen[self.index], self.hoehe, None if self.blaettern else self.hoehe
         )
         self.zaehler.value = f"{self.index + 1}/{len(self.pfade)}"
 
@@ -233,18 +267,26 @@ class Bewegungswahl:
             self.folge.nachziehen(takt, lage, t_s)
 
 
-def bewegungspfade(state: AppState, uebung: Exercise, item: PlanItem | None = None) -> list[str]:
-    """Die Dateien der Bewegungen dieser Übung (in dieser Planübung), die auf dem Gerät liegen —
-    in der Reihenfolge von `core.bewegungsbild.bewegungen`."""
+def medium_datei(state: AppState, m: Media) -> Path | None:
+    """Wo die Datei einer Bewegung auf dem Gerät liegt — ``None``, wenn sie fehlt (das eigene
+    Bild in der Ablage ``Medien/Bewegung/``, eine Paketdatei in der Ablage der Pakete)."""
+    if m.source == MediaSource.LOCAL:
+        return (
+            state.bewegungsbilder.datei(m.uri) if state.bewegungsbilder.vorhanden(m.uri) else None
+        )
     ablage = state.pakete.ablage
-    pfade: list[str] = []
+    datei = ablage.pfad(m.uri) if ablage is not None else None
+    return datei if datei is not None and datei.is_file() else None
+
+
+def bewegungspfade(state: AppState, uebung: Exercise, item: PlanItem | None = None) -> list[Folge]:
+    """Die Bewegungen dieser Übung (in dieser Planübung), deren Datei auf dem Gerät liegt — in
+    der Reihenfolge von `core.bewegungsbild.bewegungen`, jede mit ihrer Laufart."""
+    folgen: list[Folge] = []
     for m in bewegungen(uebung.media, item.media if item is not None else ()):
-        if m.source == MediaSource.LOCAL:
-            if state.bewegungsbilder.vorhanden(m.uri):
-                pfade.append(str(state.bewegungsbilder.datei(m.uri)))
-        elif ablage is not None and (datei := ablage.pfad(m.uri)) is not None and datei.is_file():
-            pfade.append(str(datei))
-    return pfade
+        if (datei := medium_datei(state, m)) is not None:
+            folgen.append(Folge(str(datei), m.lauf, m.wende))
+    return folgen
 
 
 def bewegung_im_fokus(
@@ -266,7 +308,7 @@ def bewegung_im_fokus(
         datei = EINGEBAUT.get(vorlage)
         if datei is None or not (ASSETS / datei).is_file():
             return None
-        pfade = [str(ASSETS / datei)]
+        pfade = [Folge(str(ASSETS / datei))]
     wahl = Bewegungswahl(pfade, hoehe=hoehe, blaettern=blaettern, on_click=on_click)
     return wahl.control, wahl
 
@@ -275,7 +317,7 @@ def bewegung_gross(page: Any, state: AppState, wahl: Bewegungswahl, lauf: Any) -
     """Die Bewegung groß (ein Tipp auf die kleine neben der Zeit, wie `takt_gross`): ein Dialog,
     der mit dem Ticker nachzieht und sich beim Schließen abmeldet. Hier wird geblättert
     („1/2 ›“) — die kleine folgt."""
-    gross = Bewegungswahl(wahl.pfade, hoehe=HOEHE_GROSS, index=wahl.index, on_wechsel=wahl.gehe_zu)
+    gross = Bewegungswahl(wahl.folgen, hoehe=HOEHE_GROSS, index=wahl.index, on_wechsel=wahl.gehe_zu)
 
     def nachziehen() -> None:
         lage = lauf.takt_lage()
@@ -478,10 +520,13 @@ __all__ = [
     "KACHEL",
     "Bewegungswahl",
     "Bildfolge",
+    "Folge",
     "bewegung_gross",
     "bewegung_im_fokus",
     "bewegungsbild_blatt",
     "bewegungsbild_control",
     "bewegungsbild_pfad",
     "bewegungspfade",
+    "bilder_der_datei",
+    "medium_datei",
 ]

@@ -259,6 +259,12 @@ class Media:
     #: bis 1 (rechts bzw. unten). Nur gemerkt: Die Karte zeigt den Ausschnitt, das Bild bleibt
     #: ganz (`titelbild_lage_lesen`)
     titelbild_lage: tuple[float, float, float] = (1.0, 0.0, 0.0)
+    #: Die **Laufart** einer Bildfolge (Ben, 30.11.2026, `docs/plan_bewegung_uhr.md` §2.1):
+    #: leer = **hin und zurück** (die Bilder sind der Hinweg), `LAUF_KREIS` = **Umlauf** (eine
+    #: geschlossene Runde). Rechnung: `core.bewegungsbild.bild_fuer_lage`; ein GIF kennt sie nicht
+    lauf: str = ""
+    #: Beim Umlauf das Bild am Ende des Hinwegs (Bildnummer ab 1); 0 = die Mitte
+    wende: int = 0
 
     @property
     def von_selbst(self) -> bool:
@@ -275,6 +281,10 @@ class Media:
         {'abschnitte': ['Ausführung']}
         >>> Media(uri="https://x.org/v", text=" Knie über dem Fuß ").zeit_zusatz()
         {'text': 'Knie über dem Fuß'}
+        >>> Media(uri="medien/s.png", lauf="kreis", wende=13).zeit_zusatz()
+        {'lauf': 'kreis', 'wende': 13}
+        >>> Media(uri="medien/k.png", wende=5).zeit_zusatz()  # ohne Umlauf kein Wendepunkt
+        {}
         """
         d: dict[str, Any] = {}
         if self.wann:
@@ -293,6 +303,10 @@ class Media:
             d["titelbild_text"] = self.titelbild_text.strip()
         if titelbild_lage_lesen(self.titelbild_lage) != TITELBILD_GANZ:
             d["titelbild_lage"] = list(titelbild_lage_lesen(self.titelbild_lage))
+        if self.lauf in LAEUFE:
+            d["lauf"] = self.lauf
+            if self.wende > 0:
+                d["wende"] = self.wende
         return d
 
     def zusatz(self) -> dict[str, Any]:
@@ -349,6 +363,9 @@ BEI = "bei"
 ZEITPUNKTE = frozenset({NACHHER, BEI})
 #: `Media.oft`: jedes Mal von selbst
 IMMER = "immer"
+#: `Media.lauf`: die Bildfolge ist ein Umlauf (leer = hin und zurück)
+LAUF_KREIS = "kreis"
+LAEUFE = frozenset({LAUF_KREIS})
 
 
 #: Das ganze Bild, mittig — kein Ausschnitt gesetzt (`Media.titelbild_lage`)
@@ -421,6 +438,12 @@ def zeit_zusatz_lesen(roh: Any) -> dict[str, Any]:
     ''
     >>> zeit_zusatz_lesen({"titelbild_lage": [2, -1, 0.5]})["titelbild_lage"]
     (2.0, -1.0, 0.5)
+    >>> z = zeit_zusatz_lesen({"lauf": "kreis", "wende": "13"}); z["lauf"], z["wende"]
+    ('kreis', 13)
+    >>> z = zeit_zusatz_lesen({"lauf": "spirale", "wende": 3}); z["lauf"], z["wende"]
+    ('', 0)
+    >>> zeit_zusatz_lesen({"lauf": "kreis", "wende": -2})["wende"]
+    0
     """
     hat = getattr(roh, "get", None)
     if hat is None:
@@ -439,6 +462,12 @@ def zeit_zusatz_lesen(roh: Any) -> dict[str, Any]:
         if name and name not in namen:
             namen.append(name)
     bild = str(hat("titelbild") or "").strip()
+    lauf = str(hat("lauf") or "")
+    lauf = lauf if lauf in LAEUFE else ""
+    try:
+        wende = int(hat("wende") or 0) if lauf else 0
+    except (TypeError, ValueError):
+        wende = 0
     return {
         "wann": wann,
         "oft": IMMER if str(hat("oft") or "") == IMMER else "",
@@ -448,6 +477,8 @@ def zeit_zusatz_lesen(roh: Any) -> dict[str, Any]:
         "titelbild": bild if bild == "text" or bild.startswith("medien/") else "",
         "titelbild_text": str(hat("titelbild_text") or "").strip(),
         "titelbild_lage": titelbild_lage_lesen(hat("titelbild_lage")),
+        "lauf": lauf,
+        "wende": max(wende, 0),
     }
 
 
@@ -991,6 +1022,8 @@ __all__ = [
     "E_WDH",
     "E_ZEIT",
     "IMMER",
+    "LAEUFE",
+    "LAUF_KREIS",
     "NACHHER",
     "NICHT_MATERIAL",
     "ROLLEN",

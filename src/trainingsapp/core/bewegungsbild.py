@@ -26,6 +26,15 @@ die kein eigenes Bild haben.
 Medium mit ``rolle = "bewegung"`` und ``source = "paket"`` — eine Bildfolge, ein GIF oder ein
 Bild. Eine Übung kann mehrere haben; `bewegungen` ordnet sie, der Fokus zeigt die erste und
 blättert weiter. Ein Video als Bewegung zeigt die App noch nicht (Probe am Gerät, Stufe M4/M5).
+
+**Laufart** (Ben, 30.11.2026, `docs/plan_bewegung_uhr.md` §2.1/§2.2, P236): Eine Bildfolge ist
+entweder **hin und zurück** (die Bilder sind der Hinweg, zurück geht es denselben Weg — wie
+bisher) oder ein **Umlauf** (``Media.lauf = "kreis"``: die Bilder sind eine geschlossene Runde,
+nach dem letzten kommt wieder das erste). Beim Umlauf steht Bild ``Media.wende`` am Ende des
+Hinwegs; danach führt ein eigener Rückweg zurück zu Bild 1 (Schulterkreisen, ein herabschauender
+Hund mit anderem Rück- als Hinweg). Eine Regel für beide (`stelle`): „ab“/„ein“ führt vom ersten
+Bild zum Wendepunkt, „auf“/„aus“ zurück; **„halten“ bleibt stehen, wo die vorige Phase aufgehört
+hat**; „frei“ pendelt bzw. läuft einmal herum. Ein GIF kennt keine Laufart.
 """
 
 from __future__ import annotations
@@ -33,8 +42,12 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Final
 
-from .models import BEWEGUNG, Media, MediaKind, MediaSource
+from .models import BEWEGUNG, LAUF_KREIS, Media, MediaKind, MediaSource
 from .takt import ART_AB, ART_AUF, ART_AUS, ART_EIN, ART_HALTEN, Lage, Takt
+
+#: Richtungen auf dem Weg der Bewegung (`stelle`)
+HIN: Final[str] = "hin"
+ZURUECK: Final[str] = "zurueck"
 
 #: Mitgelieferte Bildfolgen je Sensor-Vorlage (`core.zaehlen.VORLAGEN_ANGEBOT`): Datei unter
 #: ``ui/assets/bewegung/`` — Teil des Pakets, kein Medium der Übung
@@ -83,9 +96,90 @@ def bilder_in(breite: int, hoehe: int) -> int:
     return breite // hoehe
 
 
-def bild_fuer_lage(n: int, takt: Takt, lage: Lage) -> int:
-    """Welches Bild (0 … n-1) die Takt-Lage zeigt — der Hinweg in „ab“/„ein“, zurück in
-    „auf“/„aus“, in „halten“ das Ende der vorigen Phase, sonst ein Pendel über die Phase.
+def wendebild(n: int, lauf: str = "", wende: int = 0) -> int:
+    """Das Bild (0 … n-1) am Ende des Hinwegs: bei „hin und zurück“ das letzte, beim Umlauf
+    ``wende`` (Bildnummer ab 1), ohne brauchbare Angabe die Mitte (``n // 2``).
+
+    >>> wendebild(12), wendebild(24, LAUF_KREIS), wendebild(24, LAUF_KREIS, 13)
+    (11, 12, 12)
+    >>> wendebild(24, LAUF_KREIS, 1), wendebild(24, LAUF_KREIS, 30), wendebild(1)
+    (12, 12, 0)
+    """
+    if n < 2:
+        return 0
+    if lauf != LAUF_KREIS:
+        return n - 1
+    return wende - 1 if 2 <= wende <= n else n // 2
+
+
+def stelle(takt: Takt, lage: Lage) -> tuple[str, float] | None:
+    """Wo die Figur auf ihrem Weg steht: (Richtung `HIN` oder `ZURUECK`, wie weit 0 … 1) —
+    ``None`` in einer Phase „frei“ (dort pendelt die Folge über die Phase).
+
+    „halten“ bleibt stehen, wo die vorige Phase aufgehört hat (Haltephasen davor übersprungen);
+    vor einer „frei“ oder ganz ohne Richtung steht es am Anfang.
+
+    >>> from .takt import Phase
+    >>> t = Takt((Phase("ab", 2, ART_AB), Phase("halten", 1, ART_HALTEN), Phase("auf", 2, ART_AUF)))
+    >>> def l(i, anteil):
+    ...     return Lage(i, t.phasen[i], anteil, 1, 0.0, 0.0)
+    >>> stelle(t, l(0, 0.25)), stelle(t, l(1, 0.5)), stelle(t, l(2, 0.5))
+    (('hin', 0.25), ('hin', 1.0), ('zurueck', 0.5))
+    >>> h = Takt((Phase("halten", 1, ART_HALTEN), Phase("ein", 4, ART_EIN),
+    ...           Phase("aus", 4, ART_AUS), Phase("halten", 2, ART_HALTEN)))
+    >>> stelle(h, Lage(0, h.phasen[0], 0.5, 1, 0.0, 0.0))  # nach „aus“: am Anfang
+    ('zurueck', 1.0)
+    >>> stelle(Takt((Phase("Schlag", 1),)), Lage(0, Phase("Schlag", 1), 0.5, 1, 0.0, 0.0)) is None
+    True
+    """
+    phasen = takt.phasen
+    art = lage.phase.art
+    if art == ART_HALTEN and phasen:
+        for k in range(1, len(phasen) + 1):
+            vorige = phasen[(lage.index - k) % len(phasen)].art
+            if vorige in (ART_AB, ART_EIN):
+                return HIN, 1.0
+            if vorige in (ART_AUF, ART_AUS):
+                return ZURUECK, 1.0
+            if vorige != ART_HALTEN:
+                break
+        return ZURUECK, 1.0
+    anteil = min(max(lage.anteil, 0.0), 1.0)
+    if art in (ART_AB, ART_EIN):
+        return HIN, anteil
+    if art in (ART_AUF, ART_AUS):
+        return ZURUECK, anteil
+    return None
+
+
+def bild_auf_dem_weg(n: int, richtung: str, weit: float, lauf: str = "", wende: int = 0) -> int:
+    """Das Bild (0 … n-1) an dieser Stelle des Wegs. Hin: vom ersten Bild zum Wendepunkt.
+    Zurück: bei „hin und zurück“ denselben Weg rückwärts, beim Umlauf über die Bilder nach dem
+    Wendepunkt weiter bis wieder zum ersten.
+
+    >>> [bild_auf_dem_weg(12, HIN, w) for w in (0, 0.5, 1)]
+    [0, 6, 11]
+    >>> [bild_auf_dem_weg(12, ZURUECK, w) for w in (0, 0.5, 1)]
+    [11, 6, 0]
+    >>> [bild_auf_dem_weg(24, HIN, w, LAUF_KREIS, 13) for w in (0, 0.5, 1)]
+    [0, 6, 12]
+    >>> [bild_auf_dem_weg(24, ZURUECK, w, LAUF_KREIS, 13) for w in (0, 0.5, 1)]
+    [12, 18, 0]
+    """
+    if n < 2:
+        return 0
+    weit = min(max(weit, 0.0), 1.0)
+    w = wendebild(n, lauf, wende)
+    if richtung == HIN:
+        return round(weit * w)
+    if lauf == LAUF_KREIS:
+        return (w + round(weit * (n - w))) % n
+    return round((1 - weit) * w)
+
+
+def bild_fuer_lage(n: int, takt: Takt, lage: Lage, lauf: str = "", wende: int = 0) -> int:
+    """Welches Bild (0 … n-1) die Takt-Lage zeigt (`stelle`, `bild_auf_dem_weg`) — in einer
+    Phase „frei“ ein Pendel über die Phase, beim Umlauf einmal herum.
 
     >>> from .takt import Phase, VORLAGEN
     >>> t = Takt((Phase("ab", 2, ART_AB), Phase("halten", 1, ART_HALTEN), Phase("auf", 2, ART_AUF)))
@@ -98,30 +192,62 @@ def bild_fuer_lage(n: int, takt: Takt, lage: Lage) -> int:
     >>> frei = Takt((Phase("Schlag", 2),))
     >>> [bild_fuer_lage(12, frei, Lage(0, frei.phasen[0], a, 1, 0.0, 0.0)) for a in (0, 0.5, 1)]
     [0, 11, 0]
+
+    Ein Umlauf mit 24 Bildern, Wende bei Bild 13: „ab“ bis Bild 13, „halten“ bleibt dort,
+    „auf“ weiter über Bild 19 zurück zu Bild 1; „frei“ läuft einmal herum.
+
+    >>> [bild_fuer_lage(24, t, l(0, a), LAUF_KREIS, 13) + 1 for a in (0, 0.5, 1)]
+    [1, 7, 13]
+    >>> bild_fuer_lage(24, t, l(1, 0.5), LAUF_KREIS, 13) + 1
+    13
+    >>> [bild_fuer_lage(24, t, l(2, a), LAUF_KREIS, 13) + 1 for a in (0, 0.5, 1)]
+    [13, 19, 1]
+    >>> def f(a):
+    ...     return Lage(0, frei.phasen[0], a, 1, 0.0, 0.0)
+    >>> [bild_fuer_lage(24, frei, f(a), LAUF_KREIS) for a in (0, 0.5, 0.99)]
+    [0, 12, 0]
     """
     if n < 2:
         return 0
+    st = stelle(takt, lage) if takt.phasen else None
+    if st is not None:
+        return bild_auf_dem_weg(n, st[0], st[1], lauf, wende)
     anteil = min(max(lage.anteil, 0.0), 1.0)
-    art = lage.phase.art
-    if art == ART_HALTEN and takt.phasen:
-        vorige = takt.phasen[(lage.index - 1) % len(takt.phasen)].art
-        return n - 1 if vorige in (ART_AB, ART_EIN) else 0
-    if art in (ART_AB, ART_EIN):
-        return round(anteil * (n - 1))
-    if art in (ART_AUF, ART_AUS):
-        return round((1 - anteil) * (n - 1))
+    if lauf == LAUF_KREIS:
+        return round(anteil * n) % n
     return _pendel(n, anteil)
 
 
-def bild_fuer_zeit(n: int, t_s: float, periode_s: float = PENDEL_S) -> int:
-    """Ohne Takt: ein Pendel über die Zeit — hin in ``periode_s``, zurück in ``periode_s``.
+def bild_fuer_zeit(
+    n: int, t_s: float, periode_s: float = PENDEL_S, lauf: str = "", wende: int = 0
+) -> int:
+    """Ohne Takt: hin in ``periode_s``, zurück in ``periode_s`` — bei „hin und zurück“ ein
+    Pendel, beim Umlauf einmal herum (bis zum Wendepunkt, dann über den Rückweg).
 
     >>> [bild_fuer_zeit(12, t, 1.5) for t in (0, 0.75, 1.5, 2.25, 3.0)]
     [0, 6, 11, 6, 0]
+    >>> [bild_fuer_zeit(24, t, 1.5, LAUF_KREIS, 13) + 1 for t in (0, 0.75, 1.5, 2.25, 2.99)]
+    [1, 7, 13, 19, 1]
     """
     if n < 2 or periode_s <= 0:
         return 0
-    return _pendel(n, (max(t_s, 0.0) % (2 * periode_s)) / (2 * periode_s))
+    x = (max(t_s, 0.0) % (2 * periode_s)) / periode_s
+    if x < 1:
+        return bild_auf_dem_weg(n, HIN, x, lauf, wende)
+    return bild_auf_dem_weg(n, ZURUECK, x - 1, lauf, wende)
+
+
+def laufart_text(n: int, lauf: str = "", wende: int = 0) -> str:
+    """Die Laufart in Worten, für die Karte „Bewegung“ (Bilder ab 1 gezählt).
+
+    >>> laufart_text(12), laufart_text(24, LAUF_KREIS, 13), laufart_text(1)
+    ('hin und zurück · 12 Bilder', 'Umlauf · Wende bei Bild 13 · 24 Bilder', 'Standbild')
+    """
+    if n < 2:
+        return "Standbild"
+    if lauf == LAUF_KREIS:
+        return f"Umlauf · Wende bei Bild {wendebild(n, lauf, wende) + 1} · {n} Bilder"
+    return f"hin und zurück · {n} Bilder"
 
 
 def _pendel(n: int, anteil: float) -> int:
@@ -227,16 +353,22 @@ def mit_bewegungsbild(media: Iterable[Media], pfad: str | None) -> list[Media]:
 
 __all__ = [
     "EINGEBAUT",
+    "HIN",
     "ORDNER",
     "PENDEL_S",
     "TITEL",
+    "ZURUECK",
     "bewegungen",
     "bewegungsbild",
+    "bild_auf_dem_weg",
     "bild_fuer_lage",
     "bild_fuer_zeit",
     "bilder_in",
     "ist_bewegung_aus_paket",
     "ist_bewegungsbild",
+    "laufart_text",
     "mit_bewegungsbild",
     "png_masse",
+    "stelle",
+    "wendebild",
 ]

@@ -539,6 +539,21 @@ def test_bildfolge_waehlt_das_bild_nach_takt_und_zeit() -> None:
     assert folge.index == 11
 
 
+def test_bildfolge_im_umlauf() -> None:
+    """Ein Umlauf (Ben, 30.11.2026, `docs/plan_bewegung_uhr.md` §2.2): „ab“ bis zum
+    Wendepunkt, „auf“ weiter über den Rückweg zu Bild 1; ohne Takt einmal herum."""
+    from trainingsapp.core.takt import Phase, Takt, lage
+
+    folge = Bildfolge("x.png", 24, hoehe=100, lauf="kreis", wende=13)
+    t = Takt((Phase("ab", 2, "ab"), Phase("auf", 2, "auf")))
+    folge.nachziehen(t, lage(t, 2.0 - 1e-6), 0.0)  # Ende von „ab“
+    assert folge.index == 12
+    folge.nachziehen(t, lage(t, 3.0), 0.0)  # mitten in „auf“: auf dem Rückweg
+    assert folge.index == 18
+    folge.nachziehen(None, None, 2.25)  # ohne Takt: 1,5 s hin, 1,5 s zurück
+    assert folge.index == 18
+
+
 def test_mitgelieferte_kniebeuge_ohne_eigenes_bild(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("TRAININGSAPP_DATA_DIR", str(tmp_path))
     state = AppState.starten(tmp_path / "app.db")

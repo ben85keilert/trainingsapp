@@ -93,3 +93,42 @@ def test_nie_ins_paket_und_ziel_route() -> None:
     gelesen = ziel_lesen(["bewegung", u.id, "foto"], "p1")
     assert gelesen is not None and gelesen[0].bewegung_id == u.id and gelesen[1] == ["foto"]
     assert not gelesen[0].ist_uebung and gelesen[0].ist_bewegung
+
+
+def test_laufart_reist_durch_datenbank_und_paket(tmp_path: Path) -> None:
+    """Laufart und Wendepunkt einer Bewegung (Ben, 30.11.2026, `docs/plan_bewegung_uhr.md`
+    §2.1): bleiben beim Speichern, stehen im Paketstand und kommen aus ihm zurück; ohne Umlauf
+    fällt der Wendepunkt weg."""
+    from trainingsapp.core.models import BEWEGUNG, LAUF_KREIS
+    from trainingsapp.core.pakete import aus_stand
+
+    kreis = Media(
+        kind=MediaKind.IMAGE,
+        source=MediaSource.PAKET,
+        uri="medien/" + "a" * 64 + ".png",
+        title="Von der Seite",
+        rolle=BEWEGUNG,
+        lauf=LAUF_KREIS,
+        wende=13,
+    )
+    hin = Media(
+        kind=MediaKind.IMAGE,
+        source=MediaSource.PAKET,
+        uri="medien/" + "b" * 64 + ".png",
+        rolle=BEWEGUNG,
+        wende=5,
+    )
+    u = Exercise(name="Schulterkreisen", media=[kreis, hin])
+    con = verbinden(tmp_path / "a.db")
+    migrieren(con)
+    uebungen = ExerciseRepo(con)
+    uebungen.speichern(u)
+    geladen = uebungen.laden(u.id).media
+    assert [(m.lauf, m.wende) for m in geladen] == [(LAUF_KREIS, 13), ("", 0)]
+    con.close()
+
+    paket = stand(u)["media"]
+    assert paket[0]["lauf"] == LAUF_KREIS and paket[0]["wende"] == 13
+    assert "lauf" not in paket[1] and "wende" not in paket[1]
+    zurueck = aus_stand(u.id, "p1", stand(u)).media
+    assert [(m.lauf, m.wende) for m in zurueck] == [(LAUF_KREIS, 13), ("", 0)]

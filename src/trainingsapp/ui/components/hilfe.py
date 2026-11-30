@@ -162,8 +162,13 @@ ein einzelner Metronomschlag.
 - **In der Messung:** Läuft eine Aufnahme, bekommt ein Atemtakt Beginn und Ende als Notiz,
   das Protokollfeld „Atmung“ wird „getaktet“, und die Soll-Phasen stehen neben den
   gemessenen im Beiwerk — die Auswertung zeigt Soll gegen Ist.
-- **Bild der Bewegung:** Ein eigenes Bild (auch ein GIF) an der Übung läuft neben der
-  Takt-Anzeige, als Schleife — nicht synchron zum Takt.
+- **Bewegung** (Reiter Uhr in „Übung bearbeiten“): Die Karte zeigt alles, was der Fokus als
+  Bewegung spielt — aus dem Paket, eine Bilddatei der Übung oder ein eigenes Bild (auch ein
+  GIF) —, mit Herkunft und Laufart; die Vorgabe zeigt der Fokus zuerst. Eine Bildfolge läuft im
+  Takt: **hin und zurück** („ab“ vorwärts, „auf“ rückwärts) oder als **Umlauf** mit Wendepunkt
+  (Schulterkreisen: „ab“ bis zum Wendepunkt, „auf“ über den Rückweg zum Anfang). „halten“
+  bleibt stehen, wo die vorige Phase aufgehört hat. Ein GIF läuft als Schleife mit eigenem
+  Tempo.
 
 Die Vorlagen sind feste Zahlen ohne Wirkversprechen: Die App empfiehlt keine Rate aus
 Messwerten.

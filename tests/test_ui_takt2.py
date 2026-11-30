@@ -336,7 +336,8 @@ def test_bild_der_bewegung_im_formular_und_im_blatt(page, state) -> None:
     state.uebungen.speichern(uebung)
     assert bewegungsbild_control(state, uebung) is None
     ansicht = uebung_bearbeiten(page, state, uebung)
-    assert "Bild der Bewegung: keins" in texte(ansicht)
+    # die Karte „Bewegung“ im Reiter Uhr (P236, `components/bewegung_karte.py`)
+    assert "Keine Bewegung. Antippen: eigenes Bild oder eine Bilddatei der Übung." in texte(ansicht)
     # Ein GIF in der Ablage, über das Blatt gewählt und mit dem Formular gespeichert
     gif = state.bewegungsbilder.schreiben(GIF)
     gewaehlt: list = []
@@ -361,7 +362,7 @@ def test_bild_der_bewegung_im_formular_und_im_blatt(page, state) -> None:
     uebung = state.uebungen.laden(uebung.id)
     assert bewegungsbild(uebung.media) == gif
     ansicht = uebung_bearbeiten(page, state, uebung)
-    assert "Bild der Bewegung" in texte(ansicht)
+    assert "Eigenes Bild" in texte(ansicht)
     asyncio.run(knopf(ansicht, "Speichern").on_click())
     assert bewegungsbild(state.uebungen.laden(uebung.id).media) == gif
     bild = bewegungsbild_control(state, uebung)

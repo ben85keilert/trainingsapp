@@ -55,6 +55,7 @@ from typing import Any, Final
 from . import ablauf as ab
 from . import links
 from .abgleich import Hinweis, abgleichen, liste_abgleichen
+from .bewegungsbild import vorgabe_aus_nummer, vorgabe_nummer
 from .ergaenzungen import ERGAENZBAR, Ergaenzung
 from .gps_wahl import GpsWahl
 from .kursbloecke import MEDIUM, Block, bloecke_lesen
@@ -1094,6 +1095,9 @@ def _uebung_lesen(eintrag: Any, paket: str) -> tuple[Exercise, str]:
     # (Ben, 22.10.2026, P79 C2) — kein Paket nutzte es. „variante_von“ („Im Verlauf zusammen
     # mit“) ebenso: ausgebaut am 26.10.2026, Verläufe zusammenzuzählen ist nicht geplant.
     uid = _id_lesen(eintrag.get("id"), "der Übung") or uebung_id(paket, key or name)
+    medien = [
+        m for m in (_medium(d) for d in _liste(eintrag.get("media", []), "media")) if m is not None
+    ]
     return (
         Exercise(
             id=uid,
@@ -1104,11 +1108,7 @@ def _uebung_lesen(eintrag: Any, paket: str) -> tuple[Exercise, str]:
             result_spec=spec,
             limit_spec=limit_spec,
             default_target=default_target,
-            media=[
-                m
-                for m in (_medium(d) for d in _liste(eintrag.get("media", []), "media"))
-                if m is not None
-            ],
+            media=medien,
             typen=_texte(eintrag.get("typen", []), "typen"),
             regionen=_texte(eintrag.get("regionen", []), "regionen"),
             package_id=paket,
@@ -1122,6 +1122,9 @@ def _uebung_lesen(eintrag: Any, paket: str) -> tuple[Exercise, str]:
             takt=Takt.aus_dict(eintrag.get("takt")),
             # GPS je Übung: ohne brauchbare Rechenart bleibt GPS aus (`core.gps_wahl`)
             gps=GpsWahl.aus_dict(eintrag.get("gps")),
+            # Die Vorgabe unter den Bewegungen (Ben, 30.11.2026, P236): Nummer ab 1 oder
+            # ``false``; Unbrauchbares gilt als „wie die Reihenfolge“
+            bewegung=vorgabe_aus_nummer(medien, eintrag.get("bewegung")),
         ),
         key,
     )
@@ -1343,6 +1346,8 @@ def stand(u: Exercise) -> dict[str, Any]:
     ]
     if medien:
         d["media"] = medien
+    if (nummer := vorgabe_nummer(u.media, u.bewegung)) is not None:
+        d["bewegung"] = nummer
     return d
 
 
@@ -1416,6 +1421,7 @@ FELDNAMEN: dict[str, str] = {
     "takt": "Takt",
     "gps": "GPS",
     "media": "Videos",
+    "bewegung": "Bewegung",
 }
 
 

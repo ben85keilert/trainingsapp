@@ -731,6 +731,16 @@ def rollen_pruefen(roh: Mapping[str, Any], ordner: Path) -> tuple[list[str], lis
     „medien/t.png“: lauf = „spirale“ kennt die App nicht
     „medien/u.png“: wende gilt nur mit lauf = „kreis“
     „https://x.org/v“: lauf und wende gelten nur für ein
+
+    Die **Vorgabe** unter den Bewegungen (``bewegung`` an der Übung) ebenso:
+
+    >>> roh = {"exercises": [{"name": "A", "bewegung": 3, "media": [
+    ...     {"datei": "medien/a.png", "rolle": "bewegung"}]}, {"name": "B", "bewegung": "zwei"},
+    ...     {"name": "C", "bewegung": False}]}
+    >>> for zeile in rollen_pruefen(roh, Path("."))[1]:
+    ...     print(zeile[:62])
+    Übung „A“: bewegung = 3, die Übung hat 1 Bewegung(en) — die Ap
+    Übung „B“: bewegung = 'zwei' — erwartet die Nummer einer Beweg
     """
     fehler: list[str] = []
     hinweise: list[str] = []
@@ -768,6 +778,22 @@ def rollen_pruefen(roh: Mapping[str, Any], ordner: Path) -> tuple[list[str], lis
             hinweise.append(
                 f"{wo}: Medium „{name}“: wende = {wende} liegt nicht zwischen Bild 2 und "
                 f"{bilder or 'dem letzten'} — die App nimmt die Mitte{mitte}"
+            )
+
+    def vorgabe_pruefen(wo: str, roh: Any, medien: list[Any]) -> None:
+        """``bewegung`` an der Übung (Ben, 30.11.2026, P236): ``false`` oder die Nummer einer
+        Bewegung ab 1 — die App liest anderes als „wie die Reihenfolge“."""
+        n = sum(1 for m in medien if isinstance(m, dict) and m.get("rolle") == BEWEGUNG)
+        if roh is False:
+            return
+        if not isinstance(roh, int) or isinstance(roh, bool) or roh < 1:
+            hinweise.append(
+                f"{wo}: bewegung = {roh!r} — erwartet die Nummer einer Bewegung ab 1 oder false; "
+                "die App nimmt die erste"
+            )
+        elif roh > n:
+            hinweise.append(
+                f"{wo}: bewegung = {roh}, die Übung hat {n} Bewegung(en) — die App nimmt die erste"
             )
 
     def stueck(wo: str, e: Mapping[str, Any], an_uebung: bool) -> int:
@@ -824,11 +850,17 @@ def rollen_pruefen(roh: Mapping[str, Any], ordner: Path) -> tuple[list[str], lis
 
     an_uebungen: set[int] = set()
     for e in roh.get("exercises") or []:
-        if not isinstance(e, dict) or not isinstance(e.get("media"), list):
+        if not isinstance(e, dict):
+            continue
+        wo = f"Übung „{e.get('name', e.get('key', '?'))}“"
+        roh_medien = e.get("media")
+        medien: list[Any] = roh_medien if isinstance(roh_medien, list) else []
+        if "bewegung" in e:
+            vorgabe_pruefen(wo, e["bewegung"], medien)
+        if not medien:
             continue
         an_uebungen.add(id(e["media"]))
-        wo = f"Übung „{e.get('name', e.get('key', '?'))}“"
-        n = sum(stueck(wo, m, True) for m in e["media"] if isinstance(m, dict))
+        n = sum(stueck(wo, m, True) for m in medien if isinstance(m, dict))
         if n > 1:
             fehler.append(f"{wo}: {n} Symbole — höchstens eines")
     for liste in medienlisten(roh):

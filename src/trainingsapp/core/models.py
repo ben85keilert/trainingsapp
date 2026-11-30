@@ -572,6 +572,10 @@ class Exercise:
     #: Die Karte „GPS“ (Migration 062, ``gps_json``; Paketfeld ``gps``; `core.gps_wahl`): mit
     #: einer Rechenart steht die Übung im Reiter „Messung → GPS“ zur Wahl — leer = GPS aus
     gps: GpsWahl = field(default_factory=GpsWahl)
+    #: Die **Vorgabe** unter den Bewegungen (Migration 075, Paketfeld ``bewegung``; Ben,
+    #: 30.11.2026, `docs/plan_bewegung_uhr.md` §2.3): leer = die erste in der Reihenfolge,
+    #: `core.bewegungsbild.KEINE` = keine, sonst die Adresse eines Mediums der Übung
+    bewegung: str = ""
 
     def __post_init__(self) -> None:
         # Wer nur `category` angibt (Altbestand, Tutorial), bekommt sie als Typ.

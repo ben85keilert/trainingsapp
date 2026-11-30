@@ -154,8 +154,8 @@ class ExerciseRepo:
                      is_builtin, result_spec_json, limit_spec_json,
                      default_target_json, default_input_mode, archived, created_at, updated_at,
                      default_fields_json, package_id, timer_json, clock_on,
-                     clock_counts_as, clock_counts, acc_json, takt_json, gps_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)
+                     clock_counts_as, clock_counts, acc_json, takt_json, gps_json, bewegung)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     name = excluded.name,
                     category = excluded.category,
@@ -176,6 +176,7 @@ class ExerciseRepo:
                     acc_json = excluded.acc_json,
                     takt_json = excluded.takt_json,
                     gps_json = excluded.gps_json,
+                    bewegung = excluded.bewegung,
                     updated_at = excluded.updated_at,
                     revision = revision + 1
                 """,
@@ -202,6 +203,7 @@ class ExerciseRepo:
                     json.dumps(uebung.beschleunigung.als_dict(), ensure_ascii=False),
                     json.dumps(uebung.takt.als_dict() if uebung.takt else {}, ensure_ascii=False),
                     json.dumps(uebung.gps.als_dict(), ensure_ascii=False),
+                    uebung.bewegung,
                 ),
             )
             # Medien: alle Verweise neu schreiben. Einfacher als Abgleich, und
@@ -558,6 +560,7 @@ class ExerciseRepo:
             beschleunigung=SensorWahl.aus_dict(_json_lesen(r["acc_json"], {})),
             takt=Takt.aus_dict(_json_lesen(r["takt_json"], {})),
             gps=GpsWahl.aus_dict(_json_lesen(r["gps_json"], {})),
+            bewegung=r["bewegung"] or "",
         )
 
 

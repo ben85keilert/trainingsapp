@@ -45,6 +45,8 @@ from typing import Final
 from .models import BEWEGUNG, LAUF_KREIS, Media, MediaKind, MediaSource
 from .takt import ART_AB, ART_AUF, ART_AUS, ART_EIN, ART_HALTEN, Lage, Takt
 
+#: `Exercise.bewegung`: der Fokus zeigt keine Bewegung der Übung (Migration 075)
+KEINE: Final[str] = "keine"
 #: Richtungen auf dem Weg der Bewegung (`stelle`)
 HIN: Final[str] = "hin"
 ZURUECK: Final[str] = "zurueck"
@@ -304,10 +306,12 @@ def ist_bewegung_aus_paket(m: Media) -> bool:
     return m.rolle == BEWEGUNG and m.source == MediaSource.PAKET and m.kind == MediaKind.IMAGE
 
 
-def bewegungen(uebung: Iterable[Media], planuebung: Iterable[Media] = ()) -> list[Media]:
+def bewegungen(
+    uebung: Iterable[Media], planuebung: Iterable[Media] = (), vorgabe: str = ""
+) -> list[Media]:
     """Die Bewegungen einer Übung in der Reihenfolge, in der der Fokus sie zeigt — die erste ist
-    die **Vorgabe**: die der Planübung (so stellt ein Kurs die Vorgabe um, P209 Nr. 4), dann das
-    eigene Bild (die Person hat es gewählt), dann die aus dem Paket der Übung. Dieselbe Datei
+    die **Vorgabe**: die der Planübung (so stellt ein Kurs die Vorgabe um, P209 Nr. 4), dann
+    die der Übung (`der_uebung`, mit ``vorgabe`` = `Exercise.bewegung` vorn). Dieselbe Datei
     nur einmal.
 
     >>> def paket(name):
@@ -315,24 +319,115 @@ def bewegungen(uebung: Iterable[Media], planuebung: Iterable[Media] = ()) -> lis
     ...                  rolle="bewegung")
     >>> eigen = Media(kind=MediaKind.IMAGE, source=MediaSource.LOCAL, uri="Bewegung/b.gif")
     >>> erklaerung = Media(kind=MediaKind.IMAGE, source=MediaSource.PAKET, uri="medien/e.png")
-    >>> [m.uri for m in bewegungen([erklaerung, paket("seite.png"), eigen, paket("vorn.png")])]
+    >>> liste = [erklaerung, paket("seite.png"), eigen, paket("vorn.png")]
+    >>> [m.uri for m in bewegungen(liste)]
     ['Bewegung/b.gif', 'medien/seite.png', 'medien/vorn.png']
     >>> [m.uri for m in bewegungen([paket("seite.png")], [paket("stufe.png"), paket("seite.png")])]
     ['medien/stufe.png', 'medien/seite.png']
+    >>> [m.uri for m in bewegungen(liste, vorgabe="medien/vorn.png")]
+    ['medien/vorn.png', 'Bewegung/b.gif', 'medien/seite.png']
+    >>> bewegungen(liste, vorgabe=KEINE)
+    []
+    >>> [m.uri for m in bewegungen(liste, [paket("p.png")], KEINE)]
+    ['medien/p.png']
     """
     plan = [m for m in planuebung if ist_bewegung_aus_paket(m)]
-    eigene = [m for m in uebung if ist_bewegungsbild(m)][:1]
-    paket = [m for m in uebung if ist_bewegung_aus_paket(m)]
     out: list[Media] = []
     schon: set[str] = set()
-    for m in (*plan, *eigene, *paket):
+    for m in (*plan, *der_uebung(uebung, vorgabe)):
         if m.uri not in schon:
             schon.add(m.uri)
             out.append(m)
     return out
 
 
-def mit_bewegungsbild(media: Iterable[Media], pfad: str | None) -> list[Media]:
+def der_uebung(uebung: Iterable[Media], vorgabe: str = "") -> list[Media]:
+    """Die Bewegungen der Übung selbst: das eigene Bild (die Person hat es gewählt), dann die aus
+    dem Paket — die mit der Adresse ``vorgabe`` vorn; `KEINE` = keine. Eine Vorgabe, die es
+    nicht mehr gibt, gilt nicht.
+
+    >>> a = Media(kind=MediaKind.IMAGE, source=MediaSource.PAKET, uri="medien/a.png",
+    ...           rolle="bewegung")
+    >>> b = Media(kind=MediaKind.IMAGE, source=MediaSource.PAKET, uri="medien/b.png",
+    ...           rolle="bewegung")
+    >>> [m.uri for m in der_uebung([a, b], "medien/b.png")], der_uebung([a, b], KEINE)
+    (['medien/b.png', 'medien/a.png'], [])
+    >>> [m.uri for m in der_uebung([a, b], "medien/weg.png")]
+    ['medien/a.png', 'medien/b.png']
+    """
+    if vorgabe == KEINE:
+        return []
+    liste = [m for m in uebung if ist_bewegungsbild(m)][:1]
+    liste += [m for m in uebung if ist_bewegung_aus_paket(m)]
+    gewaehlt = [m for m in liste if m.uri == vorgabe]
+    return [*gewaehlt[:1], *(m for m in liste if m.uri != vorgabe)] if gewaehlt else liste
+
+
+def vorgabe_normal(uebung: Iterable[Media], vorgabe: str) -> str:
+    """Die Vorgabe, wie sie gespeichert wird: leer, wenn sie ohnehin vorn stünde (oder es sie
+    nicht gibt), `KEINE` nur, wenn die Übung Bewegungen hat.
+
+    >>> a = Media(kind=MediaKind.IMAGE, source=MediaSource.PAKET, uri="medien/a.png",
+    ...           rolle="bewegung")
+    >>> b = Media(kind=MediaKind.IMAGE, source=MediaSource.PAKET, uri="medien/b.png",
+    ...           rolle="bewegung")
+    >>> vorgabe_normal([a, b], "medien/a.png"), vorgabe_normal([a, b], "medien/b.png")
+    ('', 'medien/b.png')
+    >>> vorgabe_normal([a], KEINE), vorgabe_normal([], KEINE), vorgabe_normal([a], "x")
+    ('keine', '', '')
+    """
+    liste = list(uebung)
+    alle = der_uebung(liste)
+    if vorgabe == KEINE:
+        return KEINE if alle else ""
+    if not alle or alle[0].uri == vorgabe or all(m.uri != vorgabe for m in alle):
+        return ""
+    return vorgabe
+
+
+def vorgabe_nummer(uebung: Iterable[Media], vorgabe: str) -> int | bool | None:
+    """Die Vorgabe für das Paket (Feld ``bewegung``): ``False`` = keine, die Nummer (ab 1) unter
+    den Bewegungen aus dem Paket, ``None`` = nichts zu schreiben (keine Vorgabe oder das eigene
+    Bild — das bleibt auf dem Gerät).
+
+    >>> a = Media(kind=MediaKind.IMAGE, source=MediaSource.PAKET, uri="medien/a.png",
+    ...           rolle="bewegung")
+    >>> b = Media(kind=MediaKind.IMAGE, source=MediaSource.PAKET, uri="medien/b.png",
+    ...           rolle="bewegung")
+    >>> vorgabe_nummer([a, b], "medien/b.png"), vorgabe_nummer([a, b], KEINE)
+    (2, False)
+    >>> vorgabe_nummer([a, b], ""), vorgabe_nummer([a, b], "Bewegung/x.gif")
+    (None, None)
+    """
+    if vorgabe == KEINE:
+        return False
+    uris = [m.uri for m in uebung if ist_bewegung_aus_paket(m)]
+    return uris.index(vorgabe) + 1 if vorgabe in uris else None
+
+
+def vorgabe_aus_nummer(uebung: Iterable[Media], roh: object) -> str:
+    """Das Feld ``bewegung`` aus dem Paket als `Exercise.bewegung` — ``false`` (oder 0) = keine,
+    eine Nummer ab 1 = diese Bewegung aus dem Paket; Unbrauchbares und eine Nummer über die
+    Bewegungen hinaus gelten als „wie die Reihenfolge“.
+
+    >>> a = Media(kind=MediaKind.IMAGE, source=MediaSource.PAKET, uri="medien/a.png",
+    ...           rolle="bewegung")
+    >>> b = Media(kind=MediaKind.IMAGE, source=MediaSource.PAKET, uri="medien/b.png",
+    ...           rolle="bewegung")
+    >>> [vorgabe_aus_nummer([a, b], x) for x in (2, False, 0, 3, "zwei", None, True)]
+    ['medien/b.png', 'keine', 'keine', '', '', '', '']
+    """
+    if roh is False or (isinstance(roh, int) and not isinstance(roh, bool) and roh == 0):
+        return KEINE
+    if not isinstance(roh, int) or isinstance(roh, bool):
+        return ""
+    uris = [m.uri for m in uebung if ist_bewegung_aus_paket(m)]
+    return uris[roh - 1] if 1 <= roh <= len(uris) else ""
+
+
+def mit_bewegungsbild(
+    media: Iterable[Media], pfad: str | None, lauf: str = "", wende: int = 0
+) -> list[Media]:
     """Die Medienliste mit diesem Bild der Bewegung (``None`` = ohne) — ein vorhandenes wird
     ersetzt, die übrigen Medien (Videos, Links) bleiben in ihrer Reihenfolge.
 
@@ -347,13 +442,23 @@ def mit_bewegungsbild(media: Iterable[Media], pfad: str | None) -> list[Media]:
     """
     rest = [m for m in media if not ist_bewegungsbild(m)]
     if pfad:
-        rest.append(Media(kind=MediaKind.IMAGE, source=MediaSource.LOCAL, uri=pfad, title=TITEL))
+        rest.append(
+            Media(
+                kind=MediaKind.IMAGE,
+                source=MediaSource.LOCAL,
+                uri=pfad,
+                title=TITEL,
+                lauf=lauf,
+                wende=wende if lauf else 0,
+            )
+        )
     return rest
 
 
 __all__ = [
     "EINGEBAUT",
     "HIN",
+    "KEINE",
     "ORDNER",
     "PENDEL_S",
     "TITEL",
@@ -364,11 +469,15 @@ __all__ = [
     "bild_fuer_lage",
     "bild_fuer_zeit",
     "bilder_in",
+    "der_uebung",
     "ist_bewegung_aus_paket",
     "ist_bewegungsbild",
     "laufart_text",
     "mit_bewegungsbild",
     "png_masse",
     "stelle",
+    "vorgabe_aus_nummer",
+    "vorgabe_normal",
+    "vorgabe_nummer",
     "wendebild",
 ]

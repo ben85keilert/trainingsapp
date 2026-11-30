@@ -60,6 +60,7 @@ _KLEIN: Final = (
     "beschleunigung",
     "takt",
     "gps",
+    "bewegung",
 )
 
 

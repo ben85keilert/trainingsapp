@@ -54,9 +54,14 @@ from trainingsapp.core import varianten as var
 from trainingsapp.core.anhaenge import BILD, Ziel
 from trainingsapp.core.bereinigen import NichtBereinigbar
 from trainingsapp.core.beschreibung import abschnitte as beschreibung_abschnitte
-from trainingsapp.core.bewegungsbild import bewegungsbild, mit_bewegungsbild
+from trainingsapp.core.bewegungsbild import (
+    ist_bewegungsbild,
+    mit_bewegungsbild,
+    vorgabe_normal,
+)
 from trainingsapp.core.gps_wahl import GpsWahl
 from trainingsapp.core.models import (
+    BEWEGUNG,
     TAG_REGION,
     TAG_TYP,
     Exercise,
@@ -104,6 +109,7 @@ from trainingsapp.core.zaehlen import (
 from trainingsapp.ui import paketdatei, systemdialog
 from trainingsapp.ui.components import medium_dazu, paketwechsel, stellung, titelbild_blatt
 from trainingsapp.ui.components.abschnitt_editor import AbschnittEditor
+from trainingsapp.ui.components.bewegung_karte import BewegungKarte, BewegungStand
 from trainingsapp.ui.components.bewegungsbild import bewegungsbild_blatt
 from trainingsapp.ui.components.chips_wahl import chips_zeile
 from trainingsapp.ui.components.dialoge import Nachher, obersten_schliessen, schliessen
@@ -290,17 +296,36 @@ def uebung_bearbeiten(
     symbol_kachel.on_click = symbol_waehlen
     symbol_zeichnen()
 
-    # -- Bild der Bewegung (Taktgeber Teil 2 T6): ein Medium der Übung, Ablage Medien/Bewegung/
-    bewegung_stand: dict[str, str | None] = {
-        "bild": bewegungsbild(uebung.media) if uebung is not None else None
-    }
+    # -- Bewegung (P236, Ben 30.11.2026, `components/bewegung_karte.py`): was der Fokus spielt —
+    # das eigene Bild (Ablage Medien/Bewegung/, T6), die Bewegungen aus dem Paket, die Vorgabe.
+    # Die Karte steht im Reiter Uhr; sie entsteht unten, wenn die Paketdateien bereit sind.
+    eigenes_medium = next(
+        (m for m in (uebung.media if uebung else []) if ist_bewegungsbild(m)), None
+    )
+    bewegung_stand = BewegungStand(
+        bild=eigenes_medium.uri if eigenes_medium is not None else None,
+        lauf=eigenes_medium.lauf if eigenes_medium is not None else "",
+        wende=eigenes_medium.wende if eigenes_medium is not None else 0,
+        vorgabe=uebung.bewegung if uebung is not None else "",
+    )
     bewegung_platz = ft.Container()
+    bewegung_karte: dict[str, BewegungKarte] = {}
+
+    def bewegung_auffrischen() -> None:
+        if (karte := bewegung_karte.get("karte")) is not None:
+            karte.auffrischen()
 
     def bewegung_setzen(bild: str | None) -> None:
-        bewegung_stand["bild"] = bild
-        bewegung_zeichnen()
-        with contextlib.suppress(Exception):
-            bewegung_platz.update()
+        """Das eigene Bild aus der Ablage gewählt (oder „Kein Bild“): es wird die Vorgabe."""
+        alt = bewegung_stand.bild
+        if bild != alt:
+            bewegung_stand.lauf, bewegung_stand.wende = "", 0
+        bewegung_stand.bild = bild
+        if bild:
+            bewegung_stand.vorgabe = bild
+        elif bewegung_stand.vorgabe == alt:
+            bewegung_stand.vorgabe = ""
+        bewegung_auffrischen()
 
     async def bewegung_hochladen() -> None:
         """Wie `foto_hochladen`, nur in die Ablage der Bewegung — am Rechner auch ein GIF."""
@@ -335,65 +360,19 @@ def uebung_bearbeiten(
         )
 
     def bewegung_waehlen() -> None:
+        """Die Ablage der eigenen Bilder (aus dem Blatt „Bewegung“ über „Eigenes Bild …“)."""
         page.show_dialog(
             bewegungsbild_blatt(
                 page,
                 state,
                 uebung_id=uebung.id if uebung is not None else None,
-                bild=bewegung_stand["bild"],
+                bild=bewegung_stand.bild,
                 waehlen=bewegung_setzen,
                 hochladen=bewegung_hochladen,
                 aufnehmen=bewegung_aufnehmen,
             )
         )
 
-    def bewegung_zeichnen() -> None:
-        bild = bewegung_stand["bild"]
-        da = bool(bild) and state.bewegungsbilder.vorhanden(bild)
-        vorschau: ft.Control = (
-            ft.Container(
-                width=40,
-                height=40,
-                border_radius=8,
-                clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
-                content=ft.Image(
-                    src=str(state.bewegungsbilder.datei(bild or "")),
-                    width=40,
-                    height=40,
-                    fit=ft.BoxFit.COVER,
-                ),
-            )
-            if da
-            else ft.Icon(ft.Icons.GIF_BOX_OUTLINED, size=24, opacity=0.6)
-        )
-        bewegung_platz.content = ft.Row(
-            spacing=8,
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            controls=[
-                vorschau,
-                ft.Text(
-                    "Bild der Bewegung" + ("" if da else ": keins"),
-                    size=13,
-                    expand=True,
-                    tooltip="Läuft neben der Takt-Anzeige im Timer, als Schleife",
-                ),
-                ft.IconButton(
-                    ft.Icons.EDIT_OUTLINED,
-                    tooltip="Bild der Bewegung wählen",
-                    icon_size=20,
-                    on_click=bewegung_waehlen,
-                ),
-                ft.IconButton(
-                    ft.Icons.CLOSE,
-                    tooltip="Kein Bild",
-                    icon_size=20,
-                    visible=da,
-                    on_click=lambda: bewegung_setzen(None),
-                ),
-            ],
-        )
-
-    bewegung_zeichnen()
     name = ft.TextField(
         label="Name",
         value=uebung.name if uebung else "",
@@ -1056,6 +1035,36 @@ def uebung_bearbeiten(
             for m in paket_medien
         ]
 
+    def ist_bewegung_im_formular(m: Media) -> bool:
+        return paket_rolle(m).get("rolle") == BEWEGUNG
+
+    def bewegung_rolle_setzen(uri: str, rolle: str) -> None:
+        """Aus dem Blatt „Bewegung“: eine Bilddatei der Übung wird Bewegung bzw. wieder
+        Erklärung im Material (P236, `docs/plan_bewegung_uhr.md` §2.3)."""
+        m = next((x for x in paket_medien if x.uri == uri), None)
+        if m is None:
+            return
+        paket_rolle(m)["rolle"] = rolle
+        medien_zeichnen()
+        with contextlib.suppress(Exception):
+            medien_spalte.update()
+
+    _paket_der_uebung = (
+        state.pakete.laden(uebung.package_id) if uebung is not None and uebung.package_id else None
+    )
+    bewegung_karte["karte"] = BewegungKarte(
+        page,
+        state,
+        bewegung_stand,
+        medien=lambda: [m for m in paket_medien_lesen() if m.kind == MediaKind.IMAGE],
+        rolle_setzen=bewegung_rolle_setzen,
+        takt=lambda: takt_stand["takt"],
+        eigenes_waehlen=bewegung_waehlen,
+        vorlage=lambda: acc_lesen().vorlage,
+        paket_name=_paket_der_uebung.name if _paket_der_uebung is not None else "",
+    )
+    bewegung_platz.content = bewegung_karte["karte"].control
+
     async def datei_fuers_paket() -> None:
         """Eine Datei vom Gerät (U4): bereinigt in die Ablage, gespeichert mit dem Formular."""
         pfad = await paketdatei.datei_waehlen(page)
@@ -1138,8 +1147,41 @@ def uebung_bearbeiten(
 
         return handler
 
+    def zum_reiter_uhr(_e: Any = None) -> None:
+        reiter.zeigen(UHR)
+        page.update()
+
     def medien_zeichnen() -> None:
+        # Bewegungen stehen im Reiter Uhr (P236 e, Ben 30.11.2026: „dieser Bereich sollte für
+        # Inhalte reserviert sein“) — hier nur ein Hinweis mit Sprung dorthin
+        bewegungen_hier = [m for m in paket_medien if ist_bewegung_im_formular(m)]
+        hinweis: list[ft.Control] = []
+        if bewegungen_hier:
+            n = len(bewegungen_hier)
+            hinweis = [
+                ft.Container(
+                    border_radius=10,
+                    padding=ft.Padding.symmetric(horizontal=8, vertical=6),
+                    ink=True,
+                    on_click=zum_reiter_uhr,
+                    data="bewegungen_im_reiter_uhr",
+                    content=ft.Row(
+                        spacing=8,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[
+                            ft.Icon(ft.Icons.DIRECTIONS_RUN, size=20),
+                            ft.Text(
+                                f"{n} Bewegung{'en' if n > 1 else ''} — im Reiter Uhr",
+                                size=13,
+                                expand=True,
+                            ),
+                            ft.Icon(ft.Icons.CHEVRON_RIGHT, size=18),
+                        ],
+                    ),
+                )
+            ]
         medien_spalte.controls = [
+            *hinweis,
             *(
                 ft.Column(
                     spacing=0,
@@ -1177,7 +1219,6 @@ def uebung_bearbeiten(
                             paket_rolle(m),
                             ersetzbar=ersetzbar_ohne(m.uri),
                             kennung=m.uri,
-                            bewegung=m.kind == MediaKind.IMAGE,
                             abschnitte=abschnitt_namen,
                             titelbild=titelbild_blatt.fuer(
                                 page,
@@ -1190,6 +1231,7 @@ def uebung_bearbeiten(
                     ],
                 )
                 for m in paket_medien
+                if not ist_bewegung_im_formular(m)
             ),
             *(
                 ft.Column(
@@ -1251,6 +1293,9 @@ def uebung_bearbeiten(
     for m in uebung.media if uebung else []:
         if m.source == MediaSource.URL:  # nur Links — nicht das Bild der Bewegung (T6)
             zeile_anlegen(m)
+    # Auch ohne Link einmal zeichnen: sonst blieben Paketdateien (und der Hinweis auf die
+    # Bewegungen) unsichtbar, bis jemand einen Link anlegt (Web-Foto 30.11.2026, Kniebeuge)
+    medien_zeichnen()
 
     # -- Timer (Ben, 17.10.2026) -------------------------------------------------
     # Die eigenen Profile der Übung, im Formular gehalten: „Abbrechen“ verwirft auch hier.
@@ -1920,8 +1965,15 @@ def uebung_bearbeiten(
             for titel, adresse in medien_zeilen
             if (adresse.value or "").strip()
         ]
-        # Das Bild der Bewegung (T6) bleibt als Medium neben den Videos
-        ziel.media = mit_bewegungsbild([*paket_medien_lesen(), *videos], bewegung_stand["bild"])
+        # Das eigene Bild der Bewegung (T6) bleibt als Medium neben den Videos, mit seiner Laufart;
+        # die Vorgabe steht an der Übung (P236, Migration 075)
+        ziel.media = mit_bewegungsbild(
+            [*paket_medien_lesen(), *videos],
+            bewegung_stand.bild,
+            bewegung_stand.lauf,
+            bewegung_stand.wende,
+        )
+        ziel.bewegung = vorgabe_normal(ziel.media, bewegung_stand.vorgabe)
         return ziel
 
     def stand() -> tuple[Any, ...]:
@@ -1956,7 +2008,12 @@ def uebung_bearbeiten(
             acc_lesen().als_dict(),
             gps_karte.lesen().als_dict(),
             takt_stand["takt"].als_dict() if takt_stand["takt"] is not None else None,
-            bewegung_stand["bild"],
+            (
+                bewegung_stand.bild,
+                bewegung_stand.lauf,
+                bewegung_stand.wende,
+                bewegung_stand.vorgabe,
+            ),
             [(v.name, v.symbol, v.kuerzel, v.text) for v in varianten_liste],
             list(umbenennen),
         )
@@ -2192,6 +2249,7 @@ def uebung_bearbeiten(
                 )
             )
 
+    bewegung_karte["karte"].zeichnen()  # jetzt sind Takt und Sensor-Vorlage bereit
     # -- Fünf Reiter (Ben, 12.11.2026, `components/editor_reiter.py`): ein Formular, die
     # Reiter schalten nur um, was sichtbar ist ------------------------------------------
     reiter = editor_reiter(

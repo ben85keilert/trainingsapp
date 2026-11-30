@@ -30,6 +30,7 @@ import flet as ft
 from trainingsapp.core import zaehlen as zl
 from trainingsapp.core.bewegungsbild import (
     EINGEBAUT,
+    KEINE,
     PENDEL_S,
     bewegungen,
     bewegungsbild,
@@ -283,7 +284,8 @@ def bewegungspfade(state: AppState, uebung: Exercise, item: PlanItem | None = No
     """Die Bewegungen dieser Übung (in dieser Planübung), deren Datei auf dem Gerät liegt — in
     der Reihenfolge von `core.bewegungsbild.bewegungen`, jede mit ihrer Laufart."""
     folgen: list[Folge] = []
-    for m in bewegungen(uebung.media, item.media if item is not None else ()):
+    planuebung = item.media if item is not None else ()
+    for m in bewegungen(uebung.media, planuebung, uebung.bewegung):
         if (datei := medium_datei(state, m)) is not None:
             folgen.append(Folge(str(datei), m.lauf, m.wende))
     return folgen
@@ -304,6 +306,8 @@ def bewegung_im_fokus(
     ``blaettern``, ``on_click``: wie bei `Bewegungswahl`."""
     pfade = bewegungspfade(state, uebung, item)
     if not pfade:
+        if uebung.bewegung == KEINE:  # „Kein Bild“ gewählt — auch keine mitgelieferte Folge
+            return None
         vorlage = zl.wirksame_wahl(uebung, item).vorlage
         datei = EINGEBAUT.get(vorlage)
         if datei is None or not (ASSETS / datei).is_file():

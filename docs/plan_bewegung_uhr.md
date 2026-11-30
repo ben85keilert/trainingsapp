@@ -18,9 +18,10 @@ kam als GIF, weil ein Streifen nur vor und zurück läuft):
   sein, nicht für nebenbei Pixelgeschichten.“
 - „schreibe den Plan und erstelle die Skizzen“
 
-**Stand 30.11.2026: nichts gebaut.** Dieses Papier ordnet, was es gibt (§1), schlägt eine Regel
-für die Bildwahl und einen Ort in der Oberfläche vor (§2) und teilt in Stufen (§4). Fragen an
-Ben: Katalog **P236**. Skizzen S0–S4 und die Laufarten zum Ausprobieren:
+**Stand 30.11.2026: B1–B4 gebaut, B5 wartet auf die verteilte App** (Ben, 30.11.2026: „a–f wie
+empfohlen, bau weiter“). Was gebaut ist und wo es abweicht: §8. Ursprünglich: nichts gebaut.
+Dieses Papier ordnet, was es gibt (§1), schlägt eine Regel für die Bildwahl und einen Ort in der
+Oberfläche vor (§2) und teilt in Stufen (§4). Fragen an Ben: Katalog **P236**. Skizzen S0–S4 und die Laufarten zum Ausprobieren:
 <https://claude.ai/artifact/LxJZMX8p7tCf3KRrsYDcJv>
 
 Nachgesehen, ob es dazu schon etwas gibt: Katalog mit
@@ -219,3 +220,24 @@ Verhalten eines Takts mit zwei gleichen Richtungen ändert; sonst gehört es in 
   Bild wären es 9216.
 - Die Figur in der Vorschau des Takt-Blatts bei 412 Punkten Breite (Platz neben der Takt-Anzeige).
 - Der Schieber für den Wendepunkt am eigenen Bild mit dem Daumen.
+
+## 8. Gebaut (30.11.2026)
+
+Bens Antworten auf §6: a–f „wie empfohlen“. Gebaut auf dem Zweig `bewegung-uhr`, je Stufe ein
+Commit.
+
+| Stufe | Wo | Abweichung vom Plan |
+|---|---|---|
+| **B1** Laufart | `core/bewegungsbild.py` (`stelle`, `bild_auf_dem_weg`, `wendebild`, `laufart_text`), `Media.lauf`/`Media.wende` in `zusatz_json` (keine Migration: das Feld gab es seit 071), `ui/components/bewegungsbild.py` (`Folge`, `Bildfolge` mit Laufart), `pruefen` (`rollen_pruefen`) | „halten“ überspringt jetzt auch mehrere Haltephasen hintereinander (vorher sah es nur eine Phase zurück) |
+| **B2** Karte und Blatt | `ui/components/bewegung_karte.py`, `views/uebung_bearbeiten.py`, Migration 075 (`exercise.bewegung`), `core/pakete.py` (`stand`, Lesen), `core/paketstufe.py` (klein), `docs/uebungspakete.md` (Feld `bewegung`) | Im Paket steht die Vorgabe als **Nummer** der Bewegung ab 1 oder `false`, nicht als Adresse: Die Adresse heißt im TOML anders als in der App (`datei` gegen `medien/<sha256>`), die Nummer übersteht Bauen und Rückweg ohne Übersetzung. Eine Bilddatei wechselt im Blatt zwischen Material und Bewegung („Als Bewegung“, Pfeil „ins Material“) — die Rollenzeile im Reiter Medien bietet „Bewegung“ nicht mehr an |
+| **B3** Kopplung | `components/takt_blatt.py` (`bewegung=`), `components/bewegung_karte.py` (Zeile „Im Takt …“) | Die Figur läuft auch im Takt-Blatt am Takt-Knopf von Uhr und Fokus mit (`erste_bildfolge`), nicht nur im Editor |
+| **B4** Geteilter Weg | `core/bewegungsbild.py` (`_auf_dem_weg`) | — |
+| **B5** Inhalte | — | offen: erst, wenn eine App mit B1 auf den Geräten ist |
+
+**Befund am Web-Foto** (nicht im Plan): Der Reiter Medien zeichnete seine Liste erst, wenn die
+Übung einen Link hatte — Paketdateien ohne Link (die Kniebeuge aus „Standard“) waren dort nie zu
+sehen. Jetzt wird die Liste beim Öffnen einmal gezeichnet.
+
+**Nicht geprüft:** am Gerät (§7); im Browser bleiben Bilder aus lokalen Dateien leer (Skill
+`web-fotos`, „Fallen“), geprüft ist dort nur das Layout von Karte, Blatt und Takt-Blatt.
+

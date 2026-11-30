@@ -52,8 +52,9 @@ version = 1
 id = "2c1194ea-67ba-536d-aa7d-bf74bc3c73d4"
 name = "Standard"
 beschreibung = "Die wichtigsten Übungen zum Einstieg: Atmung, Mobilisation, Dehnung, Kräftigung, Gleichgewicht und Messwerte zum Vergleichen."
-version = "0.3.0"
-neuigkeiten = "Sechs weitere Übungen zeigen beim Üben eine Animation: Langsitz, Kobra, Planke, Wadenheben, Schulterkreisen und die Atemübungen im Sitzen."
+version = "0.4.0"
+neuigkeiten = "Drei weitere Übungen zeigen beim Üben eine Animation: Kinn zurückschieben, Nackendehnung seitlich und Beckenheben."
+# 0.3.0: Sechs weitere Übungen zeigen beim Üben eine Animation: Langsitz, Kobra, Planke, Wadenheben, Schulterkreisen und die Atemübungen im Sitzen.
 # 0.2.0: Kniebeuge und Sit-ups zeigen beim Üben eine Animation mit der neuen Figur.
 # 0.1.0: Die Kniebeuge zeigt beim Üben eine Animation, von der Seite und von vorn.
 # 0.0.6: Neu im Paket: Kobra, Hände fausten, Langsitz (beidbeinig und einbeinig), Beinabduktion, Sit-ups, Klimmzüge und Sitzmeditation, dazu sieben Dehnungen: Oberschenkelinnenseite, Rumpf seitlich, Kindhaltung, Drehdehnlage, Schulterrückseite, Unterarm und Trizeps. Bauchatmung heißt jetzt Atemvertiefung, Unterarmstütz heißt Planke, „Brustwirbelsäule mobilisieren“ heißt Katzenbuckel und Pferderücken.
@@ -120,6 +121,11 @@ typen = ["Mobilisation"]
 regionen = ["Nacken"]
 icon_key = "self_improvement"
 description = "Aufrecht sitzen, Blick geradeaus. Das Kinn waagerecht nach hinten schieben (Doppelkinn), kurz halten, lösen. Der Kopf nickt nicht."
+# Animation im Fokus: ../simulation-research/bewegungen/kinn_zurueck/ (im Schneidersitz; Hinweg = zurückschieben, Ausschnitt Oberkörper)
+media = [
+  { datei = "medien/standard/kinn_zurueck_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/kinn_zurueck_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "schulterkreisen"
@@ -190,6 +196,11 @@ typen = ["Dehnung"]
 regionen = ["Nacken"]
 icon_key = "self_improvement"
 description = "Kopf zur Seite neigen, Gegenschulter bewusst nach unten ziehen. Ohne Zug am Kopf."
+# Animation im Fokus: ../simulation-research/bewegungen/nacken_dehnung/ (im Schneidersitz; Hinweg = neigen, zur rechten Seite)
+media = [
+  { datei = "medien/standard/nacken_dehnung_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/nacken_dehnung_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "brustmuskel_dehnung"
@@ -371,6 +382,11 @@ typen = ["Kräftigung"]
 regionen = ["Hüfte", "Rumpf"]
 icon_key = "fitness_center"
 description = "Rückenlage, Füße aufgestellt. Gesäß anspannen und das Becken heben, bis Knie, Hüfte und Schultern eine Linie bilden; langsam ablegen."
+# Animation im Fokus: ../simulation-research/bewegungen/beckenheben/ (Hinweg = ablegen, läuft in „ab“ vorwärts)
+media = [
+  { datei = "medien/standard/beckenheben_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/beckenheben_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "beinachsentraining"

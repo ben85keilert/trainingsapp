@@ -114,12 +114,51 @@ def wendebild(n: int, lauf: str = "", wende: int = 0) -> int:
     return wende - 1 if 2 <= wende <= n else n // 2
 
 
+def _richtung(art: str) -> str | None:
+    if art in (ART_AB, ART_EIN):
+        return HIN
+    if art in (ART_AUF, ART_AUS):
+        return ZURUECK
+    return None
+
+
+def _auf_dem_weg(takt: Takt, index: int, anteil: float) -> tuple[str, float] | None:
+    """Wie weit die Figur in Phase ``index`` (bei ``anteil``) auf ihrem Weg ist — mit dem
+    **geteilten Weg** (Ben, 30.11.2026, P236 c, `docs/plan_bewegung_uhr.md` §2.2 Nr. 3): Folgen
+    mehrere Phasen derselben Richtung aufeinander (Haltephasen dazwischen zählen nicht), teilen
+    sie sich den Weg nach ihrer Dauer — „ab 2 · halten 1 · ab 1 · auf 2“ ist zwei Drittel
+    hinunter, halten, das letzte Drittel, wieder hoch. Eine Runde ist eine Runde: über ihr Ende
+    hinaus wird nicht geteilt."""
+    phasen = takt.phasen
+    richtung = _richtung(phasen[index].art)
+    if richtung is None:
+        return None
+
+    def dazu(art: str) -> bool:
+        return _richtung(art) == richtung or art == ART_HALTEN
+
+    von = index
+    while von > 0 and dazu(phasen[von - 1].art):
+        von -= 1
+    bis = index
+    while bis < len(phasen) - 1 and dazu(phasen[bis + 1].art):
+        bis += 1
+    gruppe = [j for j in range(von, bis + 1) if _richtung(phasen[j].art) == richtung]
+    ganz = sum(max(phasen[j].dauer_s, 0.0) for j in gruppe)
+    if ganz <= 0:
+        return richtung, min(max(anteil, 0.0), 1.0)
+    vor = sum(max(phasen[j].dauer_s, 0.0) for j in gruppe if j < index)
+    jetzt = min(max(anteil, 0.0), 1.0) * max(phasen[index].dauer_s, 0.0)
+    return richtung, min((vor + jetzt) / ganz, 1.0)
+
+
 def stelle(takt: Takt, lage: Lage) -> tuple[str, float] | None:
     """Wo die Figur auf ihrem Weg steht: (Richtung `HIN` oder `ZURUECK`, wie weit 0 … 1) —
     ``None`` in einer Phase „frei“ (dort pendelt die Folge über die Phase).
 
     „halten“ bleibt stehen, wo die vorige Phase aufgehört hat (Haltephasen davor übersprungen);
-    vor einer „frei“ oder ganz ohne Richtung steht es am Anfang.
+    vor einer „frei“ oder ganz ohne Richtung steht es am Anfang. Mehrere Phasen derselben
+    Richtung teilen sich den Weg (`_auf_dem_weg`).
 
     >>> from .takt import Phase
     >>> t = Takt((Phase("ab", 2, ART_AB), Phase("halten", 1, ART_HALTEN), Phase("auf", 2, ART_AUF)))
@@ -133,25 +172,31 @@ def stelle(takt: Takt, lage: Lage) -> tuple[str, float] | None:
     ('zurueck', 1.0)
     >>> stelle(Takt((Phase("Schlag", 1),)), Lage(0, Phase("Schlag", 1), 0.5, 1, 0.0, 0.0)) is None
     True
+
+    Der geteilte Weg: „ab 2 · halten 1 · ab 1 · auf 2“ — zwei Drittel, halten, der Rest.
+
+    >>> g = Takt((Phase("ab", 2, ART_AB), Phase("halten", 1, ART_HALTEN),
+    ...           Phase("ab", 1, ART_AB), Phase("auf", 2, ART_AUF)))
+    >>> def m(i, anteil):
+    ...     r, w = stelle(g, Lage(i, g.phasen[i], anteil, 1, 0.0, 0.0))
+    ...     return r, round(w, 3)
+    >>> m(0, 1), m(1, 0.5), m(2, 0), m(2, 1), m(3, 0.5)
+    (('hin', 0.667), ('hin', 0.667), ('hin', 0.667), ('hin', 1.0), ('zurueck', 0.5))
     """
     phasen = takt.phasen
-    art = lage.phase.art
-    if art == ART_HALTEN and phasen:
+    if lage.phase.art == ART_HALTEN and phasen:
         for k in range(1, len(phasen) + 1):
-            vorige = phasen[(lage.index - k) % len(phasen)].art
-            if vorige in (ART_AB, ART_EIN):
-                return HIN, 1.0
-            if vorige in (ART_AUF, ART_AUS):
-                return ZURUECK, 1.0
+            j = (lage.index - k) % len(phasen)
+            vorige = phasen[j].art
+            if _richtung(vorige) is not None:
+                return _auf_dem_weg(takt, j, 1.0)
             if vorige != ART_HALTEN:
                 break
         return ZURUECK, 1.0
-    anteil = min(max(lage.anteil, 0.0), 1.0)
-    if art in (ART_AB, ART_EIN):
-        return HIN, anteil
-    if art in (ART_AUF, ART_AUS):
-        return ZURUECK, anteil
-    return None
+    if not phasen or not 0 <= lage.index < len(phasen):
+        richtung = _richtung(lage.phase.art)
+        return None if richtung is None else (richtung, min(max(lage.anteil, 0.0), 1.0))
+    return _auf_dem_weg(takt, lage.index, lage.anteil)
 
 
 def bild_auf_dem_weg(n: int, richtung: str, weit: float, lauf: str = "", wende: int = 0) -> int:

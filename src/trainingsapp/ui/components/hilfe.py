@@ -167,8 +167,9 @@ ein einzelner Metronomschlag.
   GIF) —, mit Herkunft und Laufart; die Vorgabe zeigt der Fokus zuerst. Eine Bildfolge läuft im
   Takt: **hin und zurück** („ab“ vorwärts, „auf“ rückwärts) oder als **Umlauf** mit Wendepunkt
   (Schulterkreisen: „ab“ bis zum Wendepunkt, „auf“ über den Rückweg zum Anfang). „halten“
-  bleibt stehen, wo die vorige Phase aufgehört hat. Ein GIF läuft als Schleife mit eigenem
-  Tempo.
+  bleibt stehen, wo die vorige Phase aufgehört hat. Zwei Phasen derselben Richtung teilen sich
+  den Weg nach ihrer Dauer: *ab 2 · halten 1 · ab 1 · auf 2* geht zwei Drittel hinunter, hält,
+  geht den Rest und wieder hoch. Ein GIF läuft als Schleife mit eigenem Tempo.
 
 Die Vorlagen sind feste Zahlen ohne Wirkversprechen: Die App empfiehlt keine Rate aus
 Messwerten.

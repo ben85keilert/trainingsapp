@@ -1385,6 +1385,7 @@ def uebung_bearbeiten(
         takt_zeichnen()
         with contextlib.suppress(Exception):  # noch nicht auf der Seite
             takt_platz.update()
+        bewegung_auffrischen()  # die Karte nennt den Takt (P236)
 
     def takt_bearbeiten() -> None:
         page.show_dialog(
@@ -1395,6 +1396,7 @@ def uebung_bearbeiten(
                 titel="Takt der Übung",
                 in_die_uebung=takt_setzen,
                 uebung_name=(name.value or "").strip(),
+                bewegung=bewegung_karte["karte"].vorgabe_folge(),
             )
         )
 

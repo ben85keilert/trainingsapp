@@ -122,7 +122,7 @@ def test_vorgabe_waehlen_und_keine(page, state) -> None:
     ansicht = uebung_bearbeiten(page, state, u)
     blatt = _blatt(page, ansicht)
     mit_daten(blatt, ("bewegung_vorgabe", gif)).on_click()
-    assert texte(mit_daten(ansicht, "bewegung_karte"))[1] == "Schleife"  # die Karte folgt
+    assert texte(mit_daten(ansicht, "bewegung_karte"))[2] == "Schleife"  # die Karte folgt
     _speichern(ansicht)
     u = state.uebungen.laden(u.id)
     assert u.bewegung == gif and stand(u)["bewegung"] == 2
@@ -194,3 +194,35 @@ def test_medien_ohne_link_zeigen_dateien_und_hinweis(page, state) -> None:
     state.uebungen.speichern(u)
     ansicht = uebung_bearbeiten(page, state, u)
     assert texte(mit_daten(ansicht, "bewegungen_im_reiter_uhr")) == ["2 Bewegungen — im Reiter Uhr"]
+
+
+def test_takt_und_bewegung_zeigen_sich_gegenseitig(page, state) -> None:
+    """Stufe B3 (`docs/plan_bewegung_uhr.md` §2.4): Die Karte nennt den Takt, das Takt-Blatt
+    zeigt die Vorgabe-Bewegung neben der Takt-Anzeige; ein neuer Takt erreicht die Karte."""
+    from trainingsapp.core.takt import VORLAGEN
+
+    u = _hocke(state)
+    ansicht = uebung_bearbeiten(page, state, u)
+    assert "Ohne Takt: 1,5 s je Weg" in texte(mit_daten(ansicht, "bewegung_karte"))
+    stift = next(
+        c
+        for c in alle(ansicht)
+        if isinstance(c, ft.IconButton) and c.tooltip == "Takt einstellen: Phasen, Tempo, Klang"
+    )
+    stift.on_click()
+    takt = page.dialoge[-1]
+    seite = next(m for m in u.media if m.title == "Seite")
+    datei = state.pakete.ablage.pfad(seite.uri)
+    bilder = [c for c in alle(takt) if isinstance(c, ft.Image)]
+    assert any(str(b.src).endswith(datei.name) for b in bilder)  # die Figur läuft mit
+    # „Übernehmen“ in die Übung: die Karte nennt den Takt
+    knopf = next(
+        c
+        for c in alle(takt)
+        if isinstance(c, ft.FilledTonalButton) and getattr(c, "content", None) == "Übernehmen"
+    )
+    knopf.on_click()
+    asyncio.run(takt.on_dismiss(None))  # „Übernehmen“ wirkt nach dem Schließen (`Nachher`)
+    zeilen = texte(mit_daten(ansicht, "bewegung_karte"))
+    erste = next(iter(VORLAGEN.values()))  # ohne Takt beginnt das Blatt mit der ersten Vorlage
+    assert f"Im Takt „{erste.name}“" in zeilen, zeilen

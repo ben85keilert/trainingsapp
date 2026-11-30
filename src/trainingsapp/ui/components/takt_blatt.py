@@ -42,6 +42,12 @@ from trainingsapp.core.takt import (
     tempo_lesen,
     tempo_text,
 )
+from trainingsapp.ui.components.bewegungsbild import (
+    Bildfolge,
+    Folge,
+    bilder_der_datei,
+    erste_bildfolge,
+)
 from trainingsapp.ui.components.blatt import blatt_spalte
 from trainingsapp.ui.components.dialoge import Nachher, schliessen
 from trainingsapp.ui.components.layout import ohne_auto_update
@@ -52,6 +58,8 @@ from trainingsapp.ui.timer_takt import takt_anbringen
 SYMBOL = ft.Icons.GRAPHIC_EQ
 #: So oft zieht die Vorschau nach (s)
 VORSCHAU_S = 0.2
+#: Höhe der Figur neben der Takt-Anzeige in der Vorschau
+FIGUR = 120
 
 
 @dataclass
@@ -79,6 +87,7 @@ def takt_blatt(
     zuruecksetzen: Callable[[], Any] | None = None,
     uebung_name: str = "",
     plan_ort: str = "In diesem Plan",
+    bewegung: Folge | None = None,
 ) -> ft.BottomSheet:
     """Das Blatt. ``takt`` ist der Ausgangspunkt (``None`` = die erste Vorlage); jeder Knopf
     bekommt den gebauten Takt — oder ``None`` für „kein Takt“ (✕ „Kein Takt“). ``fuer_jetzt``:
@@ -92,7 +101,9 @@ def takt_blatt(
     Ort, der das Blatt öffnete; unten ein einziges „Übernehmen“. ``in_die_bibliothek``: ein
     Eintrag der Takt-Bibliothek (Timer → Vorlagen → Takte), ``None`` = löschen.
     ``plan_ort``: wie der Ort von ``in_den_plan`` heißt — der Test eines Kurses sagt „In
-    diesem Test“ (Web-Foto 16.11.2026: dort stand „Gilt: In diesem Plan“)."""
+    diesem Test“ (Web-Foto 16.11.2026: dort stand „Gilt: In diesem Plan“). ``bewegung``: die
+    Bildfolge der Übung — sie läuft in der Vorschau neben der Takt-Anzeige mit (P236, Ben
+    30.11.2026: „Takt und kleine Bildanimation sind doch irgendwie an die Uhr gekoppelt“)."""
     nachher = Nachher()
     blatt: ft.BottomSheet
     zeilen: list[_Zeile] = []
@@ -112,6 +123,17 @@ def takt_blatt(
     rate_text_ctl = ft.Text(size=12, opacity=0.75)
     fehler_text = ft.Text(size=12, color=ft.Colors.ERROR, visible=False)
     anzeige = TaktAnzeige(groesse=150)
+    figur = (
+        Bildfolge(
+            bewegung.pfad,
+            bilder_der_datei(bewegung.pfad),
+            hoehe=FIGUR,
+            lauf=bewegung.lauf,
+            wende=bewegung.wende,
+        )
+        if bewegung is not None
+        else None
+    )
 
     def phasen_lesen() -> list[Phase] | None:
         """Die Phasen aus den Zeilen — ``None`` (Felder markiert), wenn eine Dauer unlesbar ist."""
@@ -401,15 +423,21 @@ def takt_blatt(
 
     def vorschau_ziehen() -> None:
         lauf = vorschau["lauf"]
+        t_s = time.monotonic() - vorschau["t0"]
         if lauf is None:
             anzeige.nachziehen(None, None)
+            if figur is not None:
+                figur.nachziehen(None, None, t_s)
             return
-        anzeige.nachziehen(lauf.effektiv, lauf.lage(time.monotonic() - vorschau["t0"]))
+        lage = lauf.lage(t_s)
+        anzeige.nachziehen(lauf.effektiv, lage)
+        if figur is not None:
+            figur.nachziehen(lauf.effektiv, lage, t_s)
 
     async def vorschau_ticken() -> None:
         while stand["laeuft"]:
             vorschau_ziehen()
-            auffrischen(anzeige.control)
+            auffrischen(anzeige.control)  # die Figur frischt sich selbst auf (`Bildfolge.zeigen`)
             await asyncio.sleep(VORSCHAU_S)
 
     # -- Knöpfe -------------------------------------------------------------------------------
@@ -581,7 +609,12 @@ def takt_blatt(
                 ),
                 *geltung,
                 vorlagen,
-                ft.Row(alignment=ft.MainAxisAlignment.CENTER, controls=[anzeige.control]),
+                ft.Row(
+                    alignment=ft.MainAxisAlignment.CENTER,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                    spacing=16,
+                    controls=[anzeige.control, *([figur.control] if figur is not None else [])],
+                ),
                 name_feld,
                 phasen_spalte,
                 ft.Row(
@@ -736,6 +769,7 @@ def takt_knopf(
                 uebung_name=uebung.name if uebung is not None else "",
                 zuruecksetzen=wie_eingestellt if key in state.uhr_takt else None,
                 starten=starten,
+                bewegung=erste_bildfolge(state, uebung, item),
             )
         )
 

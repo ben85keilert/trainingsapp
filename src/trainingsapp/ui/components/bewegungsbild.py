@@ -317,6 +317,23 @@ def bewegung_im_fokus(
     return wahl.control, wahl
 
 
+def erste_bildfolge(
+    state: AppState, uebung: Exercise | None, item: PlanItem | None = None
+) -> Folge | None:
+    """Die Bewegung, die der Fokus zuerst zeigt, wenn sie eine Bildfolge ist (kein GIF, kein
+    Standbild) — für die Vorschau im Takt-Blatt (P236, `docs/plan_bewegung_uhr.md` §2.4)."""
+    if uebung is None:
+        return None
+    folgen = bewegungspfade(state, uebung, item)
+    if not folgen and uebung.bewegung != KEINE:
+        datei = EINGEBAUT.get(zl.wirksame_wahl(uebung, item).vorlage)
+        if datei is not None and (ASSETS / datei).is_file():
+            folgen = [Folge(str(ASSETS / datei))]
+    if folgen and bilder_der_datei(folgen[0].pfad) >= 2:
+        return folgen[0]
+    return None
+
+
 def bewegung_gross(page: Any, state: AppState, wahl: Bewegungswahl, lauf: Any) -> None:
     """Die Bewegung groß (ein Tipp auf die kleine neben der Zeit, wie `takt_gross`): ein Dialog,
     der mit dem Ticker nachzieht und sich beim Schließen abmeldet. Hier wird geblättert
@@ -532,5 +549,6 @@ __all__ = [
     "bewegungsbild_pfad",
     "bewegungspfade",
     "bilder_der_datei",
+    "erste_bildfolge",
     "medium_datei",
 ]

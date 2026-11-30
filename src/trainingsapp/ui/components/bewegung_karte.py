@@ -48,6 +48,7 @@ from trainingsapp.core.takt import Takt, TaktLauf
 from trainingsapp.ui.components.bewegungsbild import (
     ASSETS,
     Bildfolge,
+    Folge,
     bilder_der_datei,
     medium_datei,
 )
@@ -234,6 +235,22 @@ class BewegungKarte:
             )
         ]
 
+    def vorgabe_folge(self) -> Folge | None:
+        """Die Vorgabe als Bildfolge (für die Vorschau im Takt-Blatt) — ``None``, wenn sie
+        keine ist (GIF, Standbild, fehlt) oder es keine gibt."""
+        eintraege = self.eintraege()
+        if not eintraege or eintraege[0].datei is None or eintraege[0].bilder < 2:
+            return None
+        e = eintraege[0]
+        return Folge(str(e.datei), e.lauf, e.wende)
+
+    def takt_text(self) -> str:
+        """Wie die Bewegung läuft — die Zeile unter „Bewegung“ in der Karte."""
+        t = self.takt()
+        if t is None or t.leer:
+            return "Ohne Takt: 1,5 s je Weg"
+        return f"Im Takt „{t.name or t.kurztext()}“"
+
     def aus_dem_material(self) -> list[Media]:
         """Bilddateien der Übung, die (noch) keine Bewegung sind — sie können eine werden."""
         return [
@@ -252,7 +269,15 @@ class BewegungKarte:
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[
                     ft.Icon(ft.Icons.DIRECTIONS_RUN, size=20),
-                    ft.Text("Bewegung", size=15, weight=ft.FontWeight.W_600, expand=True),
+                    ft.Column(
+                        spacing=0,
+                        tight=True,
+                        expand=True,
+                        controls=[
+                            ft.Text("Bewegung", size=15, weight=ft.FontWeight.W_600),
+                            ft.Text(self.takt_text(), size=12, opacity=0.7),
+                        ],
+                    ),
                     ft.Icon(ft.Icons.EDIT_OUTLINED, size=18, opacity=0.7),
                 ],
             )
@@ -329,11 +354,7 @@ class BewegungKarte:
             else:
                 vorschau_platz.content = kleines_bild(eintraege[0], VORSCHAU - 10)
             t = self.takt()
-            takt_text.value = (
-                f"Läuft im Takt der Übung: {t.name or t.kurztext()}"
-                if t is not None and not t.leer
-                else "Ohne Takt: 1,5 s je Weg"
-            )
+            takt_text.value = self.takt_text()
             lauf["takt"] = TaktLauf(t) if t is not None and not t.leer else None
             vorschau_ziehen()
 

@@ -52,8 +52,10 @@ version = 1
 id = "2c1194ea-67ba-536d-aa7d-bf74bc3c73d4"
 name = "Standard"
 beschreibung = "Die wichtigsten Übungen zum Einstieg: Atmung, Mobilisation, Dehnung, Kräftigung, Gleichgewicht und Messwerte zum Vergleichen."
-version = "0.4.0"
-neuigkeiten = "Drei weitere Übungen zeigen beim Üben eine Animation: Kinn zurückschieben, Nackendehnung seitlich und Beckenheben."
+version = "0.6.0"
+neuigkeiten = "Die Figur in den Animationen ist schmaler in den Schultern; Hände und Arme bei Klimmzügen, Kobra, Liegestützen, Seitstütz und Kindhaltung sind berichtigt, die Drehdehnlage ist von oben zu sehen, und Wadenheben, Planke und Seitstütz zeigen zuerst die schräge Ansicht."
+# 0.4.1 (nicht veröffentlicht): Die 4-7-8-Atmung hat jetzt ihren Takt.
+# 0.4.0: Drei weitere Übungen zeigen beim Üben eine Animation: Kinn zurückschieben, Nackendehnung seitlich und Beckenheben.
 # 0.3.0: Sechs weitere Übungen zeigen beim Üben eine Animation: Langsitz, Kobra, Planke, Wadenheben, Schulterkreisen und die Atemübungen im Sitzen.
 # 0.2.0: Kniebeuge und Sit-ups zeigen beim Üben eine Animation mit der neuen Figur.
 # 0.1.0: Die Kniebeuge zeigt beim Üben eine Animation, von der Seite und von vorn.
@@ -77,6 +79,10 @@ typen = ["Atmung", "Entspannung", "HRV"]
 icon_key = "air"
 limit_spec = { rules = [{ type = "timer", seconds = 300 }] }
 description = "Vier Sekunden einatmen, sieben halten, acht ausatmen. Gut geeignet als Einstieg in eine HRV-Messung."
+# Der Takt als Referenz, wie sich 4-7-8 anfühlt (Ben, 30.11.2026: „Nur bei 4-7-8 ist das ok, als
+# Referenz um zu schauen, wie das wirkt“) — sonst keine Takte im Paket: „die Leute müssen ihren
+# eigenen Rhythmus finden“. Die Vorlage „4-7-8“ der App (core/takt.py, VORLAGEN["atmung_4_7_8"]).
+takt = { name = "4-7-8", phasen = [{ name = "ein", dauer_s = 4, art = "ein" }, { name = "halten", dauer_s = 7, art = "halten" }, { name = "aus", dauer_s = 8, art = "aus" }] }
 # Animation im Fokus: ../simulation-research/bewegungen/sitzatmung/ (Schneidersitz, bewegt wird nur der Atem:
 # Bild 1 ausgeatmet, Bild 12 eingeatmet — läuft in „ein“ vorwärts, in „aus“ rückwärts; mit Atemhof)
 media = [
@@ -164,6 +170,11 @@ typen = ["Mobilisation"]
 regionen = ["Rücken", "Hüfte"]
 icon_key = "self_improvement"
 description = "Rückenlage, Beine aufgestellt. Den unteren Rücken sanft in die Unterlage drücken, dann ein leichtes Hohlkreuz — langsam im Wechsel, ohne Schwung."
+# Animation im Fokus: ../simulation-research/bewegungen/becken_kippen/ (Rückenlage, Beine aufgestellt; Hinweg = Rücken angedrückt → leichtes Hohlkreuz)
+media = [
+  { datei = "medien/standard/becken_kippen_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/becken_kippen_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "kobra"
@@ -257,6 +268,11 @@ typen = ["Dehnung"]
 regionen = ["Bein", "Hüfte"]
 icon_key = "self_improvement"
 description = "Aufrecht am Boden sitzen, die Fußsohlen aneinander, die Knie fallen nach außen. Die Fersen nah zum Körper holen und die Knie sinken lassen, bis innen an den Oberschenkeln ein Zug entsteht; nicht wippen."
+# Animation im Fokus: ../simulation-research/bewegungen/adduktoren_dehnung/ (Fußsohlen aneinander; Hinweg = die Knie sinken nach außen)
+media = [
+  { datei = "medien/standard/adduktoren_dehnung_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/adduktoren_dehnung_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "rumpf_seitdehnung"
@@ -265,6 +281,11 @@ typen = ["Dehnung"]
 regionen = ["Rumpf", "Rücken"]
 icon_key = "accessibility_new"
 description = "Stand, Füße hüftbreit. Einen Arm über den Kopf strecken und zur Gegenseite neigen, bis in der Flanke ein Zug entsteht; das Becken bleibt über den Füßen, der Oberkörper dreht nicht ein. Je Seite."
+# Animation im Fokus: ../simulation-research/bewegungen/rumpf_seitdehnung/ (linker Arm über dem Kopf; Hinweg = zur rechten Seite neigen)
+media = [
+  { datei = "medien/standard/rumpf_seitdehnung_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/rumpf_seitdehnung_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "kindhaltung"
@@ -273,6 +294,11 @@ typen = ["Dehnung"]
 regionen = ["Rücken", "Hüfte"]
 icon_key = "self_improvement"
 description = "Fersensitz, die Knie etwas geöffnet. Den Oberkörper nach vorn ablegen, die Arme lang nach vorn, die Stirn Richtung Boden; das Gesäß sinkt zu den Fersen, der Atem geht in den Rücken."
+# Animation im Fokus: ../simulation-research/bewegungen/kindhaltung/ (Hinweg = aufrechter Fersensitz → abgelegt)
+media = [
+  { datei = "medien/standard/kindhaltung_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/kindhaltung_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "drehdehnlage"
@@ -281,6 +307,11 @@ typen = ["Dehnung"]
 regionen = ["Rücken", "Hüfte"]
 icon_key = "sync_alt"
 description = "Rückenlage, Arme seitlich ausgebreitet, Knie angewinkelt. Beide Knie zu einer Seite ablegen, der Kopf dreht zur anderen; beide Schultern bleiben am Boden. Je Seite."
+# Animation im Fokus: ../simulation-research/bewegungen/drehdehnlage/ (Rückenlage; Hinweg = Knie nach links ablegen, der Kopf dreht nach rechts)
+media = [
+  { datei = "medien/standard/drehdehnlage_oben.png", title = "Von oben", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/drehdehnlage_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "schulter_rueckseite_dehnung"
@@ -374,6 +405,11 @@ typen = ["Kräftigung"]
 regionen = ["Bein", "Hüfte"]
 icon_key = "directions_run"
 description = "Großer Schritt nach vorn, das hintere Knie sinkt Richtung Boden. Vorderes Knie über dem Fuß, Oberkörper aufrecht. Je Seite."
+# Animation im Fokus: ../simulation-research/bewegungen/ausfallschritt/ (linkes Bein vorn; Hinweg = ab: Beine lang → tief)
+media = [
+  { datei = "medien/standard/ausfallschritt_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/ausfallschritt_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "beckenheben"
@@ -405,8 +441,8 @@ icon_key = "fitness_center"
 description = "Langsam auf die Fußballen, oben kurz halten, noch langsamer ablassen."
 # Animation im Fokus: ../simulation-research/bewegungen/wadenheben/ (Hinweg = ablassen, läuft in „ab“ vorwärts)
 media = [
-  { datei = "medien/standard/wadenheben_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/wadenheben_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/wadenheben_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -417,6 +453,11 @@ regionen = ["Bein"]
 spec = "halten"
 icon_key = "airline_seat_legroom_extra"
 description = "Rücken an der Wand, Knie im rechten Winkel, Oberschenkel waagerecht. Halten — die Zeit ist der Wert."
+# Animation im Fokus: ../simulation-research/bewegungen/wandsitz/ (mit Wand im Bild, gehalten: bewegt wird nur der Atem, mit Atemhof)
+media = [
+  { datei = "medien/standard/wandsitz_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/wandsitz_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "beinabduktion"
@@ -425,6 +466,11 @@ typen = ["Kräftigung"]
 regionen = ["Hüfte", "Bein"]
 icon_key = "accessibility"
 description = "Seitlage, das untere Bein angewinkelt. Das obere Bein gestreckt anheben, die Ferse führt, das Becken kippt nicht nach hinten; langsam senken. Je Seite."
+# Animation im Fokus: ../simulation-research/bewegungen/beinabduktion/ (Seitlage rechts; Hinweg = das obere Bein heben)
+media = [
+  { datei = "medien/standard/beinabduktion_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/beinabduktion_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 
 # ── Kräftigung: Rumpf ───────────────────────────────────────────────────────
@@ -439,8 +485,8 @@ icon_key = "horizontal_rule"
 description = "Auf den Unterarmen, Ellbogen unter den Schultern. Gerade Linie von Kopf bis Ferse. Lieber kürzer und sauber als lang und durchhängend."
 # Animation im Fokus: ../simulation-research/bewegungen/planke/ (gehalten, bewegt wird nur der Atem; mit Atemhof)
 media = [
-  { datei = "medien/standard/planke_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/planke_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/planke_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -451,6 +497,11 @@ regionen = ["Rumpf"]
 spec = "halten"
 icon_key = "horizontal_rule"
 description = "Auf dem Unterarm, Ellbogen unter der Schulter, Körper in einer Linie. Leichter mit den Knien am Boden. Je Seite."
+# Animation im Fokus: ../simulation-research/bewegungen/seitstuetz/ (auf dem rechten Unterarm, gehalten: bewegt wird nur der Atem, mit Atemhof)
+media = [
+  { datei = "medien/standard/seitstuetz_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/seitstuetz_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "vierfuessler_diagonal"
@@ -484,6 +535,11 @@ regionen = ["Arm", "Rumpf"]
 spec = "wdh_oder_halten"
 icon_key = "fitness_center"
 description = "Hände schulterbreit, Körper in einer Linie. Brust Richtung Boden, kontrolliert hochdrücken. Auch als Halteübung in der Stützposition möglich."
+# Animation im Fokus: ../simulation-research/bewegungen/liegestuetzen/ (Hinweg = ab: Arme gestreckt → Brust kurz über dem Boden)
+media = [
+  { datei = "medien/standard/liegestuetzen_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/liegestuetzen_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 beschleunigung = { vorlage = "liegestuetz" }
 
 [[exercises]]
@@ -517,6 +573,11 @@ typen = ["Kräftigung"]
 regionen = ["Arm", "Schulter", "Rücken"]
 icon_key = "fitness_center"
 description = "An der Stange hängen, Hände etwas weiter als schulterbreit. Schulterblätter nach unten ziehen und hochziehen, bis das Kinn über der Stange ist; langsam ablassen, ohne Schwung."
+# Animation im Fokus: ../simulation-research/bewegungen/klimmzuege/ (mit Stange im Bild; Hinweg = ab: oben → Hang)
+media = [
+  { datei = "medien/standard/klimmzuege_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/klimmzuege_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 
 # ── Gleichgewicht ───────────────────────────────────────────────────────────
@@ -528,6 +589,11 @@ typen = ["Gleichgewicht"]
 regionen = ["Bein", "Fuß"]
 icon_key = "balance"
 description = "Frei stehen, Blick geradeaus. Steigerung: Augen schließen."
+# Animation im Fokus: ../simulation-research/bewegungen/einbeinstand/ (auf dem rechten Bein, gehalten: bewegt wird nur der Atem, mit Atemhof)
+media = [
+  { datei = "medien/standard/einbeinstand_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/einbeinstand_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+]
 
 
 # ── Benchmarks und Messung ──────────────────────────────────────────────────

@@ -468,6 +468,11 @@ Vertragsdokument); Einzelheiten gehören in `.claude/rules/<thema>.md` mit `path
   sonst stehen). **Blätter von unten** nehmen `components/blatt.blatt_spalte`: Inhalt
   scrollt, gemessene Höhe, Knöpfe fest über der Navigationsleiste — keine Höhenschätzung.
 
+- **Abschnitte ergeben sich aus den Notizen** (Ben, 1.12.2026, Vertrag `docs/plan_abschnitte.md`
+  §9): live, Sidecar und Aufzeichnung rechnen `core/ablauf_abschnitte.py` — keine Grenze ohne
+  Notiz, eine Notiz je Augenblick („Planke: Start · Halten (Runde 1/3)“). Bearbeiten heißt
+  Notizen bearbeiten, ein Editor für jeden Abschnitt (`components/messabschnitt_editor.py`).
+
 - **Speichern, ohne zu beenden** (Ben, 10.11.2026, A21; Einzelheiten in
   `.claude/rules/messansicht.md`): „Zwischenstand speichern“ — **dieselbe Aufnahme läuft
   weiter**; die ganze Messdatei **ersetzt** ihre Zwischenstände. „Zusammenfügen …“ lässt die

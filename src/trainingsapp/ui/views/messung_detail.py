@@ -72,13 +72,10 @@ from hrv_core.atmung import atemfrequenz, kurzgrund
 from hrv_core.ausschnitte import FARBEN as ABSCHNITT_FARBEN
 from hrv_core.ausschnitte import (
     Abschnitt,
-    Grenze,
     abschnitt_spektrum,
     abschnitt_werte,
     achsen_umrechnung,
-    aus_grenzen,
     einrasten,
-    farben_nach_namen,
     zusatz_lesen,
     zusatz_speichern,
 )
@@ -109,9 +106,9 @@ from hrv_core.time_domain import compute_time_domain
 from hrv_core.trends import DFA_MIN_SCHLAEGE, KENNZAHLEN, reihe
 
 from trainingsapp.config import datenverzeichnis, messungenverzeichnis
+from trainingsapp.core import ablauf_abschnitte, atem_protokoll
 from trainingsapp.core import abschnitte as eigene_abschnitte
 from trainingsapp.core import atem_auswertung as aa
-from trainingsapp.core import atem_protokoll
 from trainingsapp.core import diagnose as dg
 from trainingsapp.core.aufnahme_bezug import RAND_S, Bezug
 from trainingsapp.core.experimentell import DFA_KURZ, titel
@@ -146,11 +143,9 @@ from trainingsapp.core.kurzcode import katalog_aufloesen
 from trainingsapp.core.laufend import minuten
 from trainingsapp.core.models import HrvRecording
 from trainingsapp.core.tagesbilanz import buendeln
-from trainingsapp.core.timer import ENDE_MARKE
 from trainingsapp.core.timer import name_aus_notiz as abschnittsname
 from trainingsapp.core.zeitangabe import DAUER, UHR
 from trainingsapp.ui import ausrichtung
-from trainingsapp.ui.components.abschnitt_blatt import abschnitt_blatt
 from trainingsapp.ui.components.abschnitte import liste_rollen, raender_text, rand_zeile
 from trainingsapp.ui.components.analyse import Analyse, Analysefenster, verlaufsdaten
 from trainingsapp.ui.components.bereich import BereichEditor, band, schatten
@@ -176,6 +171,8 @@ from trainingsapp.ui.components.korrektur_blatt import (
 )
 from trainingsapp.ui.components.kurve import RR_SPANNE_MIN_MS, Reihe, kurve
 from trainingsapp.ui.components.layout import ohne_auto_update, sicher
+from trainingsapp.ui.components.live_abschnitte import HERKUNFT
+from trainingsapp.ui.components.messabschnitt_editor import Ergebnis, MessAbschnittEditor
 from trainingsapp.ui.components.namenwahl import name_merken, namenwahl
 from trainingsapp.ui.components.notizen import (
     Notizfeld,
@@ -486,6 +483,8 @@ class _Kurvenmodus:
     #: Der bearbeitete Abschnitt (``None`` = ein neuer)
     abschnitt: Abschnitt | None = None
     name_feld: ft.TextField | None = None
+    #: Der Abschnitts-Editor um `editor` (Name, Kopf · Endteil, Knöpfe; P237)
+    rahmen: MessAbschnittEditor | None = None
     #: Kopf und Endteil des bearbeiteten Abschnitts (s, mit Vorzeichen; Ben, 27.10.2026)
     raender: tuple[float, float] = (0.0, 0.0)
     #: Ablesen: der Strich steht an ``strich`` (s), darunter alle Werte
@@ -628,10 +627,11 @@ def _laden(pfad: Path, vorgabe: Korrekturregeln) -> _Geladen:
     eigene: list[Any] = []
     sha1: str | None = None
     if not z.nur_puls:
+        sidecar: list[Abschnitt] = []
         if not sidecar_alt:
-            z.ausschnitt, eigene = zusatz_lesen(pfad, nach_achse)
-        # Eigene Abschnitte sind Notizpaare in der Messdatei (Ben, 27.10.2026,
-        # `docs/plan_abschnitte.md`); das Sidecar wird mit ihnen zusammengeführt
+            z.ausschnitt, sidecar = zusatz_lesen(pfad, nach_achse)
+        # Die Abschnitte ergeben sich aus den Notizen (Ben, 1.12.2026, `docs/plan_abschnitte.md`
+        # §9) — das Sidecar ist nur noch, was praxis_gui davon sieht
         zb = Zeitbezug(lambda: rec.beats, rec.start_utc, achse=lambda: zeilen_achse)
         ende = float(zeilen_achse[-1]) if zeilen_achse else 0.0
         # Getippte Grenzen („Behandlung: Start“ / „… Ende“) bekommen ihre Marke (Ben,
@@ -640,18 +640,30 @@ def _laden(pfad: Path, vorgabe: Korrekturregeln) -> _Geladen:
         mit_marken = eigene_abschnitte.marken_aus_text(
             eigene_abschnitte.raender_in_den_text(rec.ereignisse), zb.x
         )
-        getippt = mit_marken != rec.ereignisse
-        rec.ereignisse = mit_marken
-        paare = eigene_abschnitte.paare(rec.ereignisse, zb.x, ende)
-        notiz_x = [x for e in rec.ereignisse if (x := zb.x(e)) is not None]
-        eigene, nachzutragen = eigene_abschnitte.zusammenfuehren(eigene, paare, notiz_x)
-        if nachzutragen or getippt:  # einmalig, gleich hier im Thread
-            liste = list(rec.ereignisse)
-            for a in nachzutragen:  # frühere eigene Abschnitte ohne Paar
-                liste.extend(eigene_abschnitte.grenznotizen(a, zb))
-            rec.ereignisse = sortiert(liste, rec.beats)
+        # Messungen von früher: was nur im Sidecar stand, kommt einmal in die Notizen
+        # (`core.ablauf_abschnitte.nachziehen`; was keiner Notiz entspricht, bekommt sein Paar)
+        liste, nachzutragen = ablauf_abschnitte.nachziehen(mit_marken, sidecar, zb.x, zb, ende)
+        for a in nachzutragen:
+            liste.extend(eigene_abschnitte.grenznotizen(a, zb))
+        if nachzutragen:
+            liste = eigene_abschnitte.marken_aus_text(liste, zb.x)
+        geaendert = liste != rec.ereignisse
+        rec.ereignisse = sortiert(liste, rec.beats) if nachzutragen else liste
+        if geaendert:  # einmalig, gleich hier im Thread
             with contextlib.suppress(OSError, ValueError):
                 sha1 = metadaten_schreiben(pfad, ereignisse=[dict(e) for e in rec.ereignisse])
+        eigene = ablauf_abschnitte.abschnitte(rec.ereignisse, zb.x, ende)
+        # Die Farben bleiben, wie praxis_gui und die App sie vergaben
+        farbe = {s_.id: s_.farbe for s_ in sidecar}
+        for a in eigene:
+            a.farbe = farbe.get(a.id, a.farbe)
+        stand_sidecar = sorted(
+            (s_.id, s_.name, round(s_.von_s, 1), round(s_.bis_s, 1)) for s_ in sidecar
+        )
+        stand_notizen = sorted((a.id, a.name, round(a.von_s, 1), round(a.bis_s, 1)) for a in eigene)
+        if not sidecar_alt and stand_sidecar != stand_notizen:
+            with contextlib.suppress(OSError, SidecarFehler, ValueError):
+                zusatz_speichern(pfad, z.ausschnitt, eigene, nach_datei)
     return _Geladen(
         z, stand.gespeicherte_regeln, sidecar_alt, zeilen_achse, nach_datei, eigene, sha1
     )
@@ -1760,12 +1772,6 @@ def _aufbauen(
                         ],
                     ),
                     ft.IconButton(
-                        ft.Icons.SCHEDULE,
-                        icon_size=18,
-                        tooltip="Name und Zeiten eintippen",
-                        on_click=lambda: abschnitt_zeiten(a),
-                    ),
-                    ft.IconButton(
                         ft.Icons.CLOSE,
                         icon_size=18,
                         tooltip="Abschnitt löschen",
@@ -1802,54 +1808,56 @@ def _aufbauen(
 
         page.run_task(schreiben)
 
-    def eigener(a: Abschnitt) -> bool:
-        """Hat der Abschnitt sein Paar Grenz-Notizen (eigener Abschnitt der Person)?"""
-        return any(eigene_abschnitte.kennung_von(e) == a.id for e in rec.ereignisse)
+    def stuecke_jetzt() -> list[ablauf_abschnitte.Stueck]:
+        """Die Abschnitte, wie die Notizen sie jetzt ergeben (`core.ablauf_abschnitte`)."""
+        return ablauf_abschnitte.stuecke(rec.ereignisse, zeitbezug.x, dauer)
 
-    def notizen_fuer(a: Abschnitt, *, neu: bool = False) -> None:
-        """Die Grenz-Notizen zum gespeicherten Abschnitt: ein eigener (oder neuer) bekommt
-        sein Paar mit Name, Grenzen, Kopf und Endteil; einem Abschnitt eines Ablaufs
-        (Timer, Übung) kommen Kopf und Endteil an die Start-Notiz — liegt dort keine mit
-        Marke, bekommt auch er ein Paar (`core.abschnitte`)."""
-        liste: list[dict] | None = None
-        if not (neu or eigener(a)):
-            liste = eigene_abschnitte.raender_setzen(rec.ereignisse, a, zeitbezug.x)
-            if liste is None and not (a.kopf_s or a.endteil_s):
-                return  # nichts zu merken
-        if liste is None:
-            liste = eigene_abschnitte.notizen_aktualisieren(rec.ereignisse, a, zeitbezug)
+    def stueck_zu(a: Abschnitt) -> ablauf_abschnitte.Stueck | None:
+        return ablauf_abschnitte.stueck_von(stuecke_jetzt(), a.id)
+
+    def eigener(a: Abschnitt) -> bool:
+        """Ein eigener Abschnitt der Person (sein Paar Grenz-Notizen) — oder ein neuer."""
+        st = stueck_zu(a)
+        return st is None or st.eigen
+
+    def neu_anlegen(name: str, von: float, bis: float, kopf_s: float, endteil_s: float) -> None:
+        """Ein neuer eigener Abschnitt: sein Paar Grenz-Notizen (`core.abschnitte`)."""
+        a = Abschnitt(name, von, bis, kopf_s=kopf_s, endteil_s=endteil_s)
+        liste = eigene_abschnitte.notizen_aktualisieren(rec.ereignisse, a, zeitbezug)
         notizen_speichern(sortiert(liste, rec.beats))
         notizfeld.auffrischen()
 
-    def ablauf_weg(abschnitte: list[Abschnitt], andere: list[Abschnitt]) -> list[dict]:
-        """Die Notizen auf Anfang und Ende der Abschnitte eines Ablaufs (Timer, Übung,
-        Einheit, km), die mit ihnen gehen (`core.abschnitte.ablauf_notizen`)."""
-        liste = rec.ereignisse
-        return [
-            liste[i]
-            for a in abschnitte
-            for i in eigene_abschnitte.ablauf_notizen(liste, a, zeitbezug.x, andere)
-        ]
+    def stueck_speichern(st: ablauf_abschnitte.Stueck, e: Ergebnis) -> None:
+        """Ein bestehender Abschnitt: Seine Notizen rücken, heißen neu, tragen Kopf und
+        Endteil — die Abschnitte folgen ihnen (Ben, 1.12.2026, §9)."""
+        a = st.abschnitt
+        name = e.name or a.name
+        bis = e.bis if e.bis is not None else a.bis_s
+        if st.eigen:
+            neu = Abschnitt(name, e.von, bis, id=a.id, kopf_s=e.kopf_s, endteil_s=e.endteil_s)
+            liste = eigene_abschnitte.notizen_aktualisieren(rec.ereignisse, neu, zeitbezug)
+        else:
+            liste = ablauf_abschnitte.verschieben(rec.ereignisse, st, e.von, bis, zeitbezug)
+            liste = ablauf_abschnitte.raender_setzen(liste, st, e.kopf_s, e.endteil_s)
+            if name != a.name:
+                liste = ablauf_abschnitte.umbenennen(liste, st, name, zeitbezug)
+        notizen_speichern(sortiert(liste, rec.beats))
+        notizfeld.auffrischen()
 
-    def notizen_weg(abschnitte: list[Abschnitt]) -> None:
-        """Die Notizen gelöschter Abschnitte gehen mit (Ben, 19.11.2026: „Abschnitte und
-        Notizen sind aneinander gekoppelt“): eines eigenen das Paar Grenz-Notizen
-        (`notizen_entfernen`), eines Ablaufs die Notizen auf Anfang und Ende. ``eigene`` ist
-        schon ohne sie — was dort an derselben Stelle hängt, behält seine Notiz."""
-        weg = ablauf_weg(abschnitte, eigene)
-        liste = [e for e in rec.ereignisse if not any(e is w for w in weg)]
-        for a in abschnitte:
-            liste = eigene_abschnitte.notizen_entfernen(liste, a.id, zeitbezug.x)
-        if len(liste) != len(rec.ereignisse):
-            notizen_speichern(liste)
-            notizfeld.auffrischen()
+    def ohne(a: Abschnitt) -> list[dict] | None:
+        """Die Notizen ohne den Abschnitt (`core.ablauf_abschnitte.entfernen`)."""
+        st = stueck_zu(a)
+        return None if st is None else ablauf_abschnitte.entfernen(rec.ereignisse, st)
 
     def abschnitt_loeschen(a: Abschnitt) -> None:
         """Erst fragen (Ben, 21.10.2026), dann löschen — „Rückgängig“ holt ihn zurück. Die
         Rückfrage nennt die Notizen, die mitgehen (Ben, 19.11.2026)."""
+        st = stueck_zu(a)
+        if st is None:
+            return
         texte = [
-            f"„{str(e.get('text') or '').strip()}“"
-            for e in ablauf_weg([a], [b for b in eigene if b.id != a.id])
+            f"„{str(rec.ereignisse[i].get('text') or '').strip()}“"
+            for i in ablauf_abschnitte.geht_mit(rec.ereignisse, st)
         ]
         if eigener(a):
             mit = ", mit seinen Grenz-Notizen"
@@ -1870,25 +1878,26 @@ def _aufbauen(
             )
         )
 
-    def abschnitt_entfernen(a: Abschnitt) -> None:
-        vorher = list(eigene)
-        notizen_vorher = list(rec.ereignisse)
-        eigene[:] = [b for b in eigene if b.id != a.id]
-        if m.abschnitt is not None and m.abschnitt.id == a.id:
-            editor_schliessen(zeichnen_=False)
-        notizen_weg([a])  # das Paar Grenz-Notizen geht mit
-        zusatz_sichern()
-        zeichnen()
-
+    def notizen_zurueck(notizen_vorher: list[dict]) -> Callable[[], None]:
         def zurueck() -> None:
-            eigene[:] = vorher
-            if notizen_vorher != rec.ereignisse:
-                notizen_speichern(notizen_vorher)
-                notizfeld.auffrischen()
-            zusatz_sichern()
+            notizen_speichern(notizen_vorher)
+            notizfeld.auffrischen()
             zeichnen()
 
-        page.show_dialog(meldung(f"„{a.name}“ gelöscht", zurueck))
+        return zurueck
+
+    def abschnitt_entfernen(a: Abschnitt) -> None:
+        nachher = ohne(a)
+        if nachher is None:
+            return
+        name = a.name  # das Objekt kann danach einen anderen tragen (Kennung je Stelle)
+        notizen_vorher = list(rec.ereignisse)
+        if m.abschnitt is not None and m.abschnitt.id == a.id:
+            editor_schliessen(zeichnen_=False)
+        notizen_speichern(sortiert(nachher, rec.beats))  # die Notizen gehen mit
+        notizfeld.auffrischen()
+        zeichnen()
+        page.show_dialog(meldung(f"„{name}“ gelöscht", notizen_zurueck(notizen_vorher)))
 
     def alle_loeschen() -> None:
         if not eigene:
@@ -1908,28 +1917,22 @@ def _aufbauen(
     def alle_entfernen() -> None:
         if not eigene:
             return
-        vorher = list(eigene)
+        n = len(eigene)
         notizen_vorher = list(rec.ereignisse)
-        eigene.clear()
         editor_schliessen(zeichnen_=False)
-        notizen_weg(vorher)
-        zusatz_sichern()
+        liste = list(rec.ereignisse)
+        for _ in range(500):  # jedes Löschen nimmt einen; eine Notiz der Uhr kann bleiben
+            st = next(iter(ablauf_abschnitte.stuecke(liste, zeitbezug.x, dauer)), None)
+            if st is None:
+                break
+            liste = ablauf_abschnitte.entfernen(liste, st)
+        notizen_speichern(sortiert(liste, rec.beats))
+        notizfeld.auffrischen()
         zeichnen()
-
-        def zurueck() -> None:
-            eigene[:] = vorher
-            if notizen_vorher != rec.ereignisse:
-                notizen_speichern(notizen_vorher)
-                notizfeld.auffrischen()
-            zusatz_sichern()
-            zeichnen()
-
         page.show_dialog(
             meldung(
-                "1 Abschnitt gelöscht"
-                if len(vorher) == 1
-                else f"{len(vorher)} Abschnitte gelöscht",
-                zurueck,
+                "1 Abschnitt gelöscht" if n == 1 else f"{n} Abschnitte gelöscht",
+                notizen_zurueck(notizen_vorher),
             )
         )
 
@@ -1939,11 +1942,6 @@ def _aufbauen(
             icon=ft.Icons.MORE_VERT,
             tooltip="Mehr",
             items=[
-                ft.PopupMenuItem(
-                    content="Mit zwei Zeiten …",
-                    icon=ft.Icons.SCHEDULE,
-                    on_click=lambda: abschnitt_zeiten(None),
-                ),
                 ft.PopupMenuItem(
                     content="Aus Notizen …",
                     icon=ft.Icons.NOTES,
@@ -1958,24 +1956,37 @@ def _aufbauen(
         )
 
     def aus_notizen_oeffnen() -> None:
-        """Notizen zu Abschnittsgrenzen machen — welche, entscheidet man selbst."""
+        """Notizen zu Abschnittsgrenzen machen — welche, entscheidet man selbst. Sie werden
+        eine Kette (Marke ``person/kette``, `core.ablauf_abschnitte`): Die Abschnitte ergeben
+        sich aus ihnen wie alle anderen (Ben, 1.12.2026, §9). Notizen, die schon etwas
+        bedeuten (Übung, Timer, eigene Abschnitte, Leistungen), stehen nicht zur Wahl."""
         lo, hi = grenzen()
-        notizen = [(x, t) for x, t in notiz_punkte() if lo <= x <= hi]
+        stellen = [
+            (x, str(e.get("text") or "Notiz"), i)
+            for i, e in enumerate(rec.ereignisse)
+            if not e.get("marke") and (x := zeitbezug.x(e)) is not None and lo <= x <= hi
+        ]
+        stellen.sort()
+        notizen = [(x, t) for x, t, _ in stellen]
         if not notizen:
-            page.show_dialog(ft.SnackBar(ft.Text("Keine Notizen in der Messung.")))
+            page.show_dialog(ft.SnackBar(ft.Text("Keine freien Notizen in der Messung.")))
             return
         haken = [ft.Checkbox(value=True) for _ in notizen]
         vorschau = ft.Text(size=13, weight=ft.FontWeight.W_600)
 
-        def grenzen_aus_haken() -> list[Grenze]:
-            return [
-                Grenze(x, abschnittsname(t), schluss=t.strip() == ENDE_MARKE)
-                for (x, t), h in zip(notizen, haken, strict=True)
-                if h.value
-            ]
+        def mit_haken() -> list[dict]:
+            liste = [dict(e) for e in rec.ereignisse]
+            for (_x, _t, i), h in zip(stellen, haken, strict=True):
+                if h.value:
+                    liste[i]["marke"] = dict(ablauf_abschnitte.KETTE_MARKE)
+            return liste
 
         def vorschau_zeichnen() -> None:
-            n = len(aus_grenzen(grenzen_aus_haken(), lo, hi))
+            n = sum(
+                1
+                for st in ablauf_abschnitte.stuecke(mit_haken(), zeitbezug.x, dauer)
+                if st.spur == ablauf_abschnitte.SPUR_KETTE
+            )
             vorschau.value = f"Ergibt {n} {'Abschnitt' if n == 1 else 'Abschnitte'}"
 
         def umgeschaltet() -> None:
@@ -1991,10 +2002,8 @@ def _aufbauen(
         blatt: ft.BottomSheet
 
         def anlegen() -> None:
-            neu = aus_grenzen(grenzen_aus_haken(), lo, hi)
-            farben_nach_namen(neu, vergeben=len(eigene))
-            eigene.extend(neu)
-            zusatz_sichern()
+            notizen_speichern(mit_haken())
+            notizfeld.auffrischen()
             schliessen(blatt)  # nicht `pop_dialog`: eine Fehler-SnackBar läge sonst oben (N18)
             zeichnen()
 
@@ -2068,6 +2077,9 @@ def _aufbauen(
         if m.ablesen:
             ablesen_umschalten()
         m.art, m.abschnitt = art, abschnitt
+        if art == ABSCHNITT:
+            abschnitt_editor_oeffnen(von, bis, abschnitt, farbe, lo, hi)
+            return
         m.editor = BereichEditor(
             von=von,
             bis=bis,
@@ -2204,13 +2216,68 @@ def _aufbauen(
         editor_box.visible = True
         zeichnen()
 
+    def abschnitt_editor_oeffnen(
+        von: float, bis: float, abschnitt: Abschnitt | None, farbe: str, lo: float, hi: float
+    ) -> None:
+        """Der Abschnitts-Editor (P237) — derselbe wie live, für jeden Abschnitt: Seine
+        Notizen rücken, heißen neu, tragen Kopf und Endteil (`core.ablauf_abschnitte`)."""
+        st = stueck_zu(abschnitt) if abschnitt is not None else None
+        ablauf = st is not None and not st.eigen
+        rahmen = MessAbschnittEditor(
+            page,
+            name=abschnitt.name if abschnitt is not None else name_vorschlag(von),
+            von=von,
+            bis=bis,
+            anfang=lo,
+            ende=hi,
+            notizen=notiz_punkte,
+            geaendert=lambda: nur_kurven(mit_analyse=False),
+            zeigen=zentrieren_und_zeichnen,
+            breite=lambda: fenster.breite_s,
+            sichern=abschnitt_gesichert,
+            schliessen_=lambda: editor_schliessen(),
+            loeschen=(lambda: abschnitt_loeschen(abschnitt)) if abschnitt is not None else None,
+            farbe=farbe,
+            zeitbezug=zeitbezug,
+            live=False,
+            fest_anfang=ablauf and st is not None and st.start is None,
+            fest_ende=ablauf and st is not None and st.ende is None,
+            kopf_s=abschnitt.kopf_s if abschnitt is not None else 0.0,
+            endteil_s=abschnitt.endteil_s if abschnitt is not None else 0.0,
+            neu=abschnitt is None,
+            umbenennbar=st is None or st.umbenennbar,
+            herkunft=HERKUNFT.get(st.spur, "") if ablauf and st is not None else "",
+            namen=lambda wert: namenwahl(state, wert=wert),
+        )
+        m.rahmen, m.editor, m.name_feld = rahmen, rahmen.editor, rahmen.name_feld
+        m.raender = rahmen.raender
+        editor_box.content = rahmen.control
+        editor_box.visible = True
+        zeichnen()
+
+    def abschnitt_gesichert(e: Ergebnis) -> None:
+        """„Speichern“ im Abschnitts-Editor: neu → ein eigener Abschnitt, sonst rücken die
+        Notizen des bestehenden."""
+        a = m.abschnitt
+        st = stueck_zu(a) if a is not None else None
+        editor_schliessen(zeichnen_=False)
+        if a is None or st is None:
+            name = e.name or f"Abschnitt {len(eigene) + 1}"
+            neu_anlegen(name, e.von, e.bis if e.bis is not None else e.von, e.kopf_s, e.endteil_s)
+            name_merken(state, name)
+        else:
+            stueck_speichern(st, e)
+            if st.eigen:  # die Namen eines Ablaufs (Timer, Übung) kommen nicht dazu
+                name_merken(state, e.name or a.name)
+        zeichnen()
+
     def name_vorschlag(von: float) -> str:
         """Die Notiz an der Anfangsgrenze, sonst „Abschnitt n"."""
         notiz = next((t for x, t in notiz_punkte() if abs(x - von) < 0.5), "")
         return abschnittsname(notiz) if notiz else f"Abschnitt {len(eigene) + 1}"
 
     def editor_schliessen(*, zeichnen_: bool = True) -> None:
-        m.editor, m.art, m.abschnitt, m.name_feld = None, "", None, None
+        m.editor, m.art, m.abschnitt, m.name_feld, m.rahmen = None, "", None, None, None
         editor_box.visible = False
         editor_box.content = None
         if zeichnen_:
@@ -2264,87 +2331,14 @@ def _aufbauen(
             return
         editor_oeffnen(ABSCHNITT, von, bis, None)
 
-    def abschnitt_zeiten(a: Abschnitt | None) -> None:
-        """Das Blatt mit Name und zwei Zeiten (Ben, 12.11.2026) — neu (``None``) oder ein
-        bestehender Abschnitt; Dauer oder Uhrzeit, ohne die Kurve zu verschieben."""
-        lo, hi = grenzen()
-        if a is None:
-            x_von, x_bis = sichtbar()
-            von, bis = max(x_von, lo), min(x_bis, hi)
-        else:
-            von, bis = a.von_s, a.bis_s
-
-        def sichern(
-            name: str, von_s: float, bis_s: float | None, kopf_s: float, endteil_s: float
-        ) -> None:
-            if bis_s is None:
-                return
-            if m.editor is not None:
-                editor_schliessen(zeichnen_=False)
-            if a is None:
-                ziel = Abschnitt(name, von_s, bis_s, kopf_s=kopf_s, endteil_s=endteil_s)
-                farben_nach_namen([ziel], vergeben=len(eigene))
-                eigene.append(ziel)
-            else:
-                ziel = a
-                ziel.name, ziel.von_s, ziel.bis_s = name, von_s, bis_s
-                ziel.kopf_s, ziel.endteil_s = kopf_s, endteil_s
-            notizen_fuer(ziel, neu=a is None)
-            zusatz_sichern()
-            zeichnen()
-            name_merken(state, name)
-
-        vorgabe = f"Abschnitt {len(eigene) + 1}"
-        page.show_dialog(
-            abschnitt_blatt(
-                page,
-                zeitbezug=zeitbezug,
-                live=False,
-                grenzen=grenzen,
-                name=a.name if a is not None else vorgabe,
-                von=von,
-                bis=bis,
-                kopf_s=a.kopf_s if a is not None else 0.0,
-                endteil_s=a.endteil_s if a is not None else 0.0,
-                neu=a is None,
-                uhr=einst.achse_uhrzeit,
-                wahl=namenwahl(state, wert=a.name if a is not None else vorgabe),
-                sichern=sichern,
-                loeschen=(lambda: abschnitt_entfernen(a)) if a is not None else None,
-            )
-        )
-
     def abschnitt_bearbeiten(a: Abschnitt) -> None:
         breite_setzen(max(a.dauer_s * 1.4, 30.0), (a.von_s + a.bis_s) / 2)
         editor_oeffnen(ABSCHNITT, a.von_s, a.bis_s, a)
 
     def abschnitt_sichern() -> None:
-        e = m.editor
-        if e is None:
-            return
-        name = ((m.name_feld.value if m.name_feld else "") or "").strip()
-        kopf_s, endteil_s = m.raender
-        neu = m.abschnitt is None
-        if m.abschnitt is not None:
-            a = m.abschnitt
-            a.name = name or a.name
-            a.von_s, a.bis_s = e.von, e.bis
-            a.kopf_s, a.endteil_s = kopf_s, endteil_s
-        else:
-            a = Abschnitt(
-                name or f"Abschnitt {len(eigene) + 1}",
-                e.von,
-                e.bis,
-                farbe=e.farbe,
-                kopf_s=kopf_s,
-                endteil_s=endteil_s,
-            )
-            eigene.append(a)
-        notizen_fuer(a, neu=neu)
-        zusatz_sichern()
-        editor_schliessen()
-        if neu or eigener(a):  # die Namen eines Ablaufs (Timer, Übung) kommen nicht dazu
-            name_merken(state, a.name)
+        """„Speichern“ des offenen Abschnitts-Editors (auch Zurück, H34)."""
+        if m.rahmen is not None:
+            m.rahmen.speichern()
 
     def licht_zeichnen() -> None:
         """Die Zeile „Kennzahlen im Licht der Atmung“ (`core.atem_auswertung.licht_text`):
@@ -2722,24 +2716,32 @@ def _aufbauen(
         page.run_task(schreiben)
 
     def abschnitte_nachziehen(vorher: list[str]) -> None:
-        """Nach einer Notizänderung: die Abschnitte aus den Notizpaaren (`core.abschnitte.
-        abgleichen`) — nur wenn sich etwas bewegt hat, dann Sidecar und Ansicht."""
+        """Nach einer Notizänderung: die Abschnitte, wie die Notizen sie ergeben (Ben,
+        1.12.2026, §9) — am selben Objekt, wo es ihn schon gab (ein offener Editor hält es);
+        nur wenn sich etwas bewegt hat, dann Sidecar und Ansicht. ``vorher``: ungenutzt."""
+        del vorher
         if z.nur_puls:
             return
 
         def bild() -> list[tuple[Any, ...]]:
             return [(a.id, a.name, a.von_s, a.bis_s, a.kopf_s, a.endteil_s) for a in eigene]
 
-        alt, alte_ids = bild(), {a.id for a in eigene}
-        paare = eigene_abschnitte.paare(rec.ereignisse, zeitbezug.x, dauer)
-        neu = eigene_abschnitte.abgleichen(eigene, paare, vorher)
-        dazu = [a for a in neu if a.id not in alte_ids]
-        farben_nach_namen(dazu, vergeben=len(alte_ids))
+        alt = bild()
+        nach_id = {a.id: a for a in eigene}
+        neu: list[Abschnitt] = []
+        for b in ablauf_abschnitte.abschnitte(rec.ereignisse, zeitbezug.x, dauer):
+            a = nach_id.get(b.id)
+            if a is not None:
+                a.name, a.von_s, a.bis_s = b.name, b.von_s, b.bis_s
+                a.kopf_s, a.endteil_s = b.kopf_s, b.endteil_s
+                neu.append(a)
+            else:
+                neu.append(b)
         eigene[:] = neu
         if bild() == alt:
             return
         if m.abschnitt is not None and all(a.id != m.abschnitt.id for a in eigene):
-            editor_schliessen(zeichnen_=False)  # sein Paar ist weg
+            editor_schliessen(zeichnen_=False)  # seine Notizen sind weg
         zusatz_sichern()
         if gebaut:
             zeichnen(aktualisieren=False)
@@ -3305,12 +3307,15 @@ def _aufbauen(
         e = m.editor
         if e is None:
             return
-        art, abschnitt, raender = m.art, m.abschnitt, m.raender
+        art, abschnitt = m.art, m.abschnitt
+        raender = m.rahmen.raender if m.rahmen is not None else m.raender
         name = m.name_feld.value if m.name_feld is not None else None
         von, bis = e.von, e.bis
         editor_schliessen(zeichnen_=False)
         editor_oeffnen(art, von, bis, abschnitt)
         m.raender = raender
+        if m.rahmen is not None:
+            m.rahmen.raender = raender
         if m.name_feld is not None and name is not None:
             m.name_feld.value = name
 
@@ -3863,15 +3868,13 @@ def _aufbauen(
 
     def abschnitt_aus_vorschlag(name: str, von_w: float, bis_w: float) -> None:
         """Ein übernommener HF-Vorschlag wird ein eigener Abschnitt wie über „+ Abschnitt“."""
-        a = Abschnitt(
+        neu_anlegen(
             name,
             wand_zu_achse(zeilen_achse, wand, von_w),
             wand_zu_achse(zeilen_achse, wand, bis_w),
-            farbe=ABSCHNITT_FARBEN[len(eigene) % len(ABSCHNITT_FARBEN)],
+            0.0,
+            0.0,
         )
-        eigene.append(a)
-        notizen_fuer(a, neu=True)
-        zusatz_sichern()
         zeichnen()
 
     def tempo_der_strecke() -> Callable[[], tuple[list[float], list[float]] | None] | None:

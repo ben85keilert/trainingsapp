@@ -289,6 +289,24 @@ def _menue_eintrag(wurzel, text: str):
     return next(i for i in menue.items if i.content == text)
 
 
+def _schritt(wurzel, text: str) -> ft.Container:
+    """Ein Schrittknopf des Abschnitts-Editors („+10 s“, P237: Zahl groß, Einheit darunter)."""
+    return next(c for c in _alle_controls(wurzel) if isinstance(c, ft.Container) and c.data == text)
+
+
+def _tippen(wurzel, feld: str, wert: str) -> None:
+    """Ein Zeitfeld des Abschnitts-Editors antippen („anfang:dauer“, „ende:laenge“ …), den
+    Wert eintippen und mit ↵ übernehmen."""
+    knopf = next(
+        c for c in _alle_controls(wurzel) if isinstance(c, ft.Container) and c.data == feld
+    )
+    knopf.on_click()
+    eingabe = knopf.content
+    assert isinstance(eingabe, ft.TextField)
+    eingabe.value = wert
+    eingabe.on_submit(SimpleNamespace(control=eingabe))
+
+
 def _loeschen_bestaetigen(seite) -> ft.AlertDialog:
     """Die Rückfrage „… löschen?“ mit „Löschen“ beantworten (Ben, 21.10.2026). Gelöscht wird
     erst, wenn Flutter den Dialog zu meldet — das ``on_dismiss`` ruft der Test selbst."""
@@ -1229,8 +1247,8 @@ def test_zuschneiden_in_der_kurve(daten) -> None:
     schere = next(a for a in view.appbar.actions if a.icon == ft.Icons.CONTENT_CUT)
     schere.on_click()
     assert "ZUSCHNEIDEN" in _baum_texte(view)
-    for _ in range(6):
-        _knopf(view, "+5 s").on_click()
+    for _ in range(3):
+        _schritt(view, "+10 s").on_click()
     _knopf(view, "Übernehmen").on_click()
     crop = json.loads(analyse_pfad(pfad).read_text())["active_crop"]
     assert crop["t_start_s"] == pytest.approx(30.0, abs=1.0)
@@ -1273,10 +1291,10 @@ def test_abschnitt_anlegen_umbenennen_verschieben(daten) -> None:
         if isinstance(c, ft.Container) and c.on_click is not None and "Ende" in _baum_texte(c)
     )
     ende.on_click()
-    _knopf(view, "+5 s").on_click()
+    _schritt(view, "+10 s").on_click()
     _knopf(view, "Speichern").on_click()
     (neu,) = segmente()
-    assert neu["t_end_s"] == pytest.approx(ruhe["t_end_s"] + 5, abs=0.01)
+    assert neu["t_end_s"] == pytest.approx(ruhe["t_end_s"] + 10, abs=0.01)
     assert neu["id"] == ruhe["id"]
 
 
@@ -1304,6 +1322,112 @@ def test_bereich_pfeile_setzen_grenzen_an_den_rand() -> None:
     assert (editor.aktiv, editor.von, editor.bis) == (ENDE, 0.0, 4200.0)
     assert gezeigt[-2:] == [0.0, 4200.0] and len(geaendert) == 3
     assert "70:00" in _baum_texte(editor.control)
+
+
+def test_bereich_dauer_rueckt_den_ganzen_abschnitt() -> None:
+    """Ben, 1.12.2026 (P237): Nur ein Ende wird verschoben — außer „Dauer“ ist gewählt, dann
+    rückt der ganze Abschnitt und die Länge bleibt. Sechs Schritte in einer Zeile."""
+    from trainingsapp.ui.components.bereich import DAUER, ENDE, SCHRITTE, BereichEditor
+
+    editor = BereichEditor(
+        von=600.0,
+        bis=900.0,
+        anfang=0.0,
+        ende=4200.0,
+        notizen=lambda: [],
+        geaendert=lambda: None,
+        zeigen=lambda _x: None,
+        breite=lambda: 600.0,
+    )
+    schritte = [c for c in _alle_controls(editor.control) if c.data in {"−1 min", "+1 min"}]
+    assert len(schritte) == 2 and len(SCHRITTE) == 6
+    editor.waehlen(ENDE)
+    editor.schieben(60)
+    assert (editor.von, editor.bis) == (600.0, 960.0)
+    editor.waehlen(DAUER)
+    editor.schieben(-10)
+    assert (editor.von, editor.bis) == (590.0, 950.0)
+    editor.tippen(1000.0)  # der Anfang an die Stelle, die Länge bleibt
+    assert (editor.von, editor.bis) == (1000.0, 1360.0)
+    # Die Länge eintippen setzt das Ende ab dem Anfang
+    editor.tippen_beginnen(ENDE, "laenge")
+    assert editor.getippt("2:00") and editor.bis == 1120.0
+    editor.tippen_beginnen(ENDE, "dauer")
+    assert not editor.getippt("10:00") and "vor dem Anfang" in editor.fehler
+
+
+def test_alte_messung_stille_uhr_wird_zusatz_und_uebung_laesst_sich_umbenennen(daten) -> None:
+    """Plan §9 (Ben, 1.12.2026): Eine Messung von früher, deren Uhr still mit der Übung begann
+    (Abschnitt nur im Sidecar), bekommt beim Öffnen den Zusatz an der Start-Notiz; die stille
+    Stoppuhr (deckungsgleich) fällt weg. Der Abschnitt der Übung lässt sich im Editor
+    umbenennen — Start- und Ende-Notiz heißen neu."""
+    import json
+
+    from hrv_core.ausschnitte import Abschnitt, zusatz_speichern
+    from hrv_core.ereignisse import anker_aus_herz, metadaten_schreiben, notiz
+    from hrv_core.korrektur import analyse_pfad
+    from hrv_core.recording import laden
+
+    state, tmp_path = daten
+    eintrag, pfad = _golden_eintrag(state, tmp_path)
+    rec = laden(pfad)
+
+    def n(t: float, text: str, quelle: str, art: str, spur: str) -> dict:
+        marke = {"quelle": quelle, "art": art, "spur": spur, "einheit": "e1"}
+        return notiz(text, anker_aus_herz(rec.beats, t), rec.start_utc, marke=marke)
+
+    metadaten_schreiben(
+        pfad,
+        ereignisse=[
+            n(60, "Planke: Start", "plan", "uebung_start", "uebung"),
+            n(120, "Pause (Runde 1/2)", "timer", "abschnitt", "timer"),
+            n(200, "Planke: Ende", "plan", "uebung_ende", "uebung"),
+        ],
+    )
+    zusatz_speichern(
+        pfad,
+        None,
+        [
+            Abschnitt("Planke", 60, 200, id="seg-aaaaaaaa"),
+            Abschnitt("Halten (Runde 1/2)", 60, 120, id="seg-bbbbbbbb"),
+            Abschnitt("Pause (Runde 1/2)", 120, 200, id="seg-cccccccc"),
+            Abschnitt("Stoppuhr", 60, 200, id="seg-dddddddd"),
+        ],
+        float,
+    )
+    seite = _seite()
+    view = messung_detail_view(seite, state, eintrag)
+
+    def texte() -> list[str]:
+        return [e["text"] for e in laden(pfad).ereignisse]
+
+    def segmente() -> list[str]:
+        return sorted(s["name"] for s in json.loads(analyse_pfad(pfad).read_text())["segments"])
+
+    assert texte() == ["Planke: Start · Halten (Runde 1/2)", "Pause (Runde 1/2)", "Planke: Ende"]
+    assert segmente() == ["Halten (Runde 1/2)", "Pause (Runde 1/2)", "Planke"]
+    assert "ABSCHNITTE · 3" in _baum_texte(view)
+
+    zeile = next(
+        c
+        for c in _alle_controls(view)
+        if isinstance(c, ft.Container)
+        and c.on_click is not None
+        and _baum_texte(c)[:1] == ["Planke"]
+    )
+    zeile.on_click()
+    assert any("ÜBUNG" in t for t in _baum_texte(view))
+    _feld(view, "Name").value = "Brett"
+    _knopf(view, "Speichern").on_click()
+
+    async def warten() -> None:
+        while seite.aufgaben:
+            aufgaben, seite.aufgaben[:] = list(seite.aufgaben), []
+            await asyncio.gather(*aufgaben)
+
+    asyncio.run(warten())
+    assert texte() == ["Brett: Start · Halten (Runde 1/2)", "Pause (Runde 1/2)", "Brett: Ende"]
+    assert segmente() == ["Brett", "Halten (Runde 1/2)", "Pause (Runde 1/2)"]
 
 
 def test_abschnitt_ueber_die_ganze_messung_per_pfeil(daten) -> None:
@@ -2384,9 +2508,9 @@ def _feld(wurzel, label: str) -> ft.TextField:
 
 
 async def test_live_abschnitt_nachtragen_aendern_loeschen(daten) -> None:
-    """Live (Ben, 12.11.2026): „+“ trägt einen Abschnitt mit zwei Zeiten nach, der Stift an
-    der Zeile öffnet den Editor in der Kurve (P193), „Löschen“ nimmt ihn mit „Rückgängig“
-    weg."""
+    """Live (Ben, 12.11.2026; seit 1.12.2026 P237 ein Editor): „+“ öffnet den Editor für einen
+    neuen Abschnitt — Zeiten eintippen —, der Stift an der Zeile denselben für einen
+    bestehenden (P193), „Löschen“ fragt und nimmt ihn mit „Rückgängig“ weg."""
     state, tmp_path = daten
     lauf = Messlauf(SimulatedSource(tempo=30.0), backup_basis=tmp_path)
     await lauf.verbinden(SIM_SYNTH, "Simulator H10")
@@ -2402,17 +2526,31 @@ async def test_live_abschnitt_nachtragen_aendern_loeschen(daten) -> None:
         for c in _alle_controls(ansicht)
         if isinstance(c, ft.IconButton) and (c.tooltip or "").startswith("Abschnitt nachtragen")
     )
+
+    def editor_box() -> ft.Container:
+        return next(
+            c
+            for c in _alle_controls(ansicht)
+            if isinstance(c, ft.Container) and c.data == "abschnitt_editor"
+        )
+
+    def speichern(box) -> None:
+        next(
+            c
+            for c in _alle_controls(box)
+            if isinstance(c, ft.FilledButton) and c.data == "abschnitt_speichern"
+        ).on_click()
+
     plus.on_click()
-    blatt = seite.aufrufe[-1]
-    assert isinstance(blatt, ft.BottomSheet) and "Neuer Abschnitt" in _baum_texte(blatt)
-    _feld(blatt, "Name").value = "Treppe"
-    _feld(blatt, "Von").value = "0:05"
-    _feld(blatt, "Bis").value = "0:03"
-    _knopf(blatt, "Speichern").on_click()
-    assert "Das Ende liegt vor dem Anfang." in _baum_texte(blatt) and lauf.abschnitte() == []
-    _feld(blatt, "Bis").value = "0:25"
-    _knopf(blatt, "Speichern").on_click()
-    await blatt.on_dismiss(None)
+    box = editor_box()
+    assert box.visible and "NEUER ABSCHNITT" in _baum_texte(box)
+    _feld(box, "Name").value = "Treppe"
+    _tippen(box, "anfang:dauer", "0:05")
+    _tippen(box, "ende:dauer", "0:03")
+    assert "Das Ende liegt vor dem Anfang." in " ".join(_baum_texte(box))
+    _tippen(box, "ende:laenge", "0:20")  # die Länge ab dem Anfang
+    speichern(box)
+    assert not editor_box().visible
     anfang = float(lauf.notiz_zeitbezug().wand_versatz or 0.0)
     (a,) = lauf.abschnitte()
     assert (a.name, a.von_s - anfang, a.bis_s - anfang) == ("Treppe", 5.0, 25.0)
@@ -2428,13 +2566,6 @@ async def test_live_abschnitt_nachtragen_aendern_loeschen(daten) -> None:
             if isinstance(c, ft.Container) and c.data == "abschnitt_stift"
         )
 
-    def editor_box() -> ft.Container:
-        return next(
-            c
-            for c in _alle_controls(ansicht)
-            if isinstance(c, ft.Container) and c.data == "abschnitt_editor"
-        )
-
     assert not editor_box().visible
     stift().on_click()
     box = editor_box()
@@ -2445,33 +2576,23 @@ async def test_live_abschnitt_nachtragen_aendern_loeschen(daten) -> None:
     )
     assert name.value == "Treppe"
     name.value = "Stufen"
-    plus5 = next(
-        c for c in _alle_controls(box) if isinstance(c, ft.TextButton) and c.content == "+5 s"
-    )
-    plus5.on_click()
-    plus5.on_click()  # der Anfang ist gewählt: 0:05 → 0:15
-    next(
-        c
-        for c in _alle_controls(box)
-        if isinstance(c, ft.FilledButton) and c.data == "abschnitt_speichern"
-    ).on_click()
+    _schritt(box, "+10 s").on_click()  # der Anfang ist gewählt: 0:05 → 0:15
+    speichern(box)
     assert not editor_box().visible
     (a,) = lauf.abschnitte()
     assert (a.name, a.von_s - anfang, a.bis_s - anfang) == ("Stufen", 15.0, 25.0)
     assert "Stufen: Start" in _baum_texte(ansicht)
-    # „Abbrechen“ ändert nichts; „Zeiten …“ im Editor öffnet das Blatt mit zwei Zeiten
+    # „Abbrechen“ ändert nichts; der Editor zeigt Anfang, Ende und Länge
     stift().on_click()
+    texte = _baum_texte(editor_box())
+    assert "0:15" in texte and "0:25" in texte and "0:10" in texte
     _knopf(editor_box(), "Abbrechen").on_click()
     assert not editor_box().visible and lauf.abschnitte()[0].name == "Stufen"
+    # Löschen aus dem Editor fragt, „Rückgängig“ holt ihn zurück
     stift().on_click()
-    _knopf(editor_box(), "Zeiten …").on_click()
-    assert not editor_box().visible
-    blatt = seite.aufrufe[-1]
-    assert _feld(blatt, "Von").value == "0:15" and _feld(blatt, "Bis").value == "0:25"
-    # Löschen aus dem Blatt, „Rückgängig“ holt ihn zurück
-    blatt = seite.aufrufe[-1]
-    _knopf(blatt, "Löschen").on_click()
-    await blatt.on_dismiss(None)
+    _knopf(editor_box(), "Löschen").on_click()
+    frage = _loeschen_bestaetigen(seite)
+    await frage.on_dismiss(None)
     assert lauf.abschnitte() == [] and lauf.ereignisse() == []
     meldung = seite.aufrufe[-1]
     assert isinstance(meldung, ft.SnackBar)
@@ -2547,7 +2668,8 @@ async def test_live_abschnitt_grenzen_in_der_kurve_ziehen(daten) -> None:
 def test_getippte_grenzen_ergeben_abschnitt_und_folgen_den_notizen(daten) -> None:
     """Auswertung (Ben, 12.11.2026): Notizen „X: Start“ / „X: Ende“ ohne Marke werden beim
     Öffnen ein Abschnitt; wer die Start-Notiz verschiebt, verschiebt ihn — sofort, mit
-    Sidecar; „Mit zwei Zeiten …“ legt einen nach Dauer an."""
+    Sidecar; „+ Abschnitt“ legt einen mit getippten Zeiten an (P237: das Blatt ist im Editor
+    aufgegangen)."""
     import json
 
     from hrv_core.ereignisse import anker_aus_herz, metadaten_schreiben, notiz
@@ -2600,22 +2722,13 @@ def test_getippte_grenzen_ergeben_abschnitt_und_folgen_den_notizen(daten) -> Non
     assert seg["id"] == marken[0]["spur"] and seg["name"] == "Behandlung"
     assert seg["t_start_s"] == pytest.approx(65, abs=1.0)
     assert seg["t_end_s"] == pytest.approx(200, abs=1.0)
-    # Mit zwei Zeiten anlegen
-    punkt = next(
-        i
-        for c in _alle_controls(view)
-        if isinstance(c, ft.PopupMenuButton)
-        for i in c.items
-        if i.content == "Mit zwei Zeiten …"
-    )
-    punkt.on_click()
-    blatt = seite.aufrufe[-1]
-    assert isinstance(blatt, ft.BottomSheet)
-    _feld(blatt, "Name").value = "Ruhe"
-    _feld(blatt, "Von").value = "3:40"
-    _feld(blatt, "Bis").value = "4:30"
-    _knopf(blatt, "Speichern").on_click()
-    _schliessen_und_warten(seite, blatt)
+    # Mit getippten Zeiten anlegen
+    _knopf(view, "Abschnitt").on_click()
+    _feld(view, "Name").value = "Ruhe"
+    _tippen(view, "anfang:dauer", "3:40")
+    _tippen(view, "ende:dauer", "4:30")
+    _knopf(view, "Speichern").on_click()
+    warten()
     namen = [(s["name"], round(s["t_start_s"]), round(s["t_end_s"])) for s in segmente()]
     assert namen[1] == ("Ruhe", 220, 270) and len(namen) == 2
     texte = [e["text"] for e in laden(pfad).ereignisse]

@@ -987,7 +987,8 @@ async def test_timer_mit_abschnitten_endet_von_selbst_und_traegt_einmal_ein(umge
     ]
     # In der laufenden Aufnahme stehen die Abschnitte des Timers — wie beim Üben
     notizen = [n["text"] for n in state.messlauf.aufnahme.ereignisse]
-    assert notizen[0] == "Käfer: Start" and notizen[-1] == "Käfer: Ende"
+    # Die Start-Notiz nennt den ersten Abschnitt der Uhr (Variante A, Ben 1.12.2026)
+    assert notizen[0] == "Käfer: Start · Los (Runde 1/2)" and notizen[-1] == "Käfer: Ende"
     assert "Pause (Runde 1/2)" in notizen and "Los (Runde 2/2)" in notizen
     assert _daten(_kapitel(u, kurs, kapitel), "testwert").value == "14 Wdh."
 

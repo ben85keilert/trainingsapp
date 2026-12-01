@@ -348,7 +348,8 @@ async def test_uhr_im_training_setzt_keine_notiz_neben_der_klammer(aufbau) -> No
     assert ergebnis is not None
     texte = [x["text"] for x in laden(ergebnis.pfad).ereignisse]
     ohne_km = [t for t in texte if not t.startswith("km ")]
-    assert ohne_km == ["Gehen: Start", "Pause (Runde 1/2)", "Gehen: Ende"]
+    # Die Klammer nennt den ersten Abschnitt der Uhr (Variante A, Ben 1.12.2026)
+    assert ohne_km == ["Gehen: Start · Belastung (Runde 1/2)", "Pause (Runde 1/2)", "Gehen: Ende"]
     # Die Zeitleiste und die Abschnitte behalten alles
     arten = [(x.art, x.daten.get("still")) for x in aufbau.repo.ereignisse(e.id)]
     assert ("abschnitt", True) in arten and ("ende", True) in arten

@@ -545,8 +545,30 @@ def entfernen(ereignisse: Sequence[Mapping[str, Any]], st: Stueck) -> list[dict]
     >>> [e["text"] for e in entfernen(liste, s["Halten"])]
     ['Planke: Start', 'Pause', 'Planke: Ende', 'frei']
     """
+    return _entfernen(ereignisse, st)[0]
+
+
+def geht_mit(ereignisse: Sequence[Mapping[str, Any]], st: Stueck) -> list[int]:
+    """Die Stellen der Notizen, die `entfernen` wegnimmt — für die Rückfrage (Ben,
+    19.11.2026: sie nennt die Notizen, die mitgehen). Eigene Abschnitte: leer (dort heißt es
+    „mit seinen Grenz-Notizen“).
+
+    >>> liste = [{"text": "Planke: Start", "x": 1, "marke": {"quelle": "plan",
+    ...           "art": "uebung_start", "spur": "uebung"}},
+    ...          {"text": "Planke: Ende", "x": 50, "marke": {"quelle": "plan",
+    ...           "art": "uebung_ende", "spur": "uebung"}},
+    ...          {"text": "Pause", "x": 50, "marke": {"quelle": "plan", "art": "pause",
+    ...           "spur": "uebung"}}]
+    >>> (planke, _pause) = stuecke(liste, lambda e: e["x"], 100)
+    >>> geht_mit(liste, planke)
+    [0, 1]
+    """
+    return _entfernen(ereignisse, st)[1]
+
+
+def _entfernen(ereignisse: Sequence[Mapping[str, Any]], st: Stueck) -> tuple[list[dict], list[int]]:
     if st.eigen:
-        return eigene.notizen_entfernen(ereignisse, st.abschnitt.id)
+        return eigene.notizen_entfernen(ereignisse, st.abschnitt.id), []
     out: list[dict | None] = [dict(e) for e in ereignisse]
     if st.start is not None:
         e = out[st.start]
@@ -554,7 +576,7 @@ def entfernen(ereignisse: Sequence[Mapping[str, Any]], st: Stueck) -> list[dict]
         geteilt = start_teilen(str(e.get("text") or ""))
         if st.zusatz and geteilt is not None:
             e["text"] = start_text(geteilt[0])
-            return [x for x in out if x is not None]
+            return [x for x in out if x is not None], []
         if geteilt is not None and geteilt[1] and not st.zusatz:
             # Die Uhr behält ihren Anfang: die Notiz wird die ihres ersten Abschnitts
             m = dict(_marke(e))
@@ -590,7 +612,8 @@ def entfernen(ereignisse: Sequence[Mapping[str, Any]], st: Stueck) -> list[dict]
                 }
             else:
                 out[st.ende] = None
-    return [x for x in out if x is not None]
+    weg = [i for i, x in enumerate(out) if x is None]
+    return [x for x in out if x is not None], weg
 
 
 def raender_setzen(
@@ -801,6 +824,7 @@ __all__ = [
     "Stueck",
     "abschnitte",
     "entfernen",
+    "geht_mit",
     "kennung",
     "nachziehen",
     "raender_setzen",

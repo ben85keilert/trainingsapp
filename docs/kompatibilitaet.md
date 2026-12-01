@@ -392,8 +392,8 @@ gegen RMSSD je Belastung). Die Marke steht hinter `text` bzw. `uebungen`:
 | Feld | Werte | Bedeutung |
 |---|---|---|
 | `quelle` | `einheit`, `timer`, `plan`, `gps`, `person`, `uhr` | wer die Marke setzte — `person`: ein Tipp in der Übungsausführung (seit 19.10.2026); `uhr`: ⏯ am Band (hrv-watch, seit 4.11.2026, P113) |
-| `art` | `start`, `ende`, `abschnitt`, `pause`, `weiter`, `uebung_start`, `uebung_ende`, `km`, `leistung`, `abschluss`, `erholung`, `marke`, `takt` | was sie bedeutet — `takt`: ein Atemtakt des Taktgebers beginnt (seit 5.11.2026, Spur `atemtakt`, unten) — `marke`: eine bloße Marke ohne Text (⏯ am Band, `uhr/marke`; vorher eine leere Notiz ohne `marke`, nicht von anderen zu unterscheiden) — `leistung`: „geleistet bis hierher“ (die **Tippzeit**, nie der Beginn des Satzes), `abschluss`: der Eintrag ist fertig, `erholung`: Ende einer Belastung, ab hier zählt die HF-Erholung; `talk`: Talk-Test, „Sprechen wird schwer“ — die HF der 30 s davor ist der Marker für Schwelle 1 (beide seit 29.10.2026, `docs/plan_herzfrequenz.md`) |
-| `spur` | `timer`, `uebung`, `km`, `atemtakt` | die Abschnittsspur, die sie teilt (Abschnitt 9b) — `atemtakt`: der Atemtakt des Taktgebers (keine Abschnittsgrenze, nur ein Paar Notizen, unten) |
+| `art` | `start`, `ende`, `abschnitt`, `pause`, `weiter`, `uebung_start`, `uebung_ende`, `km`, `leistung`, `abschluss`, `erholung`, `marke`, `takt`, `kette` | was sie bedeutet — `kette`: „Aus Notizen …“ machte die Notiz der Person zur Abschnittsgrenze (seit 1.12.2026, Spur `kette`, unten) — `takt`: ein Atemtakt des Taktgebers beginnt (seit 5.11.2026, Spur `atemtakt`, unten) — `marke`: eine bloße Marke ohne Text (⏯ am Band, `uhr/marke`; vorher eine leere Notiz ohne `marke`, nicht von anderen zu unterscheiden) — `leistung`: „geleistet bis hierher“ (die **Tippzeit**, nie der Beginn des Satzes), `abschluss`: der Eintrag ist fertig, `erholung`: Ende einer Belastung, ab hier zählt die HF-Erholung; `talk`: Talk-Test, „Sprechen wird schwer“ — die HF der 30 s davor ist der Marker für Schwelle 1 (beide seit 29.10.2026, `docs/plan_herzfrequenz.md`) |
+| `spur` | `timer`, `uebung`, `km`, `einheit`, `workout`, `kette`, `atemtakt` | die Abschnittsspur, die sie teilt (Abschnitt 9b) — `atemtakt`: der Atemtakt des Taktgebers (keine Abschnittsgrenze, nur ein Paar Notizen, unten). **Fehlt `spur`, teilt die Notiz nichts** (seit 1.12.2026: so behält eine Messung von früher die Notizen eines im Sidecar gelöschten Abschnitts, ohne dass er wiederkommt) |
 | `einheit` | Text (UUID) | der gemeinsame Ablauf in der App, dessen Zeitleiste die Marke kommt (`docs/plan_einheit.md`) |
 | `name` | Text | Abschnittsname ohne Zusatz („Belastung“, „Planke“) |
 | `runde`, `von` | Zahl | Runde r von n |
@@ -471,6 +471,20 @@ gegen RMSSD je Belastung). Die Marke steht hinter `text` bzw. `uebungen`:
   Feld, kein neues Format (`trainingsapp.core.abschnitte`; `hrv_core.ausschnitte.
   paare_aus_notizen` liest nur noch Paare ohne Marker und wird von der App nicht mehr
   gerufen).
+- **Alle Abschnitte ergeben sich aus den Notizen** (Ben, 1.12.2026, P237,
+  `docs/plan_abschnitte.md` §9, `trainingsapp.core.ablauf_abschnitte`): auch die eines
+  Ablaufs. Je `spur` eine **Kette** — jede Notiz, die einen Abschnitt beginnt, beendet den
+  vorigen; `…/ende`, `timer/pause`, `uebung_ende`, `person/abschluss` beenden nur. Der Name
+  kommt aus dem Text („Planke: Start“ → „Planke“, „Timer „H“: Halten (Runde 1/3)“ → „Halten
+  (Runde 1/3)“), `timer/weiter` setzt den angehaltenen fort, ein km-Abschnitt heißt nach
+  seinem Ende. **Eine Notiz je Augenblick:** Beginnt die Uhr mit der Übung (oder einer
+  Einheit mit Klammer), nennt die Start-Notiz ihren ersten Abschnitt hinter „ · “ —
+  **„Planke: Start · Halten (Runde 1/3)“**; die Stoppuhr nennt sich nicht. Jede Ende-Notiz
+  derselben `einheit` („Planke: Ende“, Ende der Einheit) beendet die Uhr mit; der erste
+  Kilometer beginnt an der Start-Notiz der Einheit (sonst am Anfang der Messung), der letzte
+  endet mit ihr. Stille Grenzen (Notizen nur im Backup) gibt es nicht mehr. „Aus Notizen …“
+  gibt den gewählten Notizen die Marke `person/kette` (Spur `kette`). Ältere Dateien behalten
+  ihre Notizen; was nur im Sidecar stand, kommt beim Öffnen einmal in die Notizen (§9b).
 - **praxis_gui** liest das Feld nicht und behält es beim Bearbeiten wie `uebungen`.
 - Keine neue Schema-Version: ein zusätzliches, optionales Feld wie `uebungen`; ältere
   Leser übergehen es.
@@ -638,7 +652,9 @@ Messungen/<Geräteordner>/.backup_<YYYY-MM-DD>_<HHMMSS>.json     # Start in Orts
   `"spuren": {"km": [[<Notiz>, "<Name>", false], …], …}` dazu — nur wenn es welche
   gibt; `grenzen` bleibt die Spur des Timers, so lesen auch ältere App-Stände das
   Backup. Eine Grenze kann „still“ sein: ihre Notiz steht dann nur hier, nicht in
-  `ereignisse` (das Ende einer Spur).
+  `ereignisse` (das Ende einer Spur). **Seit 1.12.2026 schreibt die App weder
+  `grenzen` noch `spuren`:** Die Abschnitte ergeben sich aus den Notizen (Abschnitt 4);
+  ein älteres Backup mit den Feldern wird gelesen, die Felder bleiben ungenutzt.
 - **Wiederherstellung** (ab 15.10.2026): Beim App-Start sucht
   `hrv_core.aufnahme.backups_finden` unter `Messungen/*/` nach Backups; der Dialog
   „Unvollständige Messung gefunden" bietet je Datei Wiederherstellen oder Löschen.
@@ -773,13 +789,18 @@ Felder, die praxis_gui selbst dafür nutzt (`hrv_core/ausschnitte.py`):
   der Verity Sense über die Zeilen der Rohdatei).
 - `metrics: null` — die Werte rechnen beide Programme selbst. Den Abschnitt
   „gesamt", den praxis_gui anlegt, lassen wir stehen.
-- **Abschnitte sind eigenständig** (seit 14.10.2026, vorher bildete die App sie
-  bei jedem Öffnen aus allen Notizen): Jeder Abschnitt steht in `segments`, auch
-  die des Timers — die schreibt die App beim Speichern der Aufnahme
-  (`ausschnitte.grenzen_speichern`). Notizen sind nur Rastpunkte für Grenzen;
-  „Aus Notizen …" macht ausgewählte Notizen zu Grenzen und speichert die
-  Abschnitte. Gleiche Grundnamen („Pause (Runde 2/8)" → „Pause") bekommen
-  gleiche Farben.
+- **Die Abschnitte ergeben sich aus den Notizen** (seit 1.12.2026, Abschnitt 4; vom
+  14.10. bis 30.11.2026 standen die eines Ablaufs eigenständig im Sidecar): Jeder steht in
+  `segments`, aber die App **leitet das Sidecar aus den Notizen ab** — beim Speichern der
+  Aufnahme, beim Öffnen und bei jeder Änderung (`trainingsapp.core.ablauf_abschnitte.
+  sidecar_schreiben`). Ein Abschnitt einer Kette hat als `id` eine aus Spur und Stelle
+  gerechnete Kennung (`seg-` und acht Zeichen, immer gleich gerechnet). **Messungen von
+  früher:** Beim Öffnen bekommt die Start-Notiz einer stillen Uhr ihren Zusatz, ein Segment
+  auf einer Notiz ohne Marke mit seinem Namen macht sie zur Kette, ein nur im Sidecar
+  verschobener Abschnitt gibt seine Lage an die Notizen (gleicher Name, gleich viele, nie
+  über eine Notiz, die noch etwas anderes begrenzt), ein nur dort umbenannter seinen Namen;
+  ein dort gelöschter behält seine Notizen ohne `spur`. Gleiche Grundnamen („Pause (Runde
+  2/8)" → „Pause") bekommen gleiche Farben.
 - **Spuren** (seit 17.10.2026): Laufen mehrere Abläufe zugleich — Timer,
   Übungen eines Plan-Ablaufs, Kilometer —, bildet jeder seine Abschnitte für sich
   (`ausschnitte.spuren_speichern`, ein Schreibvorgang für alle). Eine km-Grenze

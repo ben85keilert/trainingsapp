@@ -167,7 +167,8 @@ async def test_ablauf_mit_pausen_traegt_jede_uebung_ein(umgebung) -> None:
         for x in messlauf.aufnahme.ereignisse
         if x.get("marke", {}).get("spur") == "uebung"
     ]
-    assert spur[:3] == ["Planke: Start", "Planke: Ende", "Pause"]
+    # … und nennt ihren ersten Abschnitt (Variante A, Ben 1.12.2026)
+    assert spur[:3] == ["Planke: Start · Halten (Runde 1/2)", "Planke: Ende", "Pause"]
     # Die Uhr der Planke beginnt mit ihr: kein „Halten (Runde 1/2)“, die Startnotiz trägt
     # die Uhr; die Pause der Uhr bleibt eine Notiz (Ben, 26.10.2026)
     alle = [x["text"] for x in messlauf.aufnahme.ereignisse]
@@ -178,9 +179,10 @@ async def test_ablauf_mit_pausen_traegt_jede_uebung_ein(umgebung) -> None:
     assert not any(
         x.get("marke", {}).get("spur") == "einheit" for x in messlauf.aufnahme.ereignisse
     )
-    start = next(x for x in messlauf.aufnahme.ereignisse if x["text"] == "Planke: Start")
+    start = next(x for x in messlauf.aufnahme.ereignisse if x["text"].startswith("Planke: Start"))
     assert start["marke"]["soll_s"] == 10.0 and start["marke"].get("profil")
-    assert "Atmung: Start" in spur and spur[-1] == "Atmung: Ende"
+    # Auch ein Timer mit einem Abschnitt nennt ihn (Variante A — nur die Stoppuhr nicht)
+    assert "Atmung: Start · Atmen" in spur and spur[-1] == "Atmung: Ende"
     assert "Kniebeuge: Start" not in spur  # unter 5 s: keine Marke
     # Die Notizen nennen ihre Übung per Kurzcode (A15) — die Pause nennt keine
     from trainingsapp.core.kurzcode import kurzcode
@@ -191,7 +193,7 @@ async def test_ablauf_mit_pausen_traegt_jede_uebung_ein(umgebung) -> None:
         if x.get("marke", {}).get("spur") == "uebung"
     }
     planke_code = kurzcode(plan.items[0].exercise_id)  # die Planke dieses Plans
-    assert genannt["Planke: Start"] == genannt["Planke: Ende"] == [planke_code]
+    assert genannt["Planke: Start · Halten (Runde 1/2)"] == genannt["Planke: Ende"] == [planke_code]
     assert genannt["Pause"] is None
 
 

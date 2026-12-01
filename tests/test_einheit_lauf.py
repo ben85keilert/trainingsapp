@@ -534,3 +534,52 @@ async def test_fertige_uebung_behaelt_ihre_marken(aufbau) -> None:
     await e.abschliessen()
     texte = [x["text"] for x in lauf.ereignisse()]
     assert "Planke: Start · Belastung (Runde 1/2)" in texte and "Planke: Ende" in texte
+
+
+async def test_ablauf_abschnitt_live_verschieben_umbenennen_loeschen(aufbau) -> None:
+    """Ben, 1.12.2026 (P237, Plan §9): Die Abschnitte ergeben sich aus den Notizen — auch der
+    einer Übung lässt sich live ändern: Ihre Notizen rücken und heißen neu, der erste
+    Abschnitt der Uhr steht als Zusatz an der Start-Notiz und rückt mit; löschen nimmt nur
+    den Zusatz. Gespeichert steht dasselbe im Sidecar."""
+    from trainingsapp.devices.einheit import UebungBaustein, UebungKontext
+
+    uhr, gurt, lauf, repo, profil, tmp_path = aufbau
+    lauf.aufnahme_starten()
+    await _sekunden(uhr, gurt, 30)
+    e = _einheit(lauf, uhr, repo, profil, "Planke")
+    e.hinzufuegen(HrvBaustein(lauf, basis=tmp_path))
+    e.hinzufuegen(UebungBaustein(UebungKontext("u1", "Planke", zeitfeld="hold")))
+    timer = TimerLauf(_intervall(), uhr=lauf.uhr)
+    e.hinzufuegen(TimerBaustein(timer))
+    e.ende_mit_timer = True
+    e.starten()
+    await _sekunden(uhr, gurt, 95, e)
+    assert e.zustand is Zustand.BEENDET
+    await e.abschliessen()
+
+    def namen() -> dict[str, tuple[float, float]]:
+        return {a.name: (round(a.von_s), round(a.bis_s)) for a in lauf.abschnitte()}
+
+    vorher = namen()
+    assert {"Planke", "Belastung (Runde 1/2)", "Pause (Runde 1/2)"} <= set(vorher)
+    planke = next(st for st in lauf.stuecke() if st.abschnitt.name == "Planke")
+    assert lauf.stueck_aendern(planke.abschnitt.id, name="Brett", von_s=planke.abschnitt.von_s - 5)
+    texte = [x["text"] for x in lauf.ereignisse()]
+    assert "Brett: Start · Belastung (Runde 1/2)" in texte and "Brett: Ende" in texte
+    nachher = namen()
+    assert nachher["Brett"] == (vorher["Planke"][0] - 5, vorher["Planke"][1])
+    # Eine Notiz je Augenblick: der erste Abschnitt der Uhr rückt mit
+    assert nachher["Belastung (Runde 1/2)"][0] == vorher["Belastung (Runde 1/2)"][0] - 5
+
+    erster = next(st for st in lauf.stuecke() if st.abschnitt.name == "Belastung (Runde 1/2)")
+    assert erster.zusatz
+    vorher_notizen = lauf.stueck_loeschen(erster.abschnitt.id)
+    assert vorher_notizen is not None
+    texte = [x["text"] for x in lauf.ereignisse()]
+    assert "Brett: Start" in texte and "Belastung (Runde 1/2)" not in namen()
+    assert "Brett" in namen()  # die Übung bleibt
+
+    ergebnis = lauf.aufnahme_stoppen(tmp_path)
+    _, teile = zusatz_lesen(ergebnis.pfad, float)
+    assert "Brett" in {a.name for a in teile}
+    assert "Belastung (Runde 1/2)" not in {a.name for a in teile}

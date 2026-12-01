@@ -162,7 +162,7 @@ bleiben.
   Mitte → sein Marker geht, er fällt mit dem davor zusammen (`notizen_entfernen`).
 - **Die Aufzeichnung folgt den Notizen sofort** (`abgleichen`,
   `messung_detail.abschnitte_nachziehen`), samt Sidecar.
-- **Blatt „Abschnitt“** (`ui/components/abschnitt_blatt.py`): Name, Von, Bis als Dauer oder
+- **Blatt „Abschnitt“** (bis 1.12.2026 `ui/components/abschnitt_blatt.py`, seit §9 im Editor): Name, Von, Bis als Dauer oder
   Uhrzeit, ±10 s / ±1 min, Kopf · Endteil, Löschen. Live: „+“ trägt nach, der Stift an der
   Zeile ändert, die Fahne setzt bei laufendem Abschnitt einen Marker
   (`Messlauf.abschnitt_setzen`/`abschnitt_marker`). Aufzeichnung: Menü → „Mit zwei Zeiten
@@ -295,3 +295,25 @@ schreibend wie `nachtragen`):
   seine Notizen, aber sie ergeben nichts mehr (die Marke verliert ihre Spur).
 - Was dann noch im Sidecar steht und keiner Notiz entspricht, bekommt wie bisher sein
   Notizpaar (`grenznotizen`).
+
+**Gebaut am 1.12.2026** (Zweig `abschnitte-aus-notizen`): Rechnung `core/ablauf_abschnitte.py`
+(`stuecke`, `verschieben`, `umbenennen`, `entfernen`, `geht_mit`, `raender_setzen`,
+`nachziehen`, `sidecar_schreiben`); `Messlauf._grenzen` entfällt, `Messlauf.stuecke`,
+`stueck_aendern`, `stueck_loeschen`; Editor `ui/components/bereich.py` (drei Schreibweisen,
+Anfang · Ende · Dauer, sechs Schritte) und `ui/components/messabschnitt_editor.py` (Name mit
+gemerkten Namen als Blatt, Kopf · Endteil, Knöpfe) — live (`live_abschnitte.py`, Stift und ✕
+an jeder Zeile) und in der Aufzeichnung (`messung_detail.py`); das Blatt
+`ui/components/abschnitt_blatt.py` und der Menüpunkt „Mit zwei Zeiten …“ sind weg. Was anders
+kam:
+
+- Ein getippter **Anfang hinter dem Ende** schiebt das Ende mit (die Länge bleibt) — beim
+  Nachtragen tippt man den Anfang zuerst; ein Ende vor dem Anfang meldet sich.
+- Die **gemerkten Namen** öffnen sich aus dem Namensfeld als Blatt (☰ neben dem Feld): Die
+  Liste ist bis zu sieben Zeilen hoch, im Editor unter der Kurve wäre das zu viel.
+- Die **Kennung** eines Abschnitts einer Kette zählt nach seiner Stelle: Wer einen löscht,
+  gibt dem nächsten dessen Kennung (praxis_gui rechnet dessen Werte ohnehin neu, die Grenzen
+  haben sich bewegt).
+- Löschen einer Übung, deren Start-Notiz die Uhr mit beginnt: Die Notiz bleibt als die des
+  ersten Abschnitts der Uhr, „Planke: Ende“ als „Timer fertig“ — die Abschnitte der Uhr
+  bleiben, wie sie waren.
+- Gerätetest T167.

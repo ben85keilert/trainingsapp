@@ -2,28 +2,23 @@
 
 Ein Objekt für beide Orte: „Abschnitt: Start“ / „‹Name› · Ende“, die Chip-Zeile (Ganze
 Messung · je Abschnitt — ein Chip rückt das Fenster auf den Abschnitt), die Liste mit dem
-laufenden Abschnitt, der im Sekundentakt mitzählt. Seit 12.11.2026 lässt sich ein eigener
-Abschnitt auch live **nachtragen und ändern**: „+“ neben dem Startknopf und der Stift an der
-Zeile öffnen das Blatt mit Name und zwei Zeiten (`components.abschnitt_blatt`); Abschnitte
-eines Ablaufs (Timer, Übung) bleiben live, wie sie sind. Hochkant steht es als Klappfeld unter
-der Hauptkurve (`views/messung.py`), quer als Seitenleiste neben der Kurve
-(`views/live_vollbild.py`, Ben, 28.10.2026: „so wie für die Notizen braucht es auch den
-Abschnitte-Editor im Querformat“; seit 12.11.2026 auch `views/hf_vollbild.py`). Vertrag:
-`docs/plan_abschnitte.md`.
+laufenden Abschnitt, der im Sekundentakt mitzählt. Hochkant steht es als Klappfeld unter der
+Hauptkurve (`views/messung.py`), quer als Seitenleiste neben der Kurve
+(`views/live_vollbild.py`, `views/hf_vollbild.py`). Vertrag: `docs/plan_abschnitte.md`.
 
-**In der Kurve bearbeiten** (P193, Ben 12.11.2026: „ein Abschnittsbearbeitungsmodus, wie er
-in Aufzeichnungen ist … halte das einheitlich“): Der Stift hält die Kurve an, zeigt den
-Abschnitt ganz und öffnet **denselben Bereichseditor wie in der Aufzeichnung**
-(`components.bereich.BereichEditor`) — Anfang oder Ende wählen, in die Kurve tippen oder
-ziehen, Notizen rasten ein; dazu Name, Kopf · Endteil, Löschen. Läuft der Abschnitt noch,
-steht sein Ende auf „läuft“ und nur der Anfang lässt sich setzen. „Zeiten …“ im Editor
-öffnet das Blatt mit zwei Zeiten. Gespeichert wird über `Messlauf.abschnitt_setzen`. Die
-Ansicht fragt `reihen` (Grenzen in der Kurve), `tippen` und `greifen` (Gesten).
+**Jeder Abschnitt lässt sich live bearbeiten wie in der Aufzeichnung** (Ben, 1.12.2026, P237,
+§9): Stift und ✕ an jeder Zeile — auch an denen eines Ablaufs (Übung, Timer, km). Der Stift
+hält die Kurve an, zeigt den Abschnitt ganz und öffnet **denselben Editor wie in der
+Aufzeichnung** (`components.messabschnitt_editor`): Anfang als Messzeit und Uhrzeit, Ende
+dazu als Länge, Anfang · Ende · Dauer, in die Kurve tippen oder ziehen, Notizen rasten ein;
+Name, Kopf · Endteil, Löschen. Läuft der Abschnitt noch, steht sein Ende auf „läuft“. „+“
+öffnet denselben Editor für einen neuen (Vorgabe: die letzten fünf Minuten). Gespeichert wird
+in den Notizen (`Messlauf.stueck_aendern`, `abschnitt_setzen`) — die Abschnitte ergeben sich
+aus ihnen. Die Ansicht fragt `reihen` (Grenzen in der Kurve), `tippen` und `greifen` (Gesten).
 """
 
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Callable
 from typing import Any
 
@@ -31,22 +26,27 @@ import flet as ft
 
 from trainingsapp.core import abschnitte as eigene_abschnitte
 from trainingsapp.core.laufend import minuten
-from trainingsapp.ui.components.abschnitt_blatt import abschnitt_blatt
-from trainingsapp.ui.components.abschnitte import (
-    Abschnittsfeld,
-    abschnitt_chip,
-    name_dialog,
-    rand_zeile,
-)
+from trainingsapp.ui.components.abschnitte import Abschnittsfeld, abschnitt_chip, name_dialog
 from trainingsapp.ui.components.bereich import BereichEditor
-from trainingsapp.ui.components.dialoge import meldung
+from trainingsapp.ui.components.dialoge import loeschen_rueckfrage, meldung
 from trainingsapp.ui.components.kurve import Reihe
+from trainingsapp.ui.components.messabschnitt_editor import Ergebnis, MessAbschnittEditor
 from trainingsapp.ui.components.namenwahl import name_merken, namenwahl
 
 #: So weit vor jetzt beginnt der Vorschlag für einen nachgetragenen Abschnitt (s)
 NACHTRAG_VORGABE_S = 300.0
 
 _uhr = minuten
+
+#: Woher ein Abschnitt eines Ablaufs kommt — im Kopf des Editors
+HERKUNFT = {
+    "timer": "Uhr",
+    "uebung": "Übung",
+    "einheit": "Einheit",
+    "workout": "Workout",
+    "km": "Strecke",
+    "kette": "aus Notizen",
+}
 
 
 class LiveAbschnitte:
@@ -93,7 +93,7 @@ class LiveAbschnitte:
         )
         self.nachtrag_knopf = ft.IconButton(
             ft.Icons.ADD,
-            tooltip="Abschnitt nachtragen (zwei Zeiten)",
+            tooltip="Abschnitt nachtragen",
             on_click=lambda _=None: self.nachtragen(),
         )
         self.feld = Abschnittsfeld(
@@ -106,6 +106,7 @@ class LiveAbschnitte:
         )
         #: Der offene Editor in der Kurve (P193) — ``None``: keiner
         self.editor: BereichEditor | None = None
+        self.rahmen: MessAbschnittEditor | None = None
         self._editor_stand: dict[str, Any] = {}
         self.editor_box = ft.Container(visible=False, data="abschnitt_editor")
         self._control = ft.Column(
@@ -157,47 +158,6 @@ class LiveAbschnitte:
             )
         )
 
-    # -- Nachtragen und Ändern (Ben, 12.11.2026) ---------------------------------------
-
-    def _blatt(self, a: Any | None, laeuft: bool) -> None:
-        lauf, state, page = self.lauf, self.state, self.page
-        zb = lauf.notiz_zeitbezug()
-        anfang = float(zb.wand_versatz or 0.0)
-        jetzt = lauf.jetzt_s()
-
-        def sichern(
-            name: str, von: float, bis: float | None, kopf_s: float, endteil_s: float
-        ) -> None:
-            lauf.abschnitt_setzen(
-                a.id if a is not None else None, name, von, bis, kopf_s=kopf_s, endteil_s=endteil_s
-            )
-            name_merken(state, name)
-            self._zeichnen_und_melden()
-
-        def loeschen() -> None:
-            assert a is not None
-            self._loeschen(a)
-
-        vorgabe = f"Abschnitt {len(lauf.abschnitte()) + 1}"
-        page.show_dialog(
-            abschnitt_blatt(
-                page,
-                zeitbezug=zb,
-                live=True,
-                grenzen=lambda: (anfang, lauf.jetzt_s()),
-                name=a.name if a is not None else vorgabe,
-                von=a.von_s if a is not None else max(anfang, jetzt - NACHTRAG_VORGABE_S),
-                bis=None if laeuft else (a.bis_s if a is not None else jetzt),
-                kopf_s=a.kopf_s if a is not None else 0.0,
-                endteil_s=a.endteil_s if a is not None else 0.0,
-                neu=a is None,
-                uhr=state.hrv_einstellungen().achse_uhrzeit,
-                wahl=namenwahl(state, wert=a.name if a is not None else vorgabe),
-                sichern=sichern,
-                loeschen=loeschen if a is not None else None,
-            )
-        )
-
     # -- In der Kurve bearbeiten (P193) ------------------------------------------------
 
     def _notiz_punkte(self) -> list[tuple[float, str]]:
@@ -218,23 +178,36 @@ class LiveAbschnitte:
         fenster.ende_s = min(x + fenster.breite_s / 2, jetzt - 1.0)
         self.danach()
 
-    def bearbeiten(self, a: Any, laeuft: bool) -> None:
-        """Der Stift: Kurve anhalten, den Abschnitt ganz zeigen, Editor öffnen."""
-        lauf, fenster = self.lauf, self.fenster
+    def _stueck(self, kennung: str) -> Any | None:
+        return next((st for st in self.lauf.stuecke() if st.abschnitt.id == kennung), None)
+
+    def bearbeiten(self, a: Any | None, laeuft: bool = False) -> None:
+        """Der Stift (oder „+“ mit ``a=None``): Kurve anhalten, den Abschnitt ganz zeigen,
+        Editor öffnen — für jeden Abschnitt, auch einen eines Ablaufs (P237)."""
+        lauf, fenster, state = self.lauf, self.fenster, self.state
         zb = lauf.notiz_zeitbezug()
         if lauf.aufnahme is None or zb is None:
             return
         jetzt = lauf.jetzt_s()
         anfang = float(zb.wand_versatz or 0.0)
-        bis = jetzt if laeuft else a.bis_s
+        st = self._stueck(a.id) if a is not None else None
+        if a is not None and st is None:
+            return  # inzwischen weg
+        if a is None:
+            von, bis = max(anfang, jetzt - NACHTRAG_VORGABE_S), jetzt
+        else:
+            von, bis = a.von_s, (jetzt if laeuft else a.bis_s)
         # Der ganze Abschnitt mit etwas Rand, angehalten (ein laufender bis kurz vor jetzt)
-        fenster.breite_s = max(60.0, (bis - a.von_s) * 1.2)
-        fenster.ende_s = min(bis + (bis - a.von_s) * 0.1, jetzt - 1.0)
+        fenster.breite_s = max(60.0, (bis - von) * 1.2)
+        fenster.ende_s = min(bis + (bis - von) * 0.1, jetzt - 1.0)
         self.breite_gesetzt(fenster.breite_s)
-        stand: dict[str, Any] = {"a": a, "laeuft": laeuft, "raender": (a.kopf_s, a.endteil_s)}
-        self._editor_stand = stand
-        self.editor = BereichEditor(
-            von=a.von_s,
+        vorgabe = f"Abschnitt {len(lauf.abschnitte()) + 1}"
+        self._editor_stand = {"a": a, "laeuft": laeuft, "stueck": st}
+        eigen = st is None or st.eigen
+        rahmen = MessAbschnittEditor(
+            self.page,
+            name=a.name if a is not None else vorgabe,
+            von=von,
             bis=bis,
             anfang=anfang,
             ende=jetzt,
@@ -242,157 +215,64 @@ class LiveAbschnitte:
             geaendert=self.danach,
             zeigen=self._zeigen,
             breite=lambda: fenster.breite_s,
-            farbe=a.farbe,
+            sichern=self._gesichert,
+            schliessen_=lambda: self.editor_schliessen(),
+            loeschen=(lambda: self._loeschen_fragen(a)) if a is not None else None,
+            farbe=a.farbe if a is not None else ft.Colors.PRIMARY,
             nur_anfang=laeuft,
-        )
-        editor = self.editor
-        name = ft.TextField(
-            label="Name",
-            value=a.name,
-            dense=True,
-            capitalization=ft.TextCapitalization.SENTENCES,
-            data="abschnitt_name",
-        )
-        stand["name"] = name
-
-        def rechen_text() -> str:
-            kopf, endteil = stand["raender"]
-            von, bis_ = editor.von - kopf, editor.bis + endteil
-            return f"{_uhr(max(von, anfang))}–{_uhr(bis_)} · {_uhr(bis_ - max(von, anfang))}"
-
-        def kopf_setzen(s: float) -> None:
-            stand["raender"] = (s, stand["raender"][1])
-
-        def endteil_setzen(s: float) -> None:
-            stand["raender"] = (stand["raender"][0], s)
-
-        rand_box = ft.Container(
-            visible=any(stand["raender"]),
-            content=rand_zeile(
-                self.page,
-                kopf=lambda: stand["raender"][0],
-                endteil=lambda: stand["raender"][1],
-                kopf_setzen=kopf_setzen,
-                endteil_setzen=endteil_setzen,
-                bereich_text=rechen_text,
+            zeitbezug=zb,
+            live=True,
+            fest_anfang=st is not None and not st.eigen and st.start is None,
+            fest_ende=st is not None and not st.eigen and st.ende is None and not laeuft,
+            kopf_s=a.kopf_s if a is not None else 0.0,
+            endteil_s=a.endteil_s if a is not None else 0.0,
+            neu=a is None,
+            umbenennbar=st is None or st.umbenennbar,
+            herkunft="" if eigen or st is None else HERKUNFT.get(st.spur, ""),
+            namen=lambda wert: namenwahl(state, wert=wert),
+            hinweis=(
+                "Anfang wählen, dann in die Kurve tippen oder ziehen — das Ende setzt "
+                "„‹Name› · Ende“."
+                if laeuft
+                else ""
             ),
         )
-
-        def rand_umschalten() -> None:
-            rand_box.visible = not rand_box.visible
-            with contextlib.suppress(Exception):
-                rand_box.update()
-
-        def zeiten() -> None:
-            self.editor_schliessen()
-            self._blatt(a, laeuft)
-
-        def loeschen() -> None:
-            self.editor_schliessen(zeichnen=False)
-            self._loeschen(a)
-
-        self.editor_box.content = ft.Container(
-            border_radius=10,
-            padding=ft.Padding.only(left=10, right=4, top=4, bottom=8),
-            border=ft.Border.all(1, ft.Colors.with_opacity(0.4, a.farbe)),
-            content=ft.Column(
-                spacing=8,
-                tight=True,
-                controls=[
-                    ft.Row(
-                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                        controls=[
-                            ft.Text(
-                                "ABSCHNITT",
-                                size=11,
-                                weight=ft.FontWeight.BOLD,
-                                opacity=0.7,
-                                expand=True,
-                            ),
-                            ft.IconButton(
-                                ft.Icons.CLOSE,
-                                icon_size=18,
-                                tooltip="Schließen",
-                                on_click=lambda _e=None: self.editor_schliessen(),
-                            ),
-                        ],
-                    ),
-                    name,
-                    editor.control,
-                    rand_box,
-                    ft.Text(
-                        "Anfang wählen, dann in die Kurve tippen oder ziehen — das Ende "
-                        "setzt „‹Name› · Ende“."
-                        if laeuft
-                        else "Anfang oder Ende wählen, dann in die Kurve tippen oder ziehen — "
-                        "Notizen ziehen die Grenze an, die Stecknadel setzt sie genau auf eine.",
-                        size=12,
-                        opacity=0.65,
-                    ),
-                    ft.Row(
-                        spacing=4,
-                        wrap=True,
-                        alignment=ft.MainAxisAlignment.END,
-                        controls=[
-                            ft.TextButton(
-                                "Kopf · Endteil",
-                                icon=ft.Icons.SWAP_HORIZ,
-                                tooltip="Rechenbereich über die Grenzen hinaus (+) oder "
-                                "innerhalb (−)",
-                                on_click=lambda _e=None: rand_umschalten(),
-                            ),
-                            ft.TextButton(
-                                "Zeiten …",
-                                icon=ft.Icons.SCHEDULE,
-                                tooltip="Name und zwei Zeiten eintippen",
-                                on_click=lambda _e=None: zeiten(),
-                            ),
-                            ft.TextButton(
-                                "Löschen",
-                                icon=ft.Icons.DELETE_OUTLINE,
-                                on_click=lambda _e=None: loeschen(),
-                            ),
-                            ft.TextButton(
-                                "Abbrechen", on_click=lambda _e=None: self.editor_schliessen()
-                            ),
-                            ft.FilledButton(
-                                "Speichern",
-                                icon=ft.Icons.CHECK,
-                                data="abschnitt_speichern",
-                                on_click=lambda _e=None: self.editor_sichern(),
-                            ),
-                        ],
-                    ),
-                ],
-            ),
-        )
+        self.rahmen, self.editor = rahmen, rahmen.editor
+        self.editor_box.content = rahmen.control
         self.editor_box.visible = True
         self.neu(erzwingen=True)
         self.danach()
 
-    def editor_sichern(self) -> None:
-        """Name, Grenzen, Kopf und Endteil in die Aufnahme — das Paar Grenz-Notizen rückt mit."""
-        editor, stand = self.editor, self._editor_stand
-        if editor is None:
-            return
-        a, laeuft = stand["a"], stand["laeuft"]
-        kopf, endteil = stand["raender"]
-        name = str(stand["name"].value or "").strip() or a.name
-        self.lauf.abschnitt_setzen(
-            a.id,
-            name,
-            editor.von,
-            None if laeuft else editor.bis,
-            kopf_s=kopf,
-            endteil_s=endteil,
-        )
+    def _gesichert(self, e: Ergebnis) -> None:
+        """Name, Grenzen, Kopf und Endteil in die Notizen — die Abschnitte folgen ihnen."""
+        stand = self._editor_stand
+        a, st = stand.get("a"), stand.get("stueck")
+        lauf = self.lauf
+        name = e.name or (a.name if a is not None else "")
+        if a is None:
+            lauf.abschnitt_setzen(None, name, e.von, e.bis, kopf_s=e.kopf_s, endteil_s=e.endteil_s)
+        else:
+            lauf.stueck_aendern(
+                a.id,
+                name=name,
+                von_s=e.von,
+                bis_s=e.bis,
+                kopf_s=e.kopf_s,
+                endteil_s=e.endteil_s,
+            )
         self.editor_schliessen(zeichnen=False)
-        name_merken(self.state, name)
+        if st is None or st.eigen:  # die Namen eines Ablaufs kommen nicht in die Liste
+            name_merken(self.state, name)
         self._zeichnen_und_melden()
+
+    def editor_sichern(self) -> None:
+        """„Speichern“ (auch von außen, Tests)."""
+        if self.rahmen is not None:
+            self.rahmen.speichern()
 
     def editor_schliessen(self, *, zeichnen: bool = True) -> None:
         """Editor zu — die Kurve bleibt, wo sie steht („Live“ holt die Gegenwart zurück)."""
-        self.editor, self._editor_stand = None, {}
+        self.editor, self.rahmen, self._editor_stand = None, None, {}
         self.editor_box.visible = False
         self.editor_box.content = None
         if zeichnen:
@@ -414,9 +294,36 @@ class LiveAbschnitte:
         """Ein Zug in der Kurve: Mit offenem Editor folgt die gewählte Grenze dem Finger."""
         return self.editor.ziehen(x) if self.editor is not None else False
 
+    def _loeschen_fragen(self, a: Any) -> None:
+        """✕ (oder „Löschen“ im Editor): erst fragen, wie in der Aufzeichnung — die
+        Rückfrage nennt die Notizen, die mitgehen (Ben, 19.11.2026)."""
+        st = self._stueck(a.id)
+        if st is None:
+            return
+        from trainingsapp.core.ablauf_abschnitte import geht_mit
+
+        vorher = self.lauf.ereignisse()
+        weg = [f"„{str(vorher[i].get('text') or '').strip()}“" for i in geht_mit(vorher, st)]
+        mit = (
+            f", mit der Notiz {weg[0]}"
+            if len(weg) == 1
+            else (f", mit den Notizen {' und '.join(weg)}" if weg else "")
+        )
+        self.page.show_dialog(
+            loeschen_rueckfrage(
+                "Abschnitt löschen?",
+                f"„{a.name}“ wird gelöscht{mit}. Die Messung selbst bleibt unverändert.",
+                lambda: self._loeschen(a),
+            )
+        )
+
     def _loeschen(self, a: Any) -> None:
-        lauf = self.lauf
-        vorher = lauf.abschnitt_loeschen(a.id)
+        lauf, name = self.lauf, a.name
+        if self.editor is not None:
+            self.editor_schliessen(zeichnen=False)
+        vorher = lauf.stueck_loeschen(a.id)
+        if vorher is None:
+            return
         if self.stand["gebunden"] == a.id:
             self.stand["gebunden"] = None
         self._zeichnen_und_melden()
@@ -425,14 +332,14 @@ class LiveAbschnitte:
             lauf.ereignisse_setzen(vorher)
             self._zeichnen_und_melden()
 
-        self.page.show_dialog(meldung(f"„{a.name}“ gelöscht", zurueck))
+        self.page.show_dialog(meldung(f"„{name}“ gelöscht", zurueck))
 
     def nachtragen(self) -> None:
-        """„+“: ein Abschnitt mit zwei Zeiten, die schon vorbei sind."""
+        """„+“: ein neuer Abschnitt im selben Editor (Vorgabe: die letzten fünf Minuten)."""
         if self.lauf.aufnahme is None:
             self.page.show_dialog(ft.SnackBar(ft.Text("Erst die Aufnahme starten.")))
             return
-        self._blatt(None, False)
+        self.bearbeiten(None)
 
     def binden(self, a: Any) -> None:
         """Ein Chip rückt das Fenster auf den Abschnitt (Breite = Dauer, mindestens 1 min);
@@ -459,33 +366,30 @@ class LiveAbschnitte:
     def _binder(self, a: Any) -> Callable[[], None]:
         return lambda: self.binden(a)
 
-    def _zeile(self, a: Any, laeuft: bool, eigener: bool) -> ft.Control:
+    def _klein(self, symbol: Any, tooltip: str, data: str, klick: Callable[[], None]) -> ft.Control:
+        # kein IconButton: der bräuchte 48 px, die Zeile hat 44
+        return ft.Container(
+            width=40,
+            height=40,
+            border_radius=20,
+            ink=True,
+            alignment=ft.Alignment.CENTER,
+            tooltip=tooltip,
+            data=data,
+            on_click=lambda _=None: klick(),
+            content=ft.Icon(symbol, size=18),
+        )
+
+    def _zeile(self, a: Any, laeuft: bool) -> ft.Control:
         zeit = ft.Text(self.zeit_text(a, laeuft), size=12, opacity=0.75)
         if laeuft:
             self.laufzeit[a.id] = zeit
-        stift: list[ft.Control] = (
-            [
-                ft.Container(  # kein IconButton: der bräuchte 48 px, die Zeile hat 44
-                    width=40,
-                    height=40,
-                    border_radius=20,
-                    ink=True,
-                    alignment=ft.Alignment.CENTER,
-                    tooltip="Abschnitt in der Kurve bearbeiten",
-                    data="abschnitt_stift",
-                    on_click=lambda _=None: self.bearbeiten(a, laeuft),
-                    content=ft.Icon(ft.Icons.EDIT_OUTLINED, size=18),
-                )
-            ]
-            if eigener
-            else []
-        )
         return ft.Container(
             height=44,
             padding=ft.Padding.only(top=2, bottom=2),
             on_click=lambda _=None: self.binden(a),
             content=ft.Row(
-                spacing=8,
+                spacing=4,
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[
                     ft.Container(width=4, height=36, border_radius=2, bgcolor=a.farbe),
@@ -498,7 +402,18 @@ class LiveAbschnitte:
                             zeit,
                         ],
                     ),
-                    *stift,
+                    self._klein(
+                        ft.Icons.EDIT_OUTLINED,
+                        "Abschnitt in der Kurve bearbeiten",
+                        "abschnitt_stift",
+                        lambda: self.bearbeiten(a, laeuft),
+                    ),
+                    self._klein(
+                        ft.Icons.CLOSE,
+                        "Abschnitt löschen",
+                        "abschnitt_loeschen",
+                        lambda: self._loeschen_fragen(a),
+                    ),
                 ],
             ),
         )
@@ -507,25 +422,32 @@ class LiveAbschnitte:
         """Chips, Liste und Knopf aus den Abschnitten der Aufnahme — nur neu gebaut, wenn
         sich etwas ändert (im Sekundentakt gerufen); der laufende zählt seine Dauer mit."""
         lauf, start_knopf = self.lauf, self.start_knopf
-        teile = lauf.abschnitte()
+        stuecke = lauf.stuecke()
+        teile = [st.abschnitt for st in stuecke]
         offen = lauf.offener_abschnitt()
         laufend_id = (
             eigene_abschnitte.laufende_kennung(lauf.ereignisse(), lauf.notiz_zeitbezug().x)
             if offen
             else None
         )
+        # Laufend: der offene eigene und das letzte Stück jeder offenen Kette eines Ablaufs
+        laufende = {
+            st.abschnitt.id
+            for st in stuecke
+            if st.abschnitt.id == laufend_id or (not st.eigen and st.ende is None)
+        }
         schluessel = (
             tuple(
-                (a.id, a.name, round(a.von_s), None if a.id == laufend_id else round(a.bis_s))
+                (a.id, a.name, round(a.von_s), None if a.id in laufende else round(a.bis_s))
                 for a in teile
             ),
-            laufend_id,
+            frozenset(laufende),
             self.stand["gebunden"],
             lauf.aufnahme is not None,
         )
         if not erzwingen and schluessel == self.stand["schluessel"]:
             for a in teile:  # nur die laufende Dauer zählt mit
-                if a.id == laufend_id and (zeit := self.laufzeit.get(a.id)) is not None:
+                if a.id in laufende and (zeit := self.laufzeit.get(a.id)) is not None:
                     zeit.value = self.zeit_text(a, True)
             return
         self.stand["schluessel"] = schluessel
@@ -547,13 +469,12 @@ class LiveAbschnitte:
                 for a in teile
             ],
         ]
-        eigene = set(eigene_abschnitte.kennungen(lauf.ereignisse()))
-        zeilen = [self._zeile(a, a.id == laufend_id, a.id in eigene) for a in teile]
+        zeilen = [self._zeile(a, a.id in laufende) for a in teile]
         if not teile:
             zeilen = [
                 ft.Text(
                     "Noch keine Abschnitte — „Abschnitt: Start“ setzt die Grenze bei jetzt, „+“ "
-                    "trägt einen mit zwei Zeiten nach, Notizen „Name: Start“ und „Name: Ende“ "
+                    "trägt einen nach, Notizen „Name: Start“ und „Name: Ende“ "
                     "ergeben einen („Name: Marker“ teilt ihn), der Timer setzt seine von selbst."
                     if lauf.aufnahme is not None
                     else "Abschnitte gibt es in der Aufnahme.",
@@ -564,4 +485,4 @@ class LiveAbschnitte:
         self.feld.fuellen(chips, zeilen, len(teile))
 
 
-__all__ = ["LiveAbschnitte"]
+__all__ = ["HERKUNFT", "LiveAbschnitte"]

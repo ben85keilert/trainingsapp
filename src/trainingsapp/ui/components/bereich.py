@@ -169,7 +169,9 @@ class BereichEditor:
         self._felder: dict[tuple[str, str], ft.Container] = {}
         self._rast_text = ft.Text(size=11, opacity=0.7)
         self._dauer_text = ft.Text(size=13, weight=ft.FontWeight.W_600)
-        self._dauer_hinweis = ft.Text(size=11, opacity=0.7)
+        self._dauer_hinweis = ft.Text(
+            size=11, opacity=0.7, expand=True, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS
+        )
         self.control = self._aufbauen()
         self._zeichnen()
 
@@ -424,7 +426,7 @@ class BereichEditor:
             self._feld_zeichnen(welche, schreibweise, knopf)
         self._dauer_text.value = f"Dauer {self.wert_text(ENDE, LAENGE)}"
         self._dauer_hinweis.value = (
-            "der ganze Abschnitt rückt" if self.aktiv == DAUER else "antippen: alles verschieben"
+            "rückt als Ganzes" if self.aktiv == DAUER else "alles verschieben"
         )
         self._zeilen[DAUER].disabled = not self.waehlbar(DAUER)
         teile = [f"rastet an „{self.rast}“"] if self.rast else []

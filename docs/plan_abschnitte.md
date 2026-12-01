@@ -224,3 +224,74 @@ so 4–5 Buttons … Favoritenfunktion.“
   Notiz eines Ablaufs löscht oder verschiebt, lässt dessen Grenze stehen (sie liegt im
   Messlauf, `_grenzen`, nicht in der Notiz). Das Takt-Paar eines Atemtakts („Takt …: Start“)
   steht weiter neben „Planke: Start“ — es ist Teil des Vertrags §15.
+
+## 9. Abschnitte ergeben sich aus den Notizen — auch die eines Ablaufs (Ben, 1.12.2026, P237)
+
+Ben: „die Abschnitte sollen eine Sonderfunktion der Notizen sein, d.h. die Abschnitte ergeben
+sich aus den Notizen. Abschnitte sind eine handlichere Umgebung um diese Notizen zu
+bearbeiten“ — und zum Editor: „Gleiche die Live-Messung an den nachträglichen Edit bei
+Messungen … Startzeit muss als Messzeitpunkt und Uhrzeit und das Ende zusätzlich als Länge
+benannt sein können.“ Skizzen: https://claude.ai/artifact/5CaTj2zgUvhBhVRoRFJojX.
+
+**Das Modell.** Was §7 für eigene Abschnitte festlegte, gilt jetzt für alle: Ein Abschnitt
+ist, was die Notizen ergeben — live, beim Speichern und in der Aufzeichnung dieselbe Rechnung
+(`core.ablauf_abschnitte.stuecke`). Es gibt keine Grenze mehr ohne Notiz (`Messlauf._grenzen`
+entfällt), und das Sidecar wird nur noch aus den Notizen geschrieben (für praxis_gui).
+
+- **Ketten eines Ablaufs** (Timer, Übung, Einheit, Workout, km): je Spur der Marke eine Kette;
+  jede Notiz, die einen Abschnitt beginnt, beendet den vorigen, eine Ende-Notiz („Planke:
+  Ende“, „Timer fertig“, „Timer angehalten“) beendet nur. Der Name kommt aus dem **Text**:
+  „Planke: Start“ → „Planke“, „Timer „H“: Halten (Runde 1/3)“ → „Halten (Runde 1/3)“; ein
+  „weiter“ setzt den angehaltenen Abschnitt unter seinem Namen fort; ein km-Abschnitt heißt
+  nach seinem Ende („km 1“ beginnt „km 2“).
+- **Eine Notiz je Augenblick — Variante A** (Ben, 1.12.2026: „Mach A“): Beginnt die Uhr einer
+  Übung (oder einer Einheit mit Klammer) mit ihr, nennt die Start-Notiz den ersten Abschnitt
+  der Uhr sichtbar mit: **„Planke: Start · Halten (Runde 1/3)“**. Die Stoppuhr nennt sich
+  nicht — ihr Abschnitt deckte sich mit dem der Übung und entfällt. Das Ende der Uhr in der
+  Übung bleibt ohne Notiz: „Planke: Ende“ (jede Ende-Notiz derselben Einheit) beendet sie.
+  Läuft eine Uhr vor der Übung aus, reicht ihr letzter Abschnitt darum bis „Planke: Ende“.
+- **Strecke:** Der erste Kilometer beginnt an der Start-Notiz der Einheit, ohne sie am Anfang
+  der Messung; der letzte endet an ihrer Ende-Notiz oder am Ende der Messung — keine neue
+  Notiz.
+- **Leistungen** (`person/leistung`): Der erste Satz einer Einheit ohne „‹Übung›: Start“
+  beginnt ihren Abschnitt, „‹Übung›: fertig“ (`person/abschluss`) beendet ihn.
+- **„Aus Notizen …“** macht gewählte Notizen zu einer **Kette** (Marke `person/kette`,
+  Spur `kette`): jede beginnt einen Abschnitt, benannt nach ihr, bis zur nächsten; „Timer
+  fertig“ beendet nur. Vorher entstanden dort Abschnitte nur im Sidecar.
+- **Kennung:** Ein Abschnitt einer Kette heißt im Sidecar nach Spur und Stelle in der Kette
+  (`seg-` und acht Zeichen, immer gleich gerechnet) — live, gespeichert und geöffnet dieselbe.
+  Eigene Abschnitte behalten ihre Kennung aus der Marke.
+
+**Bearbeiten heißt Notizen bearbeiten** (live wie in der Aufzeichnung, jeder Abschnitt):
+
+- Anfang/Ende verschieben = die Notiz verschieben, die ihn beginnt bzw. beendet. In einer
+  Kette ist das Ende eines Abschnitts der Anfang des nächsten — er rückt mit; eine Notiz, die
+  zwei Abschnitte begrenzt („Planke: Start · Halten …“), rückt für beide.
+- Umbenennen = den Text ändern: „Planke: Start“ und „Planke: Ende“ zusammen, beim Zusatz nur
+  der Teil hinter „·“, beim Timer die Notiz. Nicht umbenennbar: km-Abschnitte (sie heißen
+  nach dem Kilometer), das Stück nach „weiter“, der Abschnitt einer Leistung.
+- Löschen nimmt die Notizen, die nur ihn begrenzen (wie §8); begrenzt eine auch einen
+  anderen, bleibt sie und verliert nur seinen Teil (aus „Planke: Start · Halten …“ wird
+  „Halten (Runde 1/3)“ der Uhr). Ein Zusatz-Abschnitt löschen streicht nur den Zusatz.
+
+**Der Editor** (eine Komponente für live und Aufzeichnung, das Blatt „Abschnitt“ geht darin
+auf — P237 (a)): Name (Namenwahl), **Anfang** als Messzeit und Uhrzeit, **Ende** als
+Messzeit, Uhrzeit und **Länge**; jeder Wert antippen und eintippen. Gewählt ist **Anfang,
+Ende oder Dauer** (P237 (c)): Tippen und Ziehen in der Kurve und die Schritte bewegen die
+gewählte Grenze; mit „Dauer“ rückt der ganze Abschnitt, die Länge bleibt. Schritte in einer
+Zeile −1 min · −10 s · −1 s · +1 s · +10 s · +1 min, auch auf schmalen Handys (Zahl groß,
+Einheit darunter, P237 (d)). „+“ öffnet denselben Editor für einen neuen eigenen Abschnitt.
+
+**Messungen von früher** (beim Öffnen, `core.ablauf_abschnitte.nachziehen`, einmal und
+schreibend wie `nachtragen`):
+
+- Das Sidecar-Segment einer stillen Uhr am Anfang einer Übung bekommt seinen Zusatz an der
+  Start-Notiz; die stille Stoppuhr (deckungsgleich mit der Übung) entfällt.
+- Segmente, deren Anfang auf einer Notiz ohne Marke mit ihrem Namen liegt („Aus Notizen …“,
+  Timer ohne Einheit), machen diese Notizen zur Kette.
+- Ein Abschnitt eines Ablaufs, den man nur im Sidecar verschoben hatte, gibt seine Lage an
+  die Notizen (gleicher Name, gleiche Zahl; nie über eine Notiz, die noch etwas anderes
+  begrenzt). Einer, den man vor dem 19.11. gelöscht hatte (Notizen da, Segment weg), behält
+  seine Notizen, aber sie ergeben nichts mehr (die Marke verliert ihre Spur).
+- Was dann noch im Sidecar steht und keiner Notiz entspricht, bekommt wie bisher sein
+  Notizpaar (`grenznotizen`).

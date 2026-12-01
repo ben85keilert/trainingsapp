@@ -73,9 +73,9 @@ async def test_hrv_laeuft_schon_timer_startet_auf_die_sekunde(aufbau) -> None:
     rec = laden(ergebnis.pfad)
     wand = {x["text"]: x["t_wall_s"] for x in rec.ereignisse}
     # Der erste Abschnitt fällt mit „Intervalle: Start“ zusammen — keine zweite Marke (Ben,
-    # 19.11.2026); seine Grenze bleibt auf der Timer-Spur
+    # 19.11.2026); die Start-Notiz nennt ihn (Variante A, Ben 1.12.2026)
     assert wand == {
-        "Intervalle: Start": 60.0,
+        "Intervalle: Start · Belastung (Runde 1/2)": 60.0,
         "Pause (Runde 1/2)": 90.0,
         "Belastung (Runde 2/2)": 105.0,
         "Pause (Runde 2/2)": 135.0,
@@ -183,8 +183,9 @@ async def test_kurze_abschnitte_bekommen_keine_marke(aufbau) -> None:
     rec = laden(lauf.aufnahme_stoppen(tmp_path).pfad)
     texte = [x["text"] for x in rec.ereignisse]
     # Die HRV lief schon vor der Einheit — darum Start und Ende der Einheit als eigene Spur;
-    # was der Timer im selben Augenblick meldet, bekommt keine zweite Marke (Ben, 19.11.2026)
-    assert texte == ["x: Start", "C", "x: Ende"]
+    # was der Timer im selben Augenblick meldet, bekommt keine zweite Marke (Ben, 19.11.2026),
+    # die Start-Notiz nennt es (Variante A, Ben 1.12.2026)
+    assert texte == ["x: Start · A", "C", "x: Ende"]
     # Die Zeitleiste behält alles
     assert [x.daten.get("name") for x in repo.ereignisse(e.id) if x.art == "abschnitt"] == [
         "A",
@@ -213,7 +214,7 @@ async def test_pause_beendet_den_abschnitt_weiter_setzt_ihn_fort(aufbau) -> None
     rec = laden(ergebnis.pfad)
     wand = [(x["text"], x["t_wall_s"]) for x in rec.ereignisse]
     assert wand == [
-        ("x: Start", 5.0),  # „Timer „P“: Halten“ im selben Augenblick bleibt still
+        ("x: Start · Halten", 5.0),  # der Timer im selben Augenblick: als Zusatz
         ("Timer angehalten", 25.0),
         ("weiter: Halten", 45.0),
         ("Timer fertig", 85.0),
@@ -496,7 +497,7 @@ async def test_abgebrochene_uebung_nimmt_ihre_marken_mit(aufbau) -> None:
     e.ende_mit_timer = True
     e.starten()
     await _sekunden(uhr, gurt, 40, e)
-    assert any(x["text"] == "Planke: Start" for x in lauf.ereignisse())
+    assert any(x["text"].startswith("Planke: Start") for x in lauf.ereignisse())
     assert any(a.name == "Planke" for a in lauf.abschnitte())
     timer.abbrechen()
     await _sekunden(uhr, gurt, 2, e)
@@ -504,7 +505,7 @@ async def test_abgebrochene_uebung_nimmt_ihre_marken_mit(aufbau) -> None:
     await e.abschliessen()
 
     texte = [x["text"] for x in lauf.ereignisse()]
-    assert "eigene Notiz" in texte and "Vorher: Start" in texte
+    assert "eigene Notiz" in texte and "Vorher: Start · Belastung (Runde 1/2)" in texte
     assert not any("Planke" in t for t in texte)
     assert all((x.get("marke") or {}).get("einheit") != e.id for x in lauf.ereignisse())
     assert not any(a.name == "Planke" for a in lauf.abschnitte())
@@ -532,4 +533,4 @@ async def test_fertige_uebung_behaelt_ihre_marken(aufbau) -> None:
     assert e.zustand is Zustand.BEENDET
     await e.abschliessen()
     texte = [x["text"] for x in lauf.ereignisse()]
-    assert "Planke: Start" in texte and "Planke: Ende" in texte
+    assert "Planke: Start · Belastung (Runde 1/2)" in texte and "Planke: Ende" in texte

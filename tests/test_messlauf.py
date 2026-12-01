@@ -136,7 +136,7 @@ async def _abgestuerzt(tmp_path, *, subject_id: str | None = "p1") -> tuple[Mess
     lauf.aufnahme_starten()
     while lauf.aufnahme_dauer_s() < 10:
         await asyncio.sleep(0.01)
-    lauf.abschnitt_markieren("Ruhe beginnt", name="Ruhe")
+    lauf.abschnitt_markieren("Ruhe", name="Ruhe")
     while lauf.aufnahme_dauer_s() < 40:
         await asyncio.sleep(0.01)
     await lauf.trennen()
@@ -224,7 +224,7 @@ async def test_backup_jetzt_sichert_sofort(tmp_path) -> None:
     backups = list(tmp_path.rglob(".backup_*.json"))
     assert len(backups) == 1
     doc = json.loads(backups[0].read_text(encoding="utf-8"))
-    assert doc["_wiederherstellung"] == {"subject_id": "p1", "grenzen": []}
+    assert doc["_wiederherstellung"] == {"subject_id": "p1"}
     journal = backups[0].with_name(backups[0].name + "l")  # die Schläge im Journal (28.10.)
     assert len(journal.read_text(encoding="utf-8").splitlines()) == len(lauf.aufnahme.beats)
     await lauf.trennen()
@@ -330,7 +330,8 @@ async def test_spuren_schneiden_einander_nicht(tmp_path) -> None:
         return lauf.start_mono + sekunde
 
     await _bis(lauf, 10)
-    lauf.abschnitt_markieren("km 1", name="km 1", spur="km", als_notiz=False, bei=bei(10))
+    start = {"quelle": "gps", "art": "start", "spur": "km"}
+    lauf.abschnitt_markieren("km 1", name="km 1", spur="km", marke=start, als_notiz=False)
     await _bis(lauf, 20)
     lauf.abschnitt_markieren("Belastung", name="Belastung", bei=bei(20))
     await _bis(lauf, 50)
@@ -338,7 +339,8 @@ async def test_spuren_schneiden_einander_nicht(tmp_path) -> None:
     await _bis(lauf, 80)
     lauf.abschnitt_markieren("Timer fertig", name="", ende=True, bei=bei(80))
     await _bis(lauf, 100)
-    lauf.abschnitt_markieren("Ende", name="", ende=True, spur="km", als_notiz=False, bei=bei(100))
+    ende = {"quelle": "gps", "art": "ende", "spur": "km"}
+    lauf.abschnitt_markieren("Ende", name="", ende=True, spur="km", marke=ende, als_notiz=False)
     await _bis(lauf, 110)
     ergebnis = lauf.aufnahme_stoppen(tmp_path)
     await lauf.trennen()
@@ -354,12 +356,15 @@ async def test_spuren_schneiden_einander_nicht(tmp_path) -> None:
     assert set(spannen) == {"km 1", "Belastung", "km 2"}
     # „km 2“ beginnt bei 50 s — die Belastung läuft trotzdem bis 80 s
     assert spannen["Belastung"] == (pytest.approx(20, abs=3), pytest.approx(80, abs=3))
-    assert spannen["km 1"] == (pytest.approx(10, abs=3), pytest.approx(50, abs=3))
-    assert spannen["km 2"][1] == pytest.approx(100, abs=3)
+    # Ohne Notiz am Anfang (Ben, 1.12.2026, §9): der erste Kilometer ab dem Anfang der Messung,
+    # der letzte bis zu ihrem Ende — stille Grenzen gibt es nicht mehr
+    assert spannen["km 1"] == (pytest.approx(0, abs=3), pytest.approx(50, abs=3))
+    assert spannen["km 2"][1] == pytest.approx(110, abs=5)
 
 
-async def test_backup_traegt_alle_spuren(tmp_path) -> None:
-    """Die Spur des Timers steht wie bisher unter ``grenzen``, die anderen unter ``spuren``."""
+async def test_backup_abschnitte_aus_den_notizen(tmp_path) -> None:
+    """Das Backup führt keine Grenzen mehr mit (Ben, 1.12.2026, §9): Die Wiederherstellung
+    rechnet die Abschnitte aus den Notizen — eine stille Grenze ergibt nichts."""
     from hrv_core.ausschnitte import zusatz_lesen
 
     from trainingsapp.devices.messlauf import backup_wiederherstellen
@@ -375,12 +380,11 @@ async def test_backup_traegt_alle_spuren(tmp_path) -> None:
 
     backup = next(tmp_path.rglob(".backup_*.json"))
     zusatz = json.loads(backup.read_text(encoding="utf-8"))["_wiederherstellung"]
-    assert [g[1] for g in zusatz["grenzen"]] == ["Ruhe"]
-    assert [g[1] for g in zusatz["spuren"]["km"]] == ["km 1"]
+    assert "grenzen" not in zusatz and "spuren" not in zusatz
     ergebnis = backup_wiederherstellen(backup)
     assert ergebnis is not None
     _, teile = zusatz_lesen(ergebnis.pfad, float)
-    assert {a.name for a in teile} == {"Ruhe", "km 1"}
+    assert {a.name for a in teile} == {"Ruhe"}
 
 
 async def test_aufnahme_mit_vorgegebenem_nullpunkt_und_dateiname(tmp_path) -> None:

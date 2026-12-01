@@ -9,13 +9,15 @@ Beobachter, dass es Neues gibt. Er rechnet nichts selbst — das tun `hrv_core`
 
 Bleibt ein Backup liegen (Akku leer, Absturz), macht `backup_wiederherstellen`
 daraus beim nächsten Start die Messdatei, die „Stopp & speichern" geschrieben
-hätte — mit Profil und Timer-Abschnitten, die das Backup dafür mitführt.
+hätte — mit Profil; die Abschnitte stehen in den Notizen.
 
 **Abschnitte je Spur** (Ben, 17.10.2026): Timer, Kilometer, Übungen und die
 Einheit (`devices.einheit`) haben jede ihre Spur — eine km-Grenze schneidet
-keinen Timer-Abschnitt (`hrv_core.ausschnitte.spuren_speichern`). Automatische
-Notizen tragen eine `marke` (Vertrag §4), und eine Einheit gibt den genauen
-Zeitpunkt (`bei`) und beim gemeinsamen Start den Nullpunkt der Aufnahme vor.
+keinen Timer-Abschnitt. Automatische Notizen tragen eine `marke` (Vertrag §4), und
+eine Einheit gibt den genauen Zeitpunkt (`bei`) und beim gemeinsamen Start den
+Nullpunkt der Aufnahme vor. **Die Abschnitte ergeben sich aus den Notizen** (Ben,
+1.12.2026, `core.ablauf_abschnitte`): live, beim Speichern (Sidecar) und in der
+Aufzeichnung dieselbe Rechnung — keine Grenze ohne Notiz.
 
 **Diagnosemodus** (Ben, 4.11.2026, `docs/plan_diagnosemodus.md`): `diagnose_starten`
 hängt an die laufende Aufnahme einen Rohmitschnitt (``mitschnitt-v1``, Vertrag §14) — neben
@@ -64,12 +66,7 @@ import numpy as np
 from hrv_core import mitschnitt as mt
 from hrv_core.atem import QUELLE_SENSOR, QUELLE_TAKT, AtemSammler, atem_journal_pfad, atem_pfad
 from hrv_core.aufnahme import Aufnahme, backup_entfernen, backup_lesen
-from hrv_core.ausschnitte import (
-    Abschnitt,
-    aus_grenzen,
-    grenze_aus_notiz,
-    spuren_speichern,
-)
+from hrv_core.ausschnitte import Abschnitt
 from hrv_core.constants import malik_threshold
 from hrv_core.ekg import EkgSammler, ekg_journal_pfad, ekg_pfad
 from hrv_core.ereignisse import Zeitbezug, anker_aus_wand, notiz, sortiert
@@ -89,7 +86,9 @@ from hrv_core.zeitachse import Kontinuitaetsuhr
 from hrv_core.zusammenfuegen import zieldatei, zusammenfuegen
 
 from ..config import app_version
+from ..core import ablauf_abschnitte
 from ..core import abschnitte as eigene_abschnitte
+from ..core.ablauf_abschnitte import sidecar_schreiben
 from ..core.atem_protokoll import SPUR_ATEMTAKT, feld_lesen, kopffeld_schreiben
 from ..core.diagnose import kontext_aus_notizen as diagnose_marken_kontext
 from ..core.diagnose import kontext_zeile as diagnose_kontext
@@ -99,6 +98,11 @@ from ..core.hrv_export import diagnose_pfad, diagnose_text
 from .base import DeviceStatus, EkgPaket, HeartRateSource, Messwert, PpiPaket, Verbindung
 from .mitschnitt import MitschnittTransport
 from .profiles import GeraeteProfil, profil_fuer_namen
+
+#: Notizen, an die der erste Abschnitt einer Uhr als Zusatz kommt („Planke: Start · …“)
+_BEGINNT_MIT = frozenset({("plan", "uebung_start"), ("einheit", "start"), ("plan", "start")})
+#: So nah an der Start-Notiz gilt der Anfang der Uhr als derselbe Augenblick (s)
+_ZUSATZ_TOLERANZ_S = 1.0
 
 #: Abstand der Zustandsproben im Diagnosemodus (s)
 PROBE_S = 30.0
@@ -348,7 +352,7 @@ def backup_wiederherstellen(backup: Path) -> Gespeichert | None:
     """Aus einem liegengebliebenen Crash-Backup die Messdatei machen.
 
     Schreibt ``sensor_<Start>.json`` neben das Backup (derselbe Zeitstempel,
-    `Recording.dateiname`), trägt die Abschnittsgrenzen des Timers ins Sidecar
+    `Recording.dateiname`), trägt die Abschnitte aus den Notizen ins Sidecar
     und löscht das Backup erst danach. Liegt die Messdatei schon da (Speichern
     lief durch, nur das Aufräumen nicht), bleibt sie unangetastet. Ein Backup
     ohne einen einzigen Schlag wird gelöscht — ``None``, wie bei
@@ -374,11 +378,9 @@ def backup_wiederherstellen(backup: Path) -> Gespeichert | None:
         if (atmung := feld_lesen(zusatz)) is not None:
             with contextlib.suppress(OSError, ValueError):
                 kopffeld_schreiben(pfad, atmung)
-        spuren = _spuren_lesen(zusatz)
-        spuren.update(eigene_abschnitte.grenzen_aus_notizen(rec.ereignisse))
-        if spuren:  # Abschnitte je Spur — scheitert das, bleibt die Messung
-            with contextlib.suppress(OSError, ValueError, TypeError):
-                spuren_speichern(pfad, rec, spuren)
+        # Die Abschnitte ergeben sich aus den Notizen (§9) — scheitert das, bleibt die Messung
+        with contextlib.suppress(OSError, ValueError, TypeError):
+            sidecar_schreiben(pfad, rec)
     # Das EKG-Journal (Rohsignal auf Wunsch) wird zum Beiwerk neben der Messdatei
     journal = ekg_journal_pfad(backup)
     if journal.exists():
@@ -434,35 +436,6 @@ def _schon_gespeichert(rec: Recording, pfad: Path) -> Path | None:
         if [b.rr_ms for b in datei.beats[: len(rr)]] == rr:
             return kandidat
     return None
-
-
-def _spuren_lesen(zusatz: dict[str, Any]) -> dict[str, list[tuple[dict, str, bool]]]:
-    """Abschnittsgrenzen aus dem Backup: ``grenzen`` ist die Spur des Timers (wie bisher),
-    ``spuren`` alle anderen (seit 17.10.2026). Was nicht passt, fällt einzeln weg.
-
-    >>> n = {"beat_index": 3}
-    >>> s = _spuren_lesen({"grenzen": [[n, "A", False]], "spuren": {"km": [[n, "km 1", 0], 7]}})
-    >>> {k: [g[1:] for g in v] for k, v in s.items()}
-    {'timer': [('A', False)], 'km': [('km 1', False)]}
-    """
-    roh: dict[str, Any] = {}
-    if isinstance(zusatz.get("grenzen"), list):
-        roh[SPUR_TIMER] = zusatz["grenzen"]
-    weitere = zusatz.get("spuren")
-    if isinstance(weitere, dict):
-        for spur, liste in weitere.items():
-            if isinstance(liste, list) and spur != SPUR_TIMER:
-                roh[str(spur)] = liste
-    spuren: dict[str, list[tuple[dict, str, bool]]] = {}
-    for spur, liste in roh.items():
-        grenzen: list[tuple[dict, str, bool]] = []
-        for g in liste:
-            with contextlib.suppress(TypeError, ValueError):
-                n, name, ende = g
-                grenzen.append((dict(n), str(name), bool(ende)))
-        if grenzen:
-            spuren[spur] = grenzen
-    return spuren
 
 
 def _an_den_anfang(e: dict, start_utc: datetime | None) -> dict:
@@ -658,9 +631,6 @@ class Messlauf:
         #: solange kommt kein Schlag und kein Backup mehr in die Aufnahme, und ein
         #: zweiter Stopp speichert sie nicht noch einmal
         self._wird_gespeichert = False
-        #: Abschnittsgrenzen der laufenden Aufnahme je Spur (Timer, km, Übung, Einheit):
-        #: (Notiz, Name, Ende?) — jede Spur teilt nur sich selbst (`spuren_speichern`)
-        self._grenzen: dict[str, list[tuple[dict, str, bool]]] = {}
         #: Zwischenstände der laufenden Aufnahme (`aufnahme_zwischenstand_async`)
         self._zwischen: list[_Zwischenstand] = []
         #: Ein Zwischenstand wird gerade geschrieben (H90) — ein zweiter Aufruf (Doppeltipp,
@@ -928,7 +898,6 @@ class Messlauf:
         self.ekg = None
         self.atem = None
         self._takt_notiz_offen = False
-        self._grenzen = {}
         self._letztes_backup = start
         self.live.leeren()
         self._live_pakete, self._live_rr = 0, False
@@ -1141,32 +1110,57 @@ class Messlauf:
         als_notiz: bool = True,
         uebungen: Sequence[str] | None = None,
     ) -> dict | None:
-        """Wie `notiz_hinzufuegen` — und die Notiz wird beim Speichern eine Abschnittsgrenze.
+        """Eine Notiz, die einen Abschnitt eines Ablaufs beginnt oder beendet — die
+        Abschnitte ergeben sich aus den Notizen (Ben, 1.12.2026; `core.ablauf_abschnitte`).
 
-        Für den Timer: Seine Abschnitte werden Abschnitte der Messung (Sidecar wie
-        praxis_gui, `ausschnitte.spuren_speichern`) — danach unabhängig von den
-        Notizen verschieb- und löschbar. ``ende``: beendet nur den letzten.
-        ``spur``: Jede Spur (Timer, km, Übung, Einheit) teilt nur sich selbst.
-        ``als_notiz=False``: eine stille Grenze ohne Notiz (etwa das Ende einer Spur).
+        Ohne ``marke`` bekommt sie die des Timers (Spur ``spur``), damit sie eine Kette teilt.
+        ``als_notiz=False`` (eine Marke je Augenblick, `core.einheit.in_uebung`): Der erste
+        Abschnitt einer Uhr, der mit der Übung beginnt, kommt als **Zusatz** an deren
+        Start-Notiz — „Planke: Start · Halten (Runde 1/3)“ (Variante A); die Stoppuhr nennt
+        sich nicht (ihr Abschnitt deckte sich mit der Übung), ein stilles Ende braucht nichts
+        („Planke: Ende“ beendet die Uhr). Zurück kommt die Notiz, die die Grenze trägt.
         """
         if self.aufnahme is None:
             return None
+        if marke is None:
+            if not als_notiz:  # eine stille Grenze ohne Marke: Die Notizen ergeben nichts
+                return self._notiz_bauen(text, vor_s, bei=bei, marke=None, uebungen=uebungen)
+            marke = {"quelle": "timer", "art": "ende" if ende else "abschnitt", "spur": spur}
+            if not ende and name:
+                marke["name"] = name
         if als_notiz:
-            eintrag = self.notiz_hinzufuegen(text, vor_s, bei=bei, marke=marke, uebungen=uebungen)
-        else:
-            eintrag = self._notiz_bauen(text, vor_s, bei=bei, marke=marke, uebungen=uebungen)
-        if eintrag is not None:
-            self._grenzen.setdefault(spur, []).append((eintrag, name, ende))
-        return eintrag
+            return self.notiz_hinzufuegen(text, vor_s, bei=bei, marke=marke, uebungen=uebungen)
+        eintrag = self._notiz_bauen(text, vor_s, bei=bei, marke=marke, uebungen=uebungen)
+        if ende or marke.get("art") != "abschnitt" or marke.get("quelle") != "timer":
+            return eintrag  # stilles Ende, Anfang einer Strecke: die Notizen ergeben es
+        if marke.get("profil") == "stoppuhr":
+            return eintrag
+        zb = self.notiz_zeitbezug()
+        x = zb.x(eintrag)
+        einheit = marke.get("einheit")
+        for e in reversed(self.aufnahme.ereignisse):
+            m = e.get("marke")
+            if not isinstance(m, Mapping) or (m.get("quelle"), m.get("art")) not in _BEGINNT_MIT:
+                continue
+            if m.get("einheit") != einheit:
+                continue
+            xe = zb.x(e)
+            geteilt = ablauf_abschnitte.start_teilen(str(e.get("text") or ""))
+            if xe is None or x is None or abs(xe - x) > _ZUSATZ_TOLERANZ_S or geteilt is None:
+                continue
+            e["text"] = ablauf_abschnitte.start_text(geteilt[0], name)
+            return e
+        # Keine Start-Notiz in diesem Augenblick: dann eine eigene Notiz, nie eine stille Grenze
+        return self.notiz_hinzufuegen(text, vor_s, bei=bei, marke=marke, uebungen=uebungen)
 
     def einheit_entfernen(self, einheit_id: str) -> int:
         """Was eine Einheit in die laufende Aufnahme schrieb, wieder herausnehmen: ihre
-        Notizen und ihre Abschnittsgrenzen (``marke.einheit``, `core.einheit.projektion`).
+        Notizen — und damit ihre Abschnitte (``marke.einheit``, `core.einheit.projektion`).
 
         Ben, 1.12.2026: Eine abgebrochene Übung oder Stoppuhr ließ ihre Marke („Planke:
         Start“) als Notizleiche in der Messung zurück — mit dem Abbruch geht sie mit
-        (`devices.einheit.Einheitslauf.beenden`). Andere Notizen und Grenzen bleiben. Gibt die
-        Zahl der entfernten Notizen und Grenzen zurück; ohne Aufnahme ``0``. Im Mitschnitt des
+        (`devices.einheit.Einheitslauf.beenden`). Andere Notizen bleiben. Gibt die Zahl der
+        entfernten Notizen zurück; ohne Aufnahme ``0``. Im Mitschnitt des
         Diagnosemodus bleibt der Kontext stehen — er ist das Protokoll dessen, was geschah."""
         if self.aufnahme is None or not einheit_id:
             return 0
@@ -1180,11 +1174,6 @@ class Messlauf:
         weg = len(vorher) - len(bleiben)
         if weg:
             self.aufnahme.ereignisse = bleiben
-        for spur, grenzen in list(self._grenzen.items()):
-            rest = [g for g in grenzen if not von_ihr(g[0])]
-            # Eine Grenze mit Notiz ist schon oben gezählt — sie ist dasselbe Objekt
-            weg += sum(1 for g in grenzen if von_ihr(g[0]) and not any(g[0] is e for e in vorher))
-            self._grenzen[spur] = rest
         return weg
 
     # -- Eigene Abschnitte der Person (Ben, 27.10.2026; `core.abschnitte`) -------------
@@ -1287,24 +1276,83 @@ class Messlauf:
         return vorher
 
     def abschnitte(self) -> list[Abschnitt]:
-        """Die Abschnitte der laufenden Aufnahme auf der Live-Achse: die der Abläufe aus
-        ihren Grenzen (Timer, Übung, km — wie sie das Sidecar beim Speichern bekommt) und
-        die eigenen aus den Notizpaaren; ein laufender reicht bis jetzt."""
+        """Die Abschnitte der laufenden Aufnahme auf der Live-Achse — wie die Notizen sie
+        ergeben (`core.ablauf_abschnitte`, dieselbe Rechnung wie beim Speichern und in der
+        Aufzeichnung); ein laufender reicht bis jetzt."""
+        return [st.abschnitt for st in self.stuecke()]
+
+    def stuecke(self) -> list[ablauf_abschnitte.Stueck]:
+        """Wie `abschnitte`, mit den Notizen, die jeden begrenzen (für den Editor)."""
         if self.aufnahme is None:
             return []
         zb = self.notiz_zeitbezug()
-        jetzt = self.jetzt_s()
-        teile: list[Abschnitt] = []
-        for grenzen in self._grenzen.values():
-            punkte = [
-                grenze_aus_notiz(x, eintrag, name, schluss)
-                for eintrag, name, schluss in grenzen
-                if (x := zb.x(eintrag)) is not None
-            ]
-            teile.extend(aus_grenzen(punkte, 0.0, jetzt))
-        teile.extend(eigene_abschnitte.paare(self.aufnahme.ereignisse, zb.x, jetzt, laufend=True))
-        teile.sort(key=lambda a: (a.von_s, a.bis_s))
-        return teile
+        return ablauf_abschnitte.stuecke(
+            self.aufnahme.ereignisse, zb.x, self.jetzt_s(), laufend=True
+        )
+
+    def stueck_aendern(
+        self,
+        kennung: str,
+        *,
+        name: str | None = None,
+        von_s: float | None = None,
+        bis_s: float | None = None,
+        kopf_s: float | None = None,
+        endteil_s: float | None = None,
+    ) -> bool:
+        """Einen Abschnitt live ändern — jeden, auch einen eines Ablaufs (Ben, 1.12.2026):
+        seine Notizen rücken, heißen neu, tragen Kopf und Endteil (`core.ablauf_abschnitte`).
+        Eigene Abschnitte gehen über `abschnitt_setzen`. ``False``: Es gibt ihn nicht."""
+        if self.aufnahme is None:
+            return False
+        st = ablauf_abschnitte.stueck_von(self.stuecke(), kennung)
+        if st is None:
+            return False
+        a = st.abschnitt
+        if st.eigen:
+            laeuft = (
+                eigene_abschnitte.laufende_kennung(self.ereignisse(), self.notiz_zeitbezug().x)
+                == kennung
+            )
+            self.abschnitt_setzen(
+                kennung,
+                a.name if name is None else name,
+                a.von_s if von_s is None else von_s,
+                None if laeuft and bis_s is None else (a.bis_s if bis_s is None else bis_s),
+                kopf_s=a.kopf_s if kopf_s is None else kopf_s,
+                endteil_s=a.endteil_s if endteil_s is None else endteil_s,
+            )
+            return True
+        zb = self.notiz_zeitbezug()
+        anfang, jetzt = float(zb.wand_versatz or 0.0), self.jetzt_s()
+        liste = self.ereignisse()
+        if von_s is not None or bis_s is not None:
+            von = min(max(a.von_s if von_s is None else von_s, anfang), jetzt)
+            bis = None if bis_s is None else min(max(bis_s, von), jetzt)
+            liste = ablauf_abschnitte.verschieben(liste, st, von, bis, zb)
+        if kopf_s is not None or endteil_s is not None:
+            liste = ablauf_abschnitte.raender_setzen(
+                liste,
+                st,
+                a.kopf_s if kopf_s is None else kopf_s,
+                a.endteil_s if endteil_s is None else endteil_s,
+            )
+        if name is not None and name.strip() and name.strip() != a.name:
+            # Nach dem Verschieben neu suchen: die Stellen in der Liste bleiben dieselben
+            liste = ablauf_abschnitte.umbenennen(liste, st, name, zb)
+        self.ereignisse_setzen(sortiert(liste, self.aufnahme.beats))
+        return True
+
+    def stueck_loeschen(self, kennung: str) -> list[dict] | None:
+        """Einen Abschnitt löschen — jeden; seine Notizen gehen mit, soweit sie nur ihn
+        begrenzen (`core.ablauf_abschnitte.entfernen`). Gibt die Notizen von vorher zurück
+        (für „Rückgängig“: `ereignisse_setzen`); ``None``, wenn es ihn nicht gibt."""
+        st = ablauf_abschnitte.stueck_von(self.stuecke(), kennung)
+        if st is None:
+            return None
+        vorher = self.ereignisse()
+        self.ereignisse_setzen(ablauf_abschnitte.entfernen(vorher, st))
+        return vorher
 
     def nur_puls(self) -> bool:
         """Sendet das Gerät nur die Herzfrequenz (bpm), keine Intervalle von Schlag zu Schlag?
@@ -1376,14 +1424,8 @@ class Messlauf:
 
     def _zusatz(self) -> dict[str, object]:
         """Was das Backup über die Datei hinaus braucht (`backup_wiederherstellen`)."""
-        zusatz: dict[str, object] = {
-            "subject_id": self.subject_id,
-            # Die Spur des Timers wie bisher — so lesen auch ältere Stände sie
-            "grenzen": [list(g) for g in self._grenzen.get(SPUR_TIMER, [])],
-        }
-        andere = {s: [list(g) for g in gs] for s, gs in self._grenzen.items() if s != SPUR_TIMER}
-        if any(andere.values()):
-            zusatz["spuren"] = {s: gs for s, gs in andere.items() if gs}
+        # Die Abschnitte stehen in den Notizen (§9) — das Backup braucht keine Grenzen mehr
+        zusatz: dict[str, object] = {"subject_id": self.subject_id}
         # Das Protokollfeld „Atmung“ nach dem Stand von jetzt — so bekommt es auch eine
         # wiederhergestellte Messdatei (`backup_wiederherstellen`), ohne den Katalog
         if (feld := self.atmung_feld(self.aufnahme)) is not None:
@@ -1609,7 +1651,7 @@ class Messlauf:
                 self._zwischen_uebernehmen(aufnahme, gelesen)
             atmung = self.atmung_feld(aufnahme)  # im Loop (der Haken liest den Katalog)
             ergebnis = await asyncio.to_thread(
-                self._schreiben, aufnahme, basis, None, _LAUFEND, _LAUFEND, _LAUFEND, atmung
+                self._schreiben, aufnahme, basis, False, _LAUFEND, _LAUFEND, _LAUFEND, atmung
             )
         except BaseException:
             self._stopp_beenden(gespeichert=False)
@@ -1642,8 +1684,6 @@ class Messlauf:
             return None
         # Alles, was der Thread braucht, hier im Loop kopieren — er liest ``self`` nicht
         rec = replace(aufnahme.recording(), ecg_aufzeichnung=False)
-        spuren = {s: list(gs) for s, gs in self._grenzen.items()}
-        spuren.update(eigene_abschnitte.grenzen_aus_notizen(rec.ereignisse))
         atmung = self.atmung_feld(aufnahme)
         dauer_s = aufnahme.dauer_s()
         ordner = self._ordner(basis)
@@ -1658,9 +1698,8 @@ class Messlauf:
             if atmung is not None:
                 with contextlib.suppress(OSError, ValueError):
                     kopffeld_schreiben(pfad, atmung)
-            if any(spuren.values()):
-                with contextlib.suppress(OSError, ValueError):
-                    spuren_speichern(pfad, rec, spuren)
+            with contextlib.suppress(OSError, ValueError):
+                sidecar_schreiben(pfad, rec)
             return replace(_gespeichert(pfad, rec, dauer_s=dauer_s), zwischenstand=True)
 
         self._zwischen_laeuft = True
@@ -1760,7 +1799,6 @@ class Messlauf:
         )
         neu.batterie_prozent = self.status.batterie_prozent
         neu.titel = alt.titel
-        grenzen_alt, self._grenzen = self._grenzen, {}
         # Das EKG bis hier gehört zu Teil 1: sein Sammler geht mit, Teil 2 beginnt mit dem
         # nächsten Rahmen einen neuen (mit eigenem Journal und `ecg_aufzeichnung`) — vorher
         # bekam Teil 1 kein `_ecg.json`, und alles landete neben dem letzten Teil (V4)
@@ -1786,7 +1824,7 @@ class Messlauf:
             self._mitschnitt_oeffnen(mitschnitt_alt.pfad.name)
         atmung_alt = self.atmung_feld(alt)  # im Loop (der Haken liest den Katalog)
         ergebnis = await asyncio.to_thread(
-            self._schreiben, alt, basis, grenzen_alt, ekg_alt, mitschnitt_alt, atem_alt, atmung_alt
+            self._schreiben, alt, basis, True, ekg_alt, mitschnitt_alt, atem_alt, atmung_alt
         )
         return replace(ergebnis, ersetzt=ersetzt)
 
@@ -1828,22 +1866,21 @@ class Messlauf:
             self.mitschnitt = None
             self.diagnose_seit = None
             self._diagnose_wunsch = None  # je Messung (Plan §2.2)
-            self._grenzen = {}
             self._zwischen = []
 
     def _schreiben(
         self,
         aufnahme: Aufnahme,
         basis: Path,
-        grenzen: dict[str, list[tuple[dict, str, bool]]] | None = None,
+        teil: bool = False,
         ekg: EkgSammler | _Laufend | None = _LAUFEND,
         mitschnitt: mt.Schreiber | _Laufend | None = _LAUFEND,
         atem: AtemSammler | _Laufend | None = _LAUFEND,
         atmung: dict[str, Any] | _Laufend | None = _LAUFEND,
     ) -> Gespeichert:
         """Messdatei, Abschnitte je Spur und Diagnoseprotokoll schreiben — liest ``self``
-        nur, darum auch in einem Thread möglich. ``grenzen``: die Spuren dieser Aufnahme
-        (ohne Angabe die laufenden); ``ekg`` und ``atem``: EKG- und Atem-Sammler dieser
+        nur, darum auch in einem Thread möglich. ``teil``: Teil 1 von „Teil speichern“
+        (sein Name war nicht angekündigt); ``ekg`` und ``atem``: EKG- und Atem-Sammler dieser
         Aufnahme (ohne Angabe die laufenden); ``atmung``: das Protokollfeld „Atmung“ (ohne
         Angabe aus dem Haken — die Loop-Aufrufer bestimmen es vorher, `atmung_feld`)."""
         if isinstance(atmung, _Laufend):
@@ -1880,23 +1917,15 @@ class Messlauf:
                     atem_journal_pfad(
                         self._ordner(self._backup_basis) / aufnahme.backup_name()
                     ).unlink(missing_ok=True)
-        if (
-            grenzen is None
-            and self._dateiname_fest is not None
-            and pfad.name != self._dateiname_fest
-        ):
+        if not teil and self._dateiname_fest is not None and pfad.name != self._dateiname_fest:
             logging.getLogger(__name__).warning(
                 "Messdatei heißt %s, angekündigt war %s", pfad.name, self._dateiname_fest
             )
         rec = aufnahme.recording()
-        quelle = self._grenzen if grenzen is None else grenzen
-        spuren = {s: list(gs) for s, gs in quelle.items()}
-        # Eigene Abschnitte der Person: aus ihren Notizpaaren, wie sie jetzt in der
-        # Aufnahme stehen (verschoben, umbenannt, gelöscht — `core.abschnitte`)
-        spuren.update(eigene_abschnitte.grenzen_aus_notizen(rec.ereignisse))
-        if any(spuren.values()):  # Abschnitte je Spur — scheitert das, bleibt die Messung
-            with contextlib.suppress(OSError, ValueError):
-                spuren_speichern(pfad, rec, spuren)
+        # Die Abschnitte aus den Notizen, wie sie jetzt in der Aufnahme stehen (verschoben,
+        # umbenannt, gelöscht — `core.ablauf_abschnitte`); scheitert das, bleibt die Messung
+        with contextlib.suppress(OSError, ValueError):
+            sidecar_schreiben(pfad, rec)
         # Das Verbindungsprotokoll gehört zur Messung: Ohne adb ist es die einzige
         # Spur, warum ein Sensor (Verity Sense) Lücken oder keine Intervalle hatte.
         text = self.diagnose(

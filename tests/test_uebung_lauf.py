@@ -85,7 +85,7 @@ async def test_fertig_heisst_gemacht_mit_haltezeit_je_satz(umgebung) -> None:
     # Die HRV lief weiter und hat die Übung als Abschnitt auf eigener Spur
     assert messlauf.aufnahme is not None
     marken = [x for x in messlauf.aufnahme.ereignisse if x.get("marke", {}).get("spur") == "uebung"]
-    assert [x["text"] for x in marken] == ["Planke: Start", "Planke: Ende"]
+    assert [x["text"] for x in marken] == ["Planke: Start · Halten (Runde 1/3)", "Planke: Ende"]
     # Eine einzelne Übung: „Planke: Start“ / „Planke: Ende“ der Einheit fallen weg (Ben, 19.10.2026)
     assert not any(
         x.get("marke", {}).get("spur") == "einheit" for x in messlauf.aufnahme.ereignisse
@@ -171,8 +171,9 @@ async def test_marken_einer_uebung_nennen_sie_und_den_ablauf(umgebung) -> None:
     notizen = messlauf.aufnahme.ereignisse
     texte = [x["text"] for x in notizen]
     # Der Anfang der Uhr fällt mit „Planke: Start“ zusammen — keine eigene Notiz (Ben,
-    # 26.10.2026), die Startnotiz trägt Profil und Soll; die weiteren Abschnitte bleiben
-    assert texte[:2] == ["Planke: Start", "Pause (Runde 1/3)"]
+    # 26.10.2026), die Startnotiz trägt Profil und Soll und nennt ihn (Variante A, Ben
+    # 1.12.2026); die weiteren Abschnitte bleiben
+    assert texte[:2] == ["Planke: Start · Halten (Runde 1/3)", "Pause (Runde 1/3)"]
     assert "Halten (Runde 1/3)" not in texte and "Halten (Runde 2/3)" in texte
     assert not any(t.startswith("Timer „") for t in texte)
     assert "Timer fertig" not in texte and "Planke: Ende" in texte

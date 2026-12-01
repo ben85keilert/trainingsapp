@@ -67,6 +67,7 @@ from ..core.limits import TICK_S
 from ..core.models import new_id
 from ..core.takt import Takt
 from ..core.timer import Marke, TimerLauf
+from ..core.zaehlen_eintrag import lauf_abgebrochen
 from .base import Verbindung
 from .messlauf import Gespeichert, Messlauf
 from .takt_lauf import TaktNeu, TaktVerfolger, in_die_messung
@@ -1256,6 +1257,7 @@ class Einheitslauf:
         self._aufnehmen([*gesammelt, ende], jetzt)
         # Was jetzt noch wartet, lief kürzer als 5 s — keine Marke (5-s-Regel)
         self._zurueck.clear()
+        self._marken_zuruecknehmen()
         self.zustand = Zustand.BEENDET
         if self.senke is not None and self._kopf_geschrieben and self.zeitbasis is not None:
             try:
@@ -1270,6 +1272,24 @@ class Einheitslauf:
             with contextlib.suppress(Exception):
                 self.beobachter([*gesammelt, ende])
         return [*gesammelt, ende]
+
+    def _marken_zuruecknehmen(self) -> None:
+        """Hat die Person den Lauf abgebrochen (`core.zaehlen_eintrag.lauf_abgebrochen`),
+        nimmt er seine Notizen und Grenzen aus der laufenden Messung wieder mit (Ben,
+        1.12.2026: keine Notizleiche „Planke: Start“) — bei einer Übung, ihrer Uhr, ihrem
+        Zählen und einem Timer oder einer Stoppuhr für sich. Ein Plan-Ablauf (Workout) und ein
+        Training mit Strecke behalten ihre Marken: Dort steht der Abbruch eines Teils neben
+        dem, was schon gemacht ist."""
+        hrv = self.hrv
+        if hrv is None or self.teil("gps") is not None:
+            return
+        plan = self.teil("plan")
+        if plan is not None and not isinstance(plan, UebungBaustein):
+            return
+        if not lauf_abgebrochen(self.ereignisse):
+            return
+        with contextlib.suppress(Exception):  # die Einheit endet trotzdem
+            hrv.messlauf.einheit_entfernen(self.id)
 
     async def abschliessen(self) -> Abschluss:
         """Nach `beenden`: Teile aufräumen, die HRV-Aufnahme speichern, wenn sie mit endet."""

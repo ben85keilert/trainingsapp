@@ -1159,6 +1159,34 @@ class Messlauf:
             self._grenzen.setdefault(spur, []).append((eintrag, name, ende))
         return eintrag
 
+    def einheit_entfernen(self, einheit_id: str) -> int:
+        """Was eine Einheit in die laufende Aufnahme schrieb, wieder herausnehmen: ihre
+        Notizen und ihre Abschnittsgrenzen (``marke.einheit``, `core.einheit.projektion`).
+
+        Ben, 1.12.2026: Eine abgebrochene Übung oder Stoppuhr ließ ihre Marke („Planke:
+        Start“) als Notizleiche in der Messung zurück — mit dem Abbruch geht sie mit
+        (`devices.einheit.Einheitslauf.beenden`). Andere Notizen und Grenzen bleiben. Gibt die
+        Zahl der entfernten Notizen und Grenzen zurück; ohne Aufnahme ``0``. Im Mitschnitt des
+        Diagnosemodus bleibt der Kontext stehen — er ist das Protokoll dessen, was geschah."""
+        if self.aufnahme is None or not einheit_id:
+            return 0
+
+        def von_ihr(e: Mapping[str, Any]) -> bool:
+            marke = e.get("marke")
+            return isinstance(marke, Mapping) and marke.get("einheit") == einheit_id
+
+        vorher = self.aufnahme.ereignisse
+        bleiben = [e for e in vorher if not von_ihr(e)]
+        weg = len(vorher) - len(bleiben)
+        if weg:
+            self.aufnahme.ereignisse = bleiben
+        for spur, grenzen in list(self._grenzen.items()):
+            rest = [g for g in grenzen if not von_ihr(g[0])]
+            # Eine Grenze mit Notiz ist schon oben gezählt — sie ist dasselbe Objekt
+            weg += sum(1 for g in grenzen if von_ihr(g[0]) and not any(g[0] is e for e in vorher))
+            self._grenzen[spur] = rest
+        return weg
+
     # -- Eigene Abschnitte der Person (Ben, 27.10.2026; `core.abschnitte`) -------------
 
     def offener_abschnitt(self) -> tuple[str, str] | None:

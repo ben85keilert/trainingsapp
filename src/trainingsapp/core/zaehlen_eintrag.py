@@ -11,6 +11,8 @@ Wert je Satz, angehängt wie die Haltezeit; ohne Sätze zählt die Summe). Wie
 - `zaehl_ende`, `zaehl_abgebrochen` — ``zaehlen/zaehlen_ende``: eingetragen wird bei
   ``fertig`` und ``abgehakt``, die übrigen Gründe sind **abgebrochen** (der Lauf bleibt unter
   „Läufe heute“ und lässt sich dort eintragen);
+- `lauf_abgebrochen` — hat die Person den ganzen Lauf abgebrochen (Uhr, sonst Zählen, Countdown)?
+  Dann gehen seine Marken aus der laufenden Messung (Ben, 1.12.2026);
 - `zeiten_der_uhr`, `uhr_bis` — die Zeit der Uhr passend zu den Wiederholungen, auch nach
   einem Absturz mitten in einem zählenden Abschnitt (bis zum letzten Zwischenstand);
 - `eingetragen` — welche Teile ``person/eintrag`` schon eingetragen hat (``teil`` = ``uhr``
@@ -31,7 +33,7 @@ from dataclasses import replace
 from typing import Any, Final
 
 from .einheit import Ereignis, ganzzahl_lesen
-from .timer_eintrag import Gelaufen, gelaufene_zeiten
+from .timer_eintrag import Gelaufen, abgebrochen, gelaufene_zeiten
 from .zaehlen import (
     EINGETRAGEN,
     ENDE_ABBRUCH,
@@ -239,6 +241,40 @@ def zaehl_abgebrochen(ereignisse: Iterable[Ereignis]) -> bool:
     return grund is not None and grund not in EINGETRAGEN
 
 
+def lauf_abgebrochen(ereignisse: Iterable[Ereignis]) -> bool:
+    """Hat die Person den Lauf abgebrochen? Dann nimmt er seine Marken aus der laufenden
+    Messung wieder mit (Ben, 1.12.2026: „wird eine Übung abgebrochen, wird auch ihre Notiz
+    mitgelöscht“ — `devices.einheit.Einheitslauf.beenden`).
+
+    Abgebrochen ist: die Uhr mit „Abbrechen“ (sie entscheidet für den ganzen Lauf, wie beim
+    Eintragen — `ui.uebung_lauf.einzutragen`), ohne Uhr das Zählen mit „Abbrechen“
+    (``abbruch``), oder die Einheit noch im Countdown. **Nicht** abgebrochen im Sinn dieser
+    Frage sind „eine andere Übung“ und „ohne Bewegung“: Da lief die Übung, und die Meldung
+    bietet „Eintragen“ an.
+
+    >>> uhr = Ereignis(0.0, "timer", "abschnitt", "Halten", {"name": "Halten"})
+    >>> uhr_ab = Ereignis(9.0, "timer", "ende", "", {"grund": "abgebrochen"})
+    >>> zende = lambda g: Ereignis(9.0, "zaehlen", "zaehlen_ende", "", {"grund": g})
+    >>> lauf_abgebrochen([uhr, uhr_ab]), lauf_abgebrochen([uhr, zende("abbruch")])
+    (True, False)
+    >>> [lauf_abgebrochen([zende(g)]) for g in ("abbruch", "andere_uebung", "fertig")]
+    [True, False, False]
+    >>> lauf_abgebrochen([Ereignis(2.0, "einheit", "ende", "", {"grund": "abgebrochen"})])
+    True
+    >>> lauf_abgebrochen([uhr, Ereignis(30.0, "timer", "ende", "Timer fertig")])
+    False
+    """
+    ereignisse = list(ereignisse)
+    if any(
+        e.quelle == "einheit" and e.art == "ende" and e.daten.get("grund") == "abgebrochen"
+        for e in ereignisse
+    ):
+        return True
+    if any(e.quelle == "timer" for e in ereignisse):
+        return abgebrochen(ereignisse)
+    return zaehl_ende(ereignisse) == ENDE_ABBRUCH
+
+
 def eingetragen(ereignisse: Iterable[Ereignis]) -> frozenset[str]:
     """Welche Teile schon eingetragen sind (``person/eintrag`` mit ``teil``) — ein Eintrag ohne
     ``teil`` (vor dem Zählen) gilt für die Uhr.
@@ -360,6 +396,7 @@ __all__ = [
     "TEIL_ZAEHLEN",
     "eingetragen",
     "ende_text",
+    "lauf_abgebrochen",
     "nicht_eingetragen_text",
     "satz_zeiten",
     "uhr_bis",

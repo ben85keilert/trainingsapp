@@ -467,3 +467,69 @@ async def test_scheitert_das_speichern_der_aufnahme_bleibt_der_rest(aufbau, monk
     assert len(abschluss.fehler) == 1 and "nicht gespeichert" in abschluss.fehler[0]
     monkeypatch.undo()
     assert lauf.aufnahme_stoppen(tmp_path) is not None  # zweiter Versuch gelingt
+
+
+async def test_abgebrochene_uebung_nimmt_ihre_marken_mit(aufbau) -> None:
+    """Ben, 1.12.2026: Eine Übung mit Uhr startet in einer laufenden Messung und wird
+    abgebrochen — „Planke: Start“ und die Abschnitte ihres Timers bleiben nicht als
+    Notizleiche zurück. Was vorher und daneben stand, bleibt."""
+    from trainingsapp.devices.einheit import UebungBaustein, UebungKontext
+
+    uhr, gurt, lauf, repo, profil, tmp_path = aufbau
+    lauf.aufnahme_starten()
+    await _sekunden(uhr, gurt, 10)
+    lauf.notiz_hinzufuegen("eigene Notiz")
+
+    fertig = _einheit(lauf, uhr, repo, profil, "Vorher")
+    fertig.hinzufuegen(HrvBaustein(lauf, basis=tmp_path))
+    fertig.hinzufuegen(TimerBaustein(TimerLauf(_intervall(), uhr=lauf.uhr)))
+    fertig.starten()
+    await _sekunden(uhr, gurt, 20, fertig)
+    fertig.beenden()
+    await fertig.abschliessen()
+
+    e = _einheit(lauf, uhr, repo, profil, "Planke")
+    e.hinzufuegen(HrvBaustein(lauf, basis=tmp_path))
+    e.hinzufuegen(UebungBaustein(UebungKontext("u1", "Planke", zeitfeld="hold")))
+    timer = TimerLauf(_intervall(), uhr=lauf.uhr)
+    e.hinzufuegen(TimerBaustein(timer))
+    e.ende_mit_timer = True
+    e.starten()
+    await _sekunden(uhr, gurt, 40, e)
+    assert any(x["text"] == "Planke: Start" for x in lauf.ereignisse())
+    assert any(a.name == "Planke" for a in lauf.abschnitte())
+    timer.abbrechen()
+    await _sekunden(uhr, gurt, 2, e)
+    assert e.zustand is Zustand.BEENDET
+    await e.abschliessen()
+
+    texte = [x["text"] for x in lauf.ereignisse()]
+    assert "eigene Notiz" in texte and "Vorher: Start" in texte
+    assert not any("Planke" in t for t in texte)
+    assert all((x.get("marke") or {}).get("einheit") != e.id for x in lauf.ereignisse())
+    assert not any(a.name == "Planke" for a in lauf.abschnitte())
+    rec = laden(lauf.aufnahme_stoppen(tmp_path).pfad)
+    assert not any("Planke" in x["text"] for x in rec.ereignisse)
+
+
+async def test_fertige_uebung_behaelt_ihre_marken(aufbau) -> None:
+    """Gegenprobe: Mit „Fertig“ bleiben „Planke: Start“ und „Planke: Ende“."""
+    from trainingsapp.devices.einheit import UebungBaustein, UebungKontext
+
+    uhr, gurt, lauf, repo, profil, tmp_path = aufbau
+    lauf.aufnahme_starten()
+    await _sekunden(uhr, gurt, 10)
+    e = _einheit(lauf, uhr, repo, profil, "Planke")
+    e.hinzufuegen(HrvBaustein(lauf, basis=tmp_path))
+    e.hinzufuegen(UebungBaustein(UebungKontext("u1", "Planke", zeitfeld="hold")))
+    timer = TimerLauf(_intervall(), uhr=lauf.uhr)
+    e.hinzufuegen(TimerBaustein(timer))
+    e.ende_mit_timer = True
+    e.starten()
+    await _sekunden(uhr, gurt, 40, e)
+    timer.fertig_machen()
+    await _sekunden(uhr, gurt, 2, e)
+    assert e.zustand is Zustand.BEENDET
+    await e.abschliessen()
+    texte = [x["text"] for x in lauf.ereignisse()]
+    assert "Planke: Start" in texte and "Planke: Ende" in texte

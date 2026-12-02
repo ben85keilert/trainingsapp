@@ -304,12 +304,29 @@ async def test_aufnahme_beginnt_mit_leeren_kurven(tmp_path) -> None:
 # ---------------------------------------------------------------------------
 
 
-async def _laufend(tmp_path) -> tuple[Messlauf, asyncio.Task]:
-    lauf = Messlauf(SimulatedSource(tempo=60.0, seed=7), backup_basis=tmp_path, subject_id="p1")
+async def _laufend(tmp_path, *, sim_utc: bool = False) -> tuple[Messlauf, asyncio.Task]:
+    quelle = SimulatedSource(tempo=60.0, seed=7)
+    kw = {"jetzt_utc": _sim_utc(quelle)} if sim_utc else {}
+    lauf = Messlauf(quelle, backup_basis=tmp_path, subject_id="p1", **kw)
     await lauf.verbinden(SIM_SYNTH, None)
     task = asyncio.create_task(lauf.laufen())
     lauf.aufnahme_starten()
     return lauf, task
+
+
+def _sim_utc(quelle: SimulatedSource):
+    """Eine UTC-Uhr, die mit dem Simulator läuft: Beim Teilen liegen Teil 1 und Teil 2 sonst
+    oft in derselben Wandsekunde und trügen denselben Backup-Namen (CI 2.12.2026)."""
+    from datetime import UTC, datetime, timedelta
+
+    basis = datetime.now(UTC) - timedelta(seconds=quelle.jetzt())
+    return lambda: basis + timedelta(seconds=quelle.jetzt())
+
+
+def _backups_von(tmp_path, aufnahme) -> list:
+    """Kopf und Journale (auch EKG, Atem) des Backups genau dieser Aufnahme — das Backup der
+    Aufnahme danach darf schon liegen, der Simulator läuft 60-fach (CI 30.11./2.12.2026)."""
+    return list(tmp_path.rglob(aufnahme.backup_name().removesuffix(".json") + "*"))
 
 
 async def _bis(lauf: Messlauf, sekunde: float) -> None:
@@ -642,7 +659,7 @@ async def test_teil_speichern_und_weiter_dann_zusammenfuegen(tmp_path) -> None:
     from hrv_core.recording import laden
     from hrv_core.zusammenfuegen import zusammenfuegen
 
-    lauf, task = await _laufend(tmp_path)
+    lauf, task = await _laufend(tmp_path, sim_utc=True)
     lauf.titel_notiz_setzen("Nacht", "")
     lauf.abschnitt_markieren("Ruhe beginnt", name="Ruhe")
     await _bis(lauf, 10)
@@ -657,7 +674,8 @@ async def test_teil_speichern_und_weiter_dann_zusammenfuegen(tmp_path) -> None:
     # Nicht an ihrer Dauer prüfen — während Teil 1 im Thread geschrieben wird, laufen die
     # Schläge des 60-fach schnellen Simulators schon in die neue (CI, 4.11.2026: 6,1 s).
     assert lauf.aufnahme.start_mono >= alt.start_mono + 10
-    assert not list(tmp_path.rglob(".backup_*"))  # Kopf und Journal von Teil 1 sind weg
+    assert lauf.aufnahme.backup_name() != alt.backup_name()
+    assert not _backups_von(tmp_path, alt)  # Kopf und Journal von Teil 1 sind weg
     await _bis(lauf, 5)
     assert lauf.aufnahme.beats  # der Strom läuft in die neue
     teil2 = await lauf.aufnahme_stoppen_async(tmp_path)
@@ -749,7 +767,7 @@ async def test_teil_speichern_nimmt_das_ekg_mit(tmp_path) -> None:
     from hrv_core.ekg import ekg_laden, ekg_pfad
 
     quelle = SimulatedSource(tempo=60.0, seed=5, ekg=True)
-    lauf = Messlauf(quelle, backup_basis=tmp_path)
+    lauf = Messlauf(quelle, backup_basis=tmp_path, jetzt_utc=_sim_utc(quelle))
     await lauf.verbinden(SIM_SYNTH, None)
     task = asyncio.create_task(lauf.laufen())
     lauf.aufnahme_starten()
@@ -760,7 +778,8 @@ async def test_teil_speichern_nimmt_das_ekg_mit(tmp_path) -> None:
     teil1 = await lauf.aufnahme_teilen_async(tmp_path)
     neu = lauf.aufnahme
     assert teil1 is not None and alt is not None and neu is not None
-    assert not list(tmp_path.rglob(".backup_*"))  # auch das EKG-Journal von Teil 1 ist weg
+    assert neu.backup_name() != alt.backup_name()
+    assert not _backups_von(tmp_path, alt)  # auch das EKG-Journal von Teil 1 ist weg
     await _bis(lauf, 15)
     lauf.backup_jetzt()
     journal2 = next(tmp_path.rglob(".backup_*_ecg.jsonl"))
@@ -890,7 +909,7 @@ async def test_teil_speichern_nimmt_die_atemphasen_mit(tmp_path) -> None:
     geschlossenen Lauf, Teil 2 beginnt den Lauf bei 0 neu und zählt ab seinem Start."""
     from hrv_core.atem import atem_laden, atem_pfad
 
-    lauf, task = await _laufend(tmp_path)
+    lauf, task = await _laufend(tmp_path, sim_utc=True)
     alt = lauf.aufnahme
     assert alt is not None
     assert lauf.atem_sammler(geraet="polar_h10", rate_hz=50) is not None
@@ -902,7 +921,8 @@ async def test_teil_speichern_nimmt_die_atemphasen_mit(tmp_path) -> None:
     teil1 = await lauf.aufnahme_teilen_async(tmp_path)
     neu = lauf.aufnahme
     assert teil1 is not None and neu is not None and neu is not alt
-    assert not list(tmp_path.rglob(".backup_*"))  # auch das Atem-Journal von Teil 1 ist weg
+    assert neu.backup_name() != alt.backup_name()
+    assert not _backups_von(tmp_path, alt)  # auch das Atem-Journal von Teil 1 ist weg
     naht = round(neu.start_mono - alt.start_mono, 3)
     a1 = atem_laden(atem_pfad(teil1.pfad))
     assert a1.erfasst == [(5.0, naht)] and a1.phasen == [(7.0, "ein")]

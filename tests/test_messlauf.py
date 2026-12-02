@@ -136,9 +136,13 @@ async def _abgestuerzt(tmp_path, *, subject_id: str | None = "p1") -> tuple[Mess
     lauf.aufnahme_starten()
     while lauf.aufnahme_dauer_s() < 10:
         await asyncio.sleep(0.01)
-    lauf.abschnitt_markieren("Ruhe", name="Ruhe")
+    # An die Stelle der Daten, nicht an die Uhr: Unter Last läuft die Uhr des Simulators den
+    # Schlägen voraus, die Notiz läge dann hinter dem letzten Schlag im Backup und ergäbe
+    # keinen Abschnitt (CI 2.12.2026, seit die Abschnitte aus den Notizen kommen)
+    lauf.abschnitt_markieren("Ruhe", name="Ruhe", bei=lauf.start_mono + 10)
     while lauf.aufnahme_dauer_s() < 40:
         await asyncio.sleep(0.01)
+    lauf.backup_jetzt()  # das letzte Backup vor dem Absturz enthält die Notiz sicher
     await lauf.trennen()
     await asyncio.wait_for(task, 5)
     return lauf, task
@@ -376,7 +380,9 @@ async def test_spuren_schneiden_einander_nicht(tmp_path) -> None:
     # Ohne Notiz am Anfang (Ben, 1.12.2026, §9): der erste Kilometer ab dem Anfang der Messung,
     # der letzte bis zu ihrem Ende — stille Grenzen gibt es nicht mehr
     assert spannen["km 1"] == (pytest.approx(0, abs=3), pytest.approx(50, abs=3))
-    assert spannen["km 2"][1] == pytest.approx(110, abs=5)
+    # (an der Dauer der Datei, nicht an 110 s: unter Last kommen nach `_bis` noch Schläge —
+    # CI 2.12.2026: 129,6 s)
+    assert spannen["km 2"][1] == pytest.approx(rec.dauer_s, abs=3)
 
 
 async def test_backup_abschnitte_aus_den_notizen(tmp_path) -> None:

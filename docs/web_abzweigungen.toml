@@ -151,9 +151,9 @@ test = [
 [[abzweigung]]
 datei = "src/trainingsapp/ui/components/bildquelle.py"
 stellen = 1
-was = """Bilder aus Paketen (Erklärbild, Bewegung, Symbol): in der App liest Flutter die Datei über ihren Pfad, im Browser bekommt `ft.Image` die Bytes — an Pythons Dateisystem kommt Flutter dort nicht heran. Bildfolge der Bewegung und SVG-Symbol sind im Browser nicht angesehen."""
+was = """Bilder aus Paketen (Erklärbild, Bewegung, Symbol): in der App liest Flutter die Datei über ihren Pfad, im Browser bekommt `ft.Image` den Inhalt als Base64-Text — an Pythons Dateisystem kommt Flutter dort nicht heran, und rohe Bytes zeigt Firefox nicht an (2.12.2026, Firefox 161: leer, Chrome zeigte sie). Bildfolge der Bewegung im Fokus in Firefox und Chromium angesehen (Flet-Web-Server, 2.12.2026); SVG-Symbol im Browser nicht angesehen."""
 test = [
-    "tests/test_browsernetz.py::test_bild_aus_dem_paket_in_der_app_als_pfad_im_browser_als_bytes",
+    "tests/test_browsernetz.py::test_bild_aus_dem_paket_in_der_app_als_pfad_im_browser_als_base64",
 ]
 geraetetest = "T155"
 

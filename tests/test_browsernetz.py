@@ -214,9 +214,14 @@ def test_zu_grosse_schluesselparameter_sind_eine_verfaelschte_datei(monkeypatch)
 # -- Bilder aus Paketen ------------------------------------------------------------------------
 
 
-def test_bild_aus_dem_paket_in_der_app_als_pfad_im_browser_als_bytes(tmp_path, monkeypatch) -> None:
+def test_bild_aus_dem_paket_in_der_app_als_pfad_im_browser_als_base64(
+    tmp_path, monkeypatch
+) -> None:
     """Flutter liest im Browser keine Datei aus Pythons Dateisystem — es fragte den Pfad beim
-    Server an (404, gemessen 23.11.2026). Dort bekommt `ft.Image` die Bytes."""
+    Server an (404, gemessen 23.11.2026). Dort bekommt `ft.Image` den Inhalt als Base64-Text:
+    rohe Bytes zeigt Firefox nicht an (2.12.2026). Der Text darf keinen Punkt enthalten und
+    nicht mit ``http`` beginnen, sonst nähme Flet ihn für einen Pfad oder eine Adresse."""
+    import base64
     import sys
 
     from trainingsapp.ui.components.bildquelle import bildquelle
@@ -225,6 +230,9 @@ def test_bild_aus_dem_paket_in_der_app_als_pfad_im_browser_als_bytes(tmp_path, m
     datei.write_bytes(b"\x89PNG-bytes")
     assert bildquelle(datei) == str(datei)
     monkeypatch.setattr(sys, "platform", "emscripten")
-    assert bildquelle(datei) == b"\x89PNG-bytes"
-    assert bildquelle(str(datei)) == b"\x89PNG-bytes"
+    text = bildquelle(datei)
+    assert isinstance(text, str)
+    assert base64.b64decode(text) == b"\x89PNG-bytes"
+    assert bildquelle(str(datei)) == text
+    assert "." not in text and not text.startswith(("http", "www"))
     assert bildquelle(tmp_path / "fehlt.png") == str(tmp_path / "fehlt.png")  # die Ansicht steht

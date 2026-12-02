@@ -52,8 +52,10 @@ version = 1
 id = "2c1194ea-67ba-536d-aa7d-bf74bc3c73d4"
 name = "Standard"
 beschreibung = "Die wichtigsten Übungen zum Einstieg: Atmung, Mobilisation, Dehnung, Kräftigung, Gleichgewicht und Messwerte zum Vergleichen."
-version = "0.6.0"
-neuigkeiten = "Die Figur in den Animationen ist schmaler in den Schultern; Hände und Arme bei Klimmzügen, Kobra, Liegestützen, Seitstütz und Kindhaltung sind berichtigt, die Drehdehnlage ist von oben zu sehen, und Wadenheben, Planke und Seitstütz zeigen zuerst die schräge Ansicht."
+version = "0.6.1"
+neuigkeiten = "Übungen mit Animation zeigen ein Standbild der Figur statt des Symbols, und die Animationen beginnen, wo es sie gibt, mit der schrägen Ansicht."
+# 0.6.0: Die Figur in den Animationen ist schmaler in den Schultern; Hände und Arme bei Klimmzügen, Kobra, Liegestützen, Seitstütz und Kindhaltung sind berichtigt, die Drehdehnlage ist von oben zu sehen, und Wadenheben, Planke und Seitstütz zeigen zuerst die schräge Ansicht.
+# 0.5.0: Zwölf weitere Übungen zeigen beim Üben eine Animation, darunter Liegestützen, Ausfallschritt, Klimmzüge und einige Dehnungen; bei Seitstütz, Einbeinstand und Wandsitz ist der Atem zu sehen. Die 4-7-8-Atmung hat ihren Takt.
 # 0.4.1 (nicht veröffentlicht): Die 4-7-8-Atmung hat jetzt ihren Takt.
 # 0.4.0: Drei weitere Übungen zeigen beim Üben eine Animation: Kinn zurückschieben, Nackendehnung seitlich und Beckenheben.
 # 0.3.0: Sechs weitere Übungen zeigen beim Üben eine Animation: Langsitz, Kobra, Planke, Wadenheben, Schulterkreisen und die Atemübungen im Sitzen.
@@ -65,7 +67,7 @@ neuigkeiten = "Die Figur in den Animationen ist schmaler in den Schultern; Händ
 # ── Atmung ──────────────────────────────────────────────────────────────────
 
 [[exercises]]
-key = "bauchatmung"
+key = "atemvertiefung"
 name = "Atemvertiefung"
 typen = ["Atmung", "Entspannung"]
 regionen = ["Rumpf"]
@@ -88,6 +90,7 @@ takt = { name = "4-7-8", phasen = [{ name = "ein", dauer_s = 4, art = "ein" }, {
 media = [
   { datei = "medien/standard/sitzatmung_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/sitzatmung_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/sitzatmung_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -102,6 +105,7 @@ description = "Gleichmäßig fünf Sekunden ein, fünf Sekunden aus. Erzeugt ein
 media = [
   { datei = "medien/standard/sitzatmung_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/sitzatmung_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/sitzatmung_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -115,6 +119,7 @@ description = "Aufrecht und bequem sitzen, auf einem Kissen oder Stuhl, die Hän
 media = [
   { datei = "medien/standard/sitzatmung_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/sitzatmung_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/sitzatmung_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 
@@ -129,8 +134,9 @@ icon_key = "self_improvement"
 description = "Aufrecht sitzen, Blick geradeaus. Das Kinn waagerecht nach hinten schieben (Doppelkinn), kurz halten, lösen. Der Kopf nickt nicht."
 # Animation im Fokus: ../simulation-research/bewegungen/kinn_zurueck/ (im Schneidersitz; Hinweg = zurückschieben, Ausschnitt Oberkörper)
 media = [
-  { datei = "medien/standard/kinn_zurueck_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/kinn_zurueck_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/kinn_zurueck_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/kinn_zurueck_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -145,6 +151,7 @@ description = "Die Schultern langsam und groß nach hinten kreisen: hoch, zurüc
 media = [
   { datei = "medien/standard/schulterkreisen_seite.gif", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/schulterkreisen_vorn.gif", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/schulterkreisen_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -172,8 +179,9 @@ icon_key = "self_improvement"
 description = "Rückenlage, Beine aufgestellt. Den unteren Rücken sanft in die Unterlage drücken, dann ein leichtes Hohlkreuz — langsam im Wechsel, ohne Schwung."
 # Animation im Fokus: ../simulation-research/bewegungen/becken_kippen/ (Rückenlage, Beine aufgestellt; Hinweg = Rücken angedrückt → leichtes Hohlkreuz)
 media = [
-  { datei = "medien/standard/becken_kippen_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/becken_kippen_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/becken_kippen_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/becken_kippen_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -185,8 +193,9 @@ icon_key = "self_improvement"
 description = "Bauchlage, Hände unter den Schultern. Den Oberkörper langsam aufrichten, das Becken bleibt liegen, die Schultern weg von den Ohren; kurz halten und langsam ablegen."
 # Animation im Fokus: ../simulation-research/bewegungen/kobra/ (Hinweg = ablegen, läuft in „ab“ vorwärts)
 media = [
-  { datei = "medien/standard/kobra_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/kobra_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/kobra_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/kobra_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -209,8 +218,9 @@ icon_key = "self_improvement"
 description = "Kopf zur Seite neigen, Gegenschulter bewusst nach unten ziehen. Ohne Zug am Kopf."
 # Animation im Fokus: ../simulation-research/bewegungen/nacken_dehnung/ (im Schneidersitz; Hinweg = neigen, zur rechten Seite)
 media = [
-  { datei = "medien/standard/nacken_dehnung_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/nacken_dehnung_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/nacken_dehnung_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/nacken_dehnung_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -270,8 +280,9 @@ icon_key = "self_improvement"
 description = "Aufrecht am Boden sitzen, die Fußsohlen aneinander, die Knie fallen nach außen. Die Fersen nah zum Körper holen und die Knie sinken lassen, bis innen an den Oberschenkeln ein Zug entsteht; nicht wippen."
 # Animation im Fokus: ../simulation-research/bewegungen/adduktoren_dehnung/ (Fußsohlen aneinander; Hinweg = die Knie sinken nach außen)
 media = [
-  { datei = "medien/standard/adduktoren_dehnung_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/adduktoren_dehnung_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/adduktoren_dehnung_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/adduktoren_dehnung_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -283,8 +294,9 @@ icon_key = "accessibility_new"
 description = "Stand, Füße hüftbreit. Einen Arm über den Kopf strecken und zur Gegenseite neigen, bis in der Flanke ein Zug entsteht; das Becken bleibt über den Füßen, der Oberkörper dreht nicht ein. Je Seite."
 # Animation im Fokus: ../simulation-research/bewegungen/rumpf_seitdehnung/ (linker Arm über dem Kopf; Hinweg = zur rechten Seite neigen)
 media = [
-  { datei = "medien/standard/rumpf_seitdehnung_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/rumpf_seitdehnung_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/rumpf_seitdehnung_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/rumpf_seitdehnung_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -296,8 +308,9 @@ icon_key = "self_improvement"
 description = "Fersensitz, die Knie etwas geöffnet. Den Oberkörper nach vorn ablegen, die Arme lang nach vorn, die Stirn Richtung Boden; das Gesäß sinkt zu den Fersen, der Atem geht in den Rücken."
 # Animation im Fokus: ../simulation-research/bewegungen/kindhaltung/ (Hinweg = aufrechter Fersensitz → abgelegt)
 media = [
-  { datei = "medien/standard/kindhaltung_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/kindhaltung_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/kindhaltung_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/kindhaltung_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -309,8 +322,9 @@ icon_key = "sync_alt"
 description = "Rückenlage, Arme seitlich ausgebreitet, Knie angewinkelt. Beide Knie zu einer Seite ablegen, der Kopf dreht zur anderen; beide Schultern bleiben am Boden. Je Seite."
 # Animation im Fokus: ../simulation-research/bewegungen/drehdehnlage/ (Rückenlage; Hinweg = Knie nach links ablegen, der Kopf dreht nach rechts)
 media = [
-  { datei = "medien/standard/drehdehnlage_oben.png", title = "Von oben", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/drehdehnlage_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/drehdehnlage_oben.png", title = "Von oben", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/drehdehnlage_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -346,8 +360,9 @@ icon_key = "airline_seat_legroom_extra"
 description = "Am Boden sitzen, die Beine gestreckt nach vorn, Fußspitzen angezogen. Mit langem Rücken aus der Hüfte nach vorn neigen, bis hinten in den Beinen ein Zug entsteht. Die Variante wählt, ob beide Beine gestreckt sind oder eines."
 # Animation im Fokus: ../simulation-research/bewegungen/langsitz/ (beidbeinig; Hinweg = vorneigen)
 media = [
-  { datei = "medien/standard/langsitz_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/langsitz_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/langsitz_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/langsitz_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 # Wie spec = "halten", dazu das Auswahlfeld für die Variante (Ben, 16.11.2026:
@@ -388,6 +403,7 @@ beschleunigung = { vorlage = "kniebeuge" }
 media = [
   { datei = "medien/standard/kniebeuge_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/kniebeuge_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/kniebeuge_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -407,8 +423,9 @@ icon_key = "directions_run"
 description = "Großer Schritt nach vorn, das hintere Knie sinkt Richtung Boden. Vorderes Knie über dem Fuß, Oberkörper aufrecht. Je Seite."
 # Animation im Fokus: ../simulation-research/bewegungen/ausfallschritt/ (linkes Bein vorn; Hinweg = ab: Beine lang → tief)
 media = [
-  { datei = "medien/standard/ausfallschritt_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/ausfallschritt_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/ausfallschritt_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/ausfallschritt_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -420,8 +437,9 @@ icon_key = "fitness_center"
 description = "Rückenlage, Füße aufgestellt. Gesäß anspannen und das Becken heben, bis Knie, Hüfte und Schultern eine Linie bilden; langsam ablegen."
 # Animation im Fokus: ../simulation-research/bewegungen/beckenheben/ (Hinweg = ablegen, läuft in „ab“ vorwärts)
 media = [
-  { datei = "medien/standard/beckenheben_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/beckenheben_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/beckenheben_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/beckenheben_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -443,6 +461,7 @@ description = "Langsam auf die Fußballen, oben kurz halten, noch langsamer abla
 media = [
   { datei = "medien/standard/wadenheben_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/wadenheben_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/wadenheben_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -455,8 +474,9 @@ icon_key = "airline_seat_legroom_extra"
 description = "Rücken an der Wand, Knie im rechten Winkel, Oberschenkel waagerecht. Halten — die Zeit ist der Wert."
 # Animation im Fokus: ../simulation-research/bewegungen/wandsitz/ (mit Wand im Bild, gehalten: bewegt wird nur der Atem, mit Atemhof)
 media = [
-  { datei = "medien/standard/wandsitz_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/wandsitz_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/wandsitz_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/wandsitz_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -468,8 +488,9 @@ icon_key = "accessibility"
 description = "Seitlage, das untere Bein angewinkelt. Das obere Bein gestreckt anheben, die Ferse führt, das Becken kippt nicht nach hinten; langsam senken. Je Seite."
 # Animation im Fokus: ../simulation-research/bewegungen/beinabduktion/ (Seitlage rechts; Hinweg = das obere Bein heben)
 media = [
-  { datei = "medien/standard/beinabduktion_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/beinabduktion_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/beinabduktion_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/beinabduktion_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 
@@ -487,6 +508,7 @@ description = "Auf den Unterarmen, Ellbogen unter den Schultern. Gerade Linie vo
 media = [
   { datei = "medien/standard/planke_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/planke_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/planke_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -501,6 +523,7 @@ description = "Auf dem Unterarm, Ellbogen unter der Schulter, Körper in einer L
 media = [
   { datei = "medien/standard/seitstuetz_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/seitstuetz_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/seitstuetz_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 [[exercises]]
@@ -520,8 +543,9 @@ icon_key = "fitness_center"
 description = "Rückenlage, Beine aufgestellt, Hände an den Schläfen. Den Oberkörper Wirbel für Wirbel aufrollen und langsam wieder ablegen, ohne Zug am Kopf."
 # Animation im Fokus: ../simulation-research/bewegungen/situps.blend (Hinweg = ablegen, läuft in „ab“ vorwärts)
 media = [
-  { datei = "medien/standard/situps_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/situps_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/situps_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/situps_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 
@@ -537,8 +561,9 @@ icon_key = "fitness_center"
 description = "Hände schulterbreit, Körper in einer Linie. Brust Richtung Boden, kontrolliert hochdrücken. Auch als Halteübung in der Stützposition möglich."
 # Animation im Fokus: ../simulation-research/bewegungen/liegestuetzen/ (Hinweg = ab: Arme gestreckt → Brust kurz über dem Boden)
 media = [
-  { datei = "medien/standard/liegestuetzen_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/liegestuetzen_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/liegestuetzen_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/liegestuetzen_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 beschleunigung = { vorlage = "liegestuetz" }
 
@@ -575,8 +600,9 @@ icon_key = "fitness_center"
 description = "An der Stange hängen, Hände etwas weiter als schulterbreit. Schulterblätter nach unten ziehen und hochziehen, bis das Kinn über der Stange ist; langsam ablassen, ohne Schwung."
 # Animation im Fokus: ../simulation-research/bewegungen/klimmzuege/ (mit Stange im Bild; Hinweg = ab: oben → Hang)
 media = [
-  { datei = "medien/standard/klimmzuege_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/klimmzuege_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/klimmzuege_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/klimmzuege_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 
@@ -593,6 +619,7 @@ description = "Frei stehen, Blick geradeaus. Steigerung: Augen schließen."
 media = [
   { datei = "medien/standard/einbeinstand_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/einbeinstand_vorn.png", title = "Von vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/einbeinstand_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
 ]
 
 

@@ -207,7 +207,7 @@ Offen (bewusst, Fragen 11/`hf_spec`): Behandlungs-Dreiteilung in solo, HF-Vorbel
   `AUSWERTUNG_VERSION` 4 (alte Caches werden beim Anzeigen neu gerechnet).
 - **Korrekturen vom 30.10. abends (0.3.38):** Knopfsätze Kurz 1·2·10 · Mittel 2·5·15 · Lang
   1·3·6 h · Eigene (Live-Puffer bis 12 h). Die Sichtwahl Herzfrequenz | HRV steht direkt unter
-  Gerät und Aufnahme; scrollt sie weg, zeigt der Reiter „Live“ die andere Sicht („Live ⇄ HRV“),
+  Gerät und Aufnahme; scrollt sie weg, zeigt der Reiter „Live“ einen Doppelpfeil und die Sicht, in der man ist (⇄ „Live-HRV“; Ben 2.12.2026, vorher die andere Sicht),
   und ein Tipp auf den schon gewählten Reiter wechselt — von GPS oder Aufzeichnungen aus führt
   „Live“ wie bisher zur Live-Ansicht. Die HF-Sicht hat ihr eigenes Blatt „Fenster &
   Darstellung“: Zeitachse, Kurve als Mittel über 1–60 s, Bereiche im Bild oder alle (Achse von

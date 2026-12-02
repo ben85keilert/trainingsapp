@@ -1732,9 +1732,9 @@ async def test_live_ablesen_und_knoepfe_wie_in_der_aufzeichnung(daten) -> None:
     assert live_text.value == "Live" and live_symbol.icon == ft.Icons.SENSORS
     state.scroll_offsets["messung_live"] = 300.0
     state.scroll_beobachter["messung_live"](300.0)
-    assert live_text.value == "Live ⇄ HF" and live_symbol.icon == ft.Icons.SWAP_HORIZ
+    assert live_text.value == "Live-HRV" and live_symbol.icon == ft.Icons.SWAP_HORIZ
     tabbar.on_click(SimpleNamespace(data="0"))  # der gewählte Reiter: zur anderen Sicht
-    assert state.hrv_sicht() == "hf" and live_text.value == "Live ⇄ HRV"
+    assert state.hrv_sicht() == "hf" and live_text.value == "Live-HF"
     assert state.live_scroll_lage["hrv"] == 300.0 and umschalter.selected == ["hf"]
     state.scroll_offsets["messung_live"] = 20.0
     state.scroll_beobachter["messung_live"](20.0)

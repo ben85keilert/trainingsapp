@@ -2244,7 +2244,8 @@ def _live_teil(
     uhr_knopf = achsen_knopf(lambda: einst.achse_uhrzeit, achse_umschalten)
 
     # Der Sichtwechsel wandert in den Reiter „Live“ (Ben, 30.10.2026): Scrollt die
-    # Sichtwahl unter dem Status aus dem Bild, zeigt der Reiter die andere Sicht an, und ein
+    # Sichtwahl unter dem Status aus dem Bild, zeigt der Reiter ⇄ und die aktuelle Sicht
+    # („Live-HRV“, Ben 2.12.2026; vorher die andere Sicht), und ein
     # Tipp auf den schon gewählten Reiter wechselt sie (`messung`: `TabBar.on_click`). Die
     # Scrollfläche meldet die Lage über `state.scroll_beobachter`; die Position je Sicht
     # merkt `state.live_scroll_lage`.
@@ -2261,7 +2262,8 @@ def _live_teil(
         wechsel = px > REITER_AB_PX and not modus["puls"]
         reiter_stand["wechsel"] = wechsel
         if wechsel:
-            reiter.text.value = "Live ⇄ " + ("HRV" if andere_sicht() == SICHT_HRV else "HF")
+            # Ein Doppelpfeil vorn, dahinter die Sicht, in der man ist (Ben, 2.12.2026)
+            reiter.text.value = "Live-" + ("HRV" if sicht["wert"] == SICHT_HRV else "HF")
             reiter.symbol.icon = ft.Icons.SWAP_HORIZ
         else:
             reiter.text.value = "Live"

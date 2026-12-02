@@ -99,6 +99,10 @@ def test_symbol_oben_blatt_bild_und_ablage(page, state) -> None:
     """Punkt 1: Das Symbol steht oben, ein Tipp öffnet das Blatt; dort die Symbole, die
     eigenen Bilder der Ablage (wählen, löschen) und die Wege zu Fotoauswahl und Kamera."""
     u = state.uebungen.laden(seed_id("kniebeuge"))
+    # Ohne Symbol aus dem Paket (seit Standard 0.6.1 hat die Kniebeuge ein Standbild mit
+    # rolle = "symbol") — hier geht es um das eigene Symbol und die eigenen Bilder.
+    u.media = [m for m in u.media if m.rolle != "symbol"]
+    state.uebungen.speichern(u)
     ansicht = uebung_bearbeiten(page, state, u)
     kachel = _symbol_kachel(ansicht)
     assert isinstance(kachel.content, ft.Icon)

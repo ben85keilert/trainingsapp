@@ -1,0 +1,73 @@
+/* Ladeanzeige der Web-Fassung — `scripts/web_bauen.py` legt sie neben index.html.
+   Hell und in Nachtblau wie die App im Browser (`config.WEB.vorgaben`, `core/darstellung.py`),
+   auch wenn das Gerät dunkel eingestellt ist: Die App startet hell. */
+
+#laden {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+  background: linear-gradient(#d3e1f7, #f4f7fc 60%);
+  color: #1b2333;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  text-align: center;
+  transition: opacity 0.35s ease;
+}
+
+#laden.fertig {
+  opacity: 0;
+  pointer-events: none;
+}
+
+#laden img {
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
+  margin-bottom: 20px;
+}
+
+#laden h1 {
+  margin: 0 0 24px;
+  font-size: 22px;
+  font-weight: 500;
+}
+
+#laden .balken {
+  width: min(280px, 80vw);
+  height: 6px;
+  border-radius: 3px;
+  background: #dce4f1;
+  overflow: hidden;
+}
+
+#laden .balken div {
+  width: 0;
+  height: 100%;
+  border-radius: 3px;
+  background: #3f6db5;
+  transition: width 0.4s linear;
+}
+
+#laden .schritt {
+  margin: 12px 0 0;
+  min-height: 1.4em;
+  font-size: 15px;
+  color: #3a4659;
+}
+
+#laden .hinweis {
+  max-width: 320px;
+  margin: 28px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #56627a;
+}
+
+#laden .hinweis.warnung {
+  color: #8a3b12;
+}

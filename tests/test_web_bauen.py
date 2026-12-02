@@ -98,6 +98,7 @@ def test_befunde_inline_skript_fremde_adresse_fehlende_schrift(web_bauen, tmp_pa
     ordner = _ordner(tmp_path)
     texte = " | ".join(web_bauen.befunde(ordner))
     assert "Inline-Skript" in texte and "Ersatzschrift fehlt" in texte
+    assert "Ladeanzeige fehlt (laden.js)" in texte
     assert "route-url-strategy" not in texte  # INDEX baut seine Adressen mit „#“
     fremd = INDEX.replace('"/app/x/pyodide/pyodide.mjs"', '"https://cdn.jsdelivr.net/pyodide.mjs"')
     assert any("fremde Adresse" in t for t in web_bauen.befunde(_ordner(tmp_path, fremd)))
@@ -105,6 +106,45 @@ def test_befunde_inline_skript_fremde_adresse_fehlende_schrift(web_bauen, tmp_pa
     assert any("--no-cdn" in t for t in web_bauen.befunde(_ordner(tmp_path, ohne)))
     pfad = INDEX.replace('routeUrlStrategy: "hash"', 'routeUrlStrategy: "path"')
     assert any("route-url-strategy hash" in t for t in web_bauen.befunde(_ordner(tmp_path, pfad)))
+
+
+def test_ladeanzeige_liegt_ueber_allem_und_kennt_die_groessen(web_bauen, tmp_path) -> None:
+    """Ben, 2.12.2026: beim ersten Laden eine schwarze Fläche, „es passiert nichts“."""
+    ordner = _ordner(tmp_path, INDEX.replace("<head>", "<head><title>Probe</title>"))
+    (ordner / "main.dart.js").write_bytes(b"x" * 6_000_000)
+    (ordner / "pyodide").mkdir()
+    (ordner / "pyodide" / "pyodide.asm.wasm").write_bytes(b"x" * 9_000_000)
+    _archiv(ordner, ["main.pyc"])
+    web_bauen.skripte_auslagern(ordner)
+    assert web_bauen.ladeanzeige_einlegen(ordner) == 20  # 15 MB, aufgerundet
+    html = (ordner / "index.html").read_text(encoding="utf-8")
+    # das Feld kommt vor Flutter und vor allem anderen im <body>, das Skript direkt dahinter
+    assert html.index("<body>") < html.index('id="laden"') < html.index('src="laden.js"')
+    assert html.index('src="laden.js"') < html.index("flutter_bootstrap.js")
+    assert html.index('href="laden.css"') < html.index("</head>")
+    assert "<h1>Probe</h1>" in html and "bis zu 20\u00a0MB" in html
+    skript = (ordner / "laden.js").read_text(encoding="utf-8")
+    assert web_bauen._LADEN_PLATZHALTER not in skript
+    groesse = json.loads(skript.split("var GROESSE = ", 1)[1].split(";", 1)[0])
+    assert groesse["oberflaeche"] == 6_000_000
+    assert groesse["python"] == 9_000_000 + (ordner / web_bauen.APP_ARCHIV).stat().st_size
+    assert (ordner / "laden.css").is_file()
+    # ein zweiter Lauf legt das Feld nicht noch einmal an
+    web_bauen.ladeanzeige_einlegen(ordner)
+    assert (ordner / "index.html").read_text(encoding="utf-8") == html
+    assert web_bauen.ladeanzeige_befunde(ordner) == []
+
+
+def test_ladeanzeige_ohne_haken_in_python_js_ist_ein_befund(web_bauen, tmp_path) -> None:
+    """Das Ende der Anzeige hängt an ``jsConnect`` aus Flets ``python.js`` — fehlt es nach einem
+    Flet-Wechsel, schaltet ``laden.js`` sich ab, und die Prüfung sagt es."""
+    ordner = _ordner(tmp_path)
+    web_bauen.ladeanzeige_einlegen(ordner)
+    (ordner / "python.js").write_text("globalThis.jsConnect = async function() {}", "utf-8")
+    assert web_bauen.ladeanzeige_befunde(ordner) == []
+    (ordner / "python.js").write_text("globalThis.pythonVerbinden = 1", "utf-8")
+    (befund,) = web_bauen.ladeanzeige_befunde(ordner)
+    assert "jsConnect" in befund
 
 
 def test_schrift_nur_mit_passender_pruefsumme(web_bauen, tmp_path) -> None:
@@ -143,6 +183,7 @@ def test_fertiger_ordner_ohne_befund(web_bauen, tmp_path, monkeypatch) -> None:
     _pyodide(ordner, KRYPTO, einlegen=True)
     web_bauen.skripte_auslagern(ordner)
     assert web_bauen.schriften_einlegen(ordner, ablage) == len(schriften)
+    web_bauen.ladeanzeige_einlegen(ordner)
     assert web_bauen.befunde(ordner) == []
 
 

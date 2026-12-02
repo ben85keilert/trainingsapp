@@ -42,7 +42,20 @@ Ergebnis `dist/web/` mit `stand.json` (Version, Commit, `sauber`, `gepusht`, Bas
 | Inline-Skripte der `index.html` nach `start-<n>.js` | eine strenge Content-Security-Policy blockiert sie, die Seite bleibt weiß |
 | Ersatzschriften einlegen (`SCHRIFTEN`, mit Prüfsumme, beim Bauen geladen) | Flutter fragt die fehlende Schrift in Dauerschleife an (gemessen: über 1400 Anfragen je Minute und Tab); „→“ erscheint als Kästchen |
 | Adressen mit „#“ (`--route-url-strategy hash`) | ein statischer Server kennt die Ansichten nicht: Neuladen in einer Unteransicht ist 404, und die aufgerufene Ansicht stünde im Protokoll des Servers |
+| Ladeanzeige (`ladeanzeige_einlegen`, Vorlagen `scripts/web_laden/`; Ben, 2.12.2026) | beim ersten Besuch erst Flets Logo, dann eine leere, im dunklen Modus schwarze Fläche, solange Python lädt (gemessen bei 20 Mbit/s: 26 von 36 s) — „es passiert nichts“ |
 | App-Archiv gegen das Repository prüfen (`archiv_befunde`; dazu `[tool.flet.app] exclude` in `pyproject.toml`) | `flet build` packt ganz `src/` ein — auch den Datenordner der Desktop-Vorschau (`src/trainingsapp/ui/.flet/`: Datenbank, Messungen, GPS-Strecken, Anhänge dieses Rechners). So am 14.11.2026 hochgeladen und wieder gesperrt |
+
+**Ladeanzeige.** Das Feld `#laden` steht als erstes im `<body>` und liegt über allem; hell
+in Nachtblau wie die App im Browser. Der Start hat zwei Abschnitte nacheinander: Oberfläche
+(`main.dart.js`, CanvasKit, rund 16 MB) bis Flutter `jsConnect` aus Flets `python.js`
+aufruft, dann Python im Worker (Pyodide, App-Archiv, rund 39 MB) bis `jsConnect` fertig ist.
+Was der Worker lädt, sieht die Seite nicht: Der Balken schätzt es aus den Größen (beim Bauen
+in `laden.js` eingesetzt) und der Geschwindigkeit des ersten Abschnitts und erreicht das Ende
+eines Abschnitts erst, wenn er wirklich fertig ist. Die Anzeige geht weg, wenn Python die
+erste Ansicht geschickt hat; sie legt nichts im Browser ab und fragt nichts an. Fehlt
+`jsConnect` nach einem Flet-Wechsel, schaltet sie sich ab (dann wieder ohne Anzeige), und
+`befunde` meldet es. Gemessen 2.12.2026 im kopflosen Chromium hinter der CSP des Servers
+(20 Mbit/s, erster Besuch 36 s, zweiter 7 s) und in Firefox; am Handy offen (T168).
 
 Braucht die App ein Zeichen aus einer weiteren Schrift, nennt die Konsole des Browsers die
 Datei (`assets/fonts/…`) — in `SCHRIFTEN` eintragen.

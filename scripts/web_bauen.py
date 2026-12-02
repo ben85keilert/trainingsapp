@@ -76,6 +76,12 @@ Was dieses Skript über ``flet build web`` hinaus tut — jeder Punkt hat einmal
    ``/einstellungen``. Ein statischer Server kennt die Ansichten der App nicht — mit „path“ ist
    ein Neuladen in einer Unteransicht 404, und die aufgerufene Ansicht (``/messung/<id>``) stünde
    im Protokoll des Servers. Was hinter „#“ steht, schickt der Browser nie mit.
+7. **Ladeanzeige** (Ben, 2.12.2026; `ladeanzeige_einlegen`, Vorlagen in ``scripts/web_laden/``):
+   Beim ersten Besuch lädt die Seite rund 50 MB — erst die Oberfläche, dann Python im Worker.
+   Ohne Anzeige sah man dabei Flets Logo und danach eine leere, im dunklen Modus schwarze
+   Fläche (gemessen bei 20 Mbit/s: 26 von 36 s). Das Feld ``#laden`` liegt über allem, zeigt
+   einen Balken und den Hinweis, dass das erste Laden dauert, und geht weg, wenn Python die
+   erste Ansicht geschickt hat (``jsConnect`` aus Flets ``python.js``).
 
 **Zahlen über 0xFFFFFFFF** gehen im Browser nicht zwischen Dart und Python hin und her (die
 Web-Fassung ist dart2js; ``erweiterungen/flet_ble``, ``_zeit``). Wer einer Erweiterung ein Feld
@@ -128,6 +134,25 @@ PYODIDE_ABLAGE = PROJEKT / "build" / "web-pyodide"
 
 #: Das App-Archiv im Web-Ordner: der Inhalt von ``src/`` und die Python-Pakete
 APP_ARCHIV = Path("assets") / "app" / "app.zip"
+
+#: Ladeanzeige: Vorlagen für ``laden.js`` und ``laden.css`` (Punkt 7 oben)
+LADEANZEIGE = PROJEKT / "scripts" / "web_laden"
+#: Was die Seite in den zwei Abschnitten des Starts lädt — nach Größe schätzt ``laden.js`` den
+#: Fortschritt. Oberfläche: Flutter und CanvasKit (Chromium nimmt ``canvaskit/chromium/``, gleich
+#: groß); Python: Pyodide und das App-Archiv, im Worker.
+LADEN_OBERFLAECHE = ("main.dart.js", "canvaskit/canvaskit.js", "canvaskit/canvaskit.wasm")
+LADEN_PYTHON = (
+    "pyodide/pyodide.mjs",
+    "pyodide/pyodide.asm.mjs",
+    "pyodide/pyodide.asm.wasm",
+    "pyodide/python_stdlib.zip",
+    "pyodide/pyodide-lock.json",
+    APP_ARCHIV.as_posix(),
+)
+#: So steht die Größe in der Vorlage ``laden.js``; beim Bauen ersetzt
+_LADEN_PLATZHALTER = "var GROESSE = { oberflaeche: 0, python: 0 };"
+#: An diesem Haken aus Flets ``python.js`` hängt das Ende der Anzeige
+_LADEN_HAKEN = "globalThis.jsConnect"
 
 _SKRIPT = re.compile(r"<script(?P<attr>[^>]*)>(?P<inhalt>.*?)</script>", re.S)
 _FREMD = re.compile(r'(?:src|href)="https?://|Url: "https?://')
@@ -272,6 +297,70 @@ def nachladen_befunde(ordner: Path) -> list[str]:
     return liste
 
 
+def _groesse(ordner: Path, dateien: tuple[str, ...]) -> int:
+    return sum((ordner / d).stat().st_size for d in dateien if (ordner / d).is_file())
+
+
+def ladeanzeige_einlegen(ordner: Path, vorlage: Path = LADEANZEIGE) -> int:
+    """``laden.js`` und ``laden.css`` in den Web-Ordner, das Feld ``#laden`` an den Anfang von
+    ``<body>``; liefert die Größe des ersten Ladens in MB (aufgerundet auf 10).
+
+    Ein zweiter Lauf ersetzt die beiden Dateien und lässt ``index.html``, wie sie ist.
+    """
+    oberflaeche = _groesse(ordner, LADEN_OBERFLAECHE)
+    python = _groesse(ordner, LADEN_PYTHON)
+    skript = (vorlage / "laden.js").read_text(encoding="utf-8")
+    if _LADEN_PLATZHALTER not in skript:
+        raise ValueError(f"{vorlage / 'laden.js'}: „{_LADEN_PLATZHALTER}“ fehlt")
+    groesse = json.dumps({"oberflaeche": oberflaeche, "python": python})
+    (ordner / "laden.js").write_text(
+        skript.replace(_LADEN_PLATZHALTER, f"var GROESSE = {groesse};"), encoding="utf-8"
+    )
+    shutil.copyfile(vorlage / "laden.css", ordner / "laden.css")
+    mb = max(10, -(-(oberflaeche + python) // 10_000_000) * 10)
+
+    index = ordner / "index.html"
+    html = index.read_text(encoding="utf-8")
+    if 'id="laden"' in html:
+        return mb
+    titel = m.group(1).strip() if (m := re.search(r"<title>(.*?)</title>", html, re.S)) else ""
+    feld = (
+        '\n  <div id="laden">\n'
+        f"    <h1>{titel or 'Trainingsassistent'}</h1>\n"
+        '    <div class="balken" role="progressbar" aria-label="Die App wird geladen" '
+        'aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div></div></div>\n'
+        '    <p class="schritt">Die Oberfläche wird geladen …</p>\n'
+        '    <p class="hinweis">Beim ersten Öffnen dauert es länger: Die App wird einmal in '
+        f"den Browser geladen, bis zu {mb}\u00a0MB. Danach startet sie schneller.</p>\n"
+        "  </div>\n"
+        '  <script src="laden.js"></script>'
+    )
+    html, n_body = re.subn(r"<body[^>]*>", lambda k: k.group(0) + feld, html, count=1)
+    html, n_kopf = re.subn(
+        r"</head>", '  <link rel="stylesheet" href="laden.css">\n</head>', html, count=1
+    )
+    if n_body != 1 or n_kopf != 1:
+        raise ValueError(f"{index}: <body> oder </head> nicht gefunden")
+    index.write_text(html, encoding="utf-8")
+    return mb
+
+
+def ladeanzeige_befunde(ordner: Path) -> list[str]:
+    """Steht die Ladeanzeige in der Seite, und gibt es den Haken, an dem ihr Ende hängt?"""
+    html = (ordner / "index.html").read_text(encoding="utf-8")
+    liste = []
+    for name in ("laden.js", "laden.css"):
+        if name not in html or not (ordner / name).is_file():
+            liste.append(f"Ladeanzeige fehlt ({name}) — beim ersten Laden bliebe die Seite leer")
+    python_js = ordner / "python.js"
+    if python_js.is_file() and _LADEN_HAKEN not in python_js.read_text(encoding="utf-8"):
+        liste.append(
+            f"python.js setzt {_LADEN_HAKEN} nicht mehr (Flet umgebaut?) — die Ladeanzeige "
+            "schaltet sich dann gleich ab; scripts/web_laden/laden.js anpassen"
+        )
+    return liste
+
+
 def _startseite(ordner: Path) -> str:
     """``index.html`` samt der ausgelagerten Skripte — dort steht Flets Konfiguration."""
     teile = [ordner / "index.html", *sorted(ordner.glob("start-*.js"))]
@@ -365,6 +454,7 @@ def befunde(ordner: Path) -> list[str]:
         if not (ordner / "assets" / "fonts" / pfad).is_file():
             liste.append(f"Ersatzschrift fehlt: assets/fonts/{pfad}")
     liste += nachladen_befunde(ordner)
+    liste += ladeanzeige_befunde(ordner)
     liste += archiv_befunde(ordner / APP_ARCHIV, versionierte_dateien())
     return liste
 
@@ -413,17 +503,18 @@ def stand(basis: str, ordner: Path | None = None) -> dict[str, object]:
 
 
 def nachbearbeiten(ordner: Path, basis: str) -> None:
-    """Schritte 3 und 4 aus dem Kopf dieser Datei, dann ``stand.json`` — und die Prüfung."""
+    """Schritte 3, 4 und 7 aus dem Kopf dieser Datei, dann ``stand.json`` — und die Prüfung."""
     n = skripte_auslagern(ordner)
     m = schriften_einlegen(ordner)
     k = nachladen_einlegen(ordner)
+    mb = ladeanzeige_einlegen(ordner)
     werte = stand(basis, ordner)
     (ordner / "stand.json").write_text(
         json.dumps(werte, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
     )
     print(
         f"Nachbearbeitet: {n} Inline-Skripte ausgelagert, {m} Ersatzschrift(en) eingelegt, "
-        f"{k} Pyodide-Paket(e) zum Nachladen"
+        f"{k} Pyodide-Paket(e) zum Nachladen, Ladeanzeige (bis zu {mb} MB)"
     )
     if fehler := befunde(ordner):
         sys.exit("Der Web-Ordner ist nicht in Ordnung:\n  - " + "\n  - ".join(fehler))

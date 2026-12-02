@@ -67,7 +67,7 @@ from trainingsapp.ui.components.medienliste import medium_zeile
 from trainingsapp.ui.components.paketvergleich import vergleich_blatt
 from trainingsapp.ui.components.planstand import stand_zeile
 from trainingsapp.ui.components.stellung import mit_stellung, stellung_knopf
-from trainingsapp.ui.components.uebungsbild import uebungsbild
+from trainingsapp.ui.components.uebungsbild import fuellt_kachel, uebungsbild
 from trainingsapp.ui.components.varianten import etikett
 from trainingsapp.ui.state import AppState
 from trainingsapp.ui.views.anhang_verlauf import aufnahmen_raster
@@ -524,6 +524,7 @@ def _kopf(state: AppState, uebung: Exercise) -> ft.Control:
     """Bild groß links, rechts Name, Typ und darunter die Regionen ohne Überschrift (Ben,
     7.11.2026: „Bein/Hüfte würde unter Kräftigung gesetzt“)."""
     mit_bild = state.uebungsbilder.vorhanden(uebung.image_path)
+    gross = fuellt_kachel(state, uebung.image_path, uebung.media)
     return ft.Row(
         spacing=16,
         vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -538,7 +539,7 @@ def _kopf(state: AppState, uebung: Exercise) -> ft.Control:
                     state,
                     uebung.icon_key,
                     uebung.image_path,
-                    groesse=KOPF_BILD if mit_bild else KOPF_BILD * 0.55,
+                    groesse=KOPF_BILD if gross else KOPF_BILD * 0.55,
                     medien=uebung.media,
                 ),
             ),

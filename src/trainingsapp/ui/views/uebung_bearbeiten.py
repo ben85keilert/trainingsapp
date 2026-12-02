@@ -133,7 +133,7 @@ from trainingsapp.ui.components.spec_form import SpecForm
 from trainingsapp.ui.components.symbol_blatt import symbol_blatt
 from trainingsapp.ui.components.tagwahl import TagWahl
 from trainingsapp.ui.components.takt_blatt import takt_blatt, takt_zeile
-from trainingsapp.ui.components.uebungsbild import uebungsbild
+from trainingsapp.ui.components.uebungsbild import fuellt_kachel, uebungsbild
 from trainingsapp.ui.components.varianten import plakette
 from trainingsapp.ui.components.varianten import symbol as varianten_symbol
 from trainingsapp.ui.components.verlauf_aufteilung import ansichten_karte
@@ -236,7 +236,9 @@ def uebung_bearbeiten(
             state,
             bild_stand["key"],
             bild_stand["bild"],
-            groesse=SYMBOL_GROESSE if mit_bild else 40,
+            groesse=SYMBOL_GROESSE
+            if fuellt_kachel(state, bild_stand["bild"], uebung.media if uebung else ())
+            else 40,
             medien=uebung.media if uebung else (),
         )
         symbol_kachel.bgcolor = None if mit_bild else ft.Colors.SECONDARY_CONTAINER

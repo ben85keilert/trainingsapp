@@ -80,6 +80,17 @@ def uebungsbild(
     return ft.Icon(symbol(icon_key), size=groesse, opacity=opacity, color=color)
 
 
+def fuellt_kachel(state: AppState, image_path: str | None, medien: Iterable[Media] = ()) -> bool:
+    """Ein Bild statt eines Symbols — das eigene Foto oder ein Bild (kein SVG) aus dem Paket:
+    Es bekommt in einer Kachel (Kopf der Übungsseite, Editor) die ganze Fläche, ein Symbol nur
+    einen Teil (Ben, 02.12.2026: „Lässt sich der Rand um die Bilder verringern, also die Bilder
+    insgesamt größer darstellen?“ — die Standbilder der Figur im Paket Standard)."""
+    if image_path and state.uebungsbilder.vorhanden(image_path):
+        return True
+    pfad = paketsymbol_pfad(state, medien)
+    return pfad is not None and not pfad.endswith(".svg")
+
+
 def paketsymbol_pfad(state: AppState, medien: Iterable[Media]) -> str | None:
     """Die Datei des Symbols aus dem Paket — ``None`` ohne oder wenn sie (noch) fehlt."""
     ablage = state.pakete.ablage
@@ -93,4 +104,4 @@ def paketsymbol_pfad(state: AppState, medien: Iterable[Media]) -> str | None:
     return None
 
 
-__all__ = ["ECKE", "paketsymbol_pfad", "uebungsbild"]
+__all__ = ["ECKE", "fuellt_kachel", "paketsymbol_pfad", "uebungsbild"]

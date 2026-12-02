@@ -75,3 +75,24 @@ def test_editor_laesst_bewegung_und_symbol_stehen() -> None:
         if isinstance(c, ft.SegmentedButton)
     )
     assert len(ohne.segments) == 2  # ohne Bilddatei keine Bewegung zur Wahl
+
+
+def test_bild_aus_dem_paket_fuellt_die_kachel(state, monkeypatch) -> None:
+    """Ein PNG als Symbol (Standbild der Figur) bekommt im Kopf der Übungsseite die ganze Kachel
+    wie ein eigenes Foto, ein SVG nur einen Teil (Ben, 02.12.2026: „die Bilder insgesamt größer
+    darstellen“)."""
+    from trainingsapp.ui.components import uebungsbild as modul
+    from trainingsapp.ui.views import uebung_detail as detail
+
+    u = _hocke(state)
+    assert not modul.fuellt_kachel(state, u.image_path, u.media)  # das SVG der Hocke
+    kopf = detail._kopf(state, u)
+    assert kopf.controls[0].content.width == detail.KOPF_BILD * 0.55
+
+    svg = modul.paketsymbol_pfad(state, u.media)
+    assert svg is not None
+    png = svg.removesuffix(".svg") + ".png"
+    monkeypatch.setattr(modul, "paketsymbol_pfad", lambda _s, _m: png)
+    assert modul.fuellt_kachel(state, u.image_path, u.media)
+    kopf = detail._kopf(state, u)
+    assert kopf.controls[0].content.width == detail.KOPF_BILD

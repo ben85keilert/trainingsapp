@@ -207,6 +207,8 @@ class TimerBaustein:
                 "profil": self.lauf.profil.markenname,
                 "profil_id": self.lauf.profil.id,
             }
+            if self.lauf.profil.einfach:  # ein Abschnitt, eine Runde: nennt sich nicht (P237)
+                daten["einzig"] = True
             if m.soll_s:
                 daten["soll_s"] = m.soll_s
             if not m.zaehlt:
@@ -450,6 +452,7 @@ class HrvBaustein:
             marke=p.marke,
             als_notiz=p.als_notiz,
             uebungen=p.uebungen,
+            zusatz=p.zusatz,
         )
         return eintrag is not None
 

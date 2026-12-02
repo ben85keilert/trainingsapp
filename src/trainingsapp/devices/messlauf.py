@@ -103,6 +103,14 @@ from .profiles import GeraeteProfil, profil_fuer_namen
 _BEGINNT_MIT = frozenset({("plan", "uebung_start"), ("einheit", "start"), ("plan", "start")})
 #: So nah an der Start-Notiz gilt der Anfang der Uhr als derselbe Augenblick (s)
 _ZUSATZ_TOLERANZ_S = 1.0
+#: Ein Timer mit einem Abschnitt, der so viel früher endet als seine Klammer, nennt sich
+#: nachträglich doch (Ben, 2.12.2026, P237 — wie die 5-s-Regel) (s)
+_EINZIG_ABSTAND_S = 5.0
+#: Ende-Notizen einer Klammer: Hier entscheidet sich, ob ein Timer mit einem Abschnitt früher
+#: endete (`Messlauf._einzig_pruefen`)
+_KLAMMER_ENDE = frozenset(
+    {("einheit", "ende"), ("plan", "uebung_ende"), ("plan", "ende"), ("person", "abschluss")}
+)
 
 #: Abstand der Zustandsproben im Diagnosemodus (s)
 PROBE_S = 30.0
@@ -599,6 +607,9 @@ class Messlauf:
         #: (`marken_satz`, `naechster_satz`)
         self._satz_zeilen = 0
         self._satz_uebung: str | None = None
+        #: Je Einheit: der Timer mit einem Abschnitt, der sich (noch) nicht nennt — Start-Notiz,
+        #: Name und, wenn er schon endete, die Stelle seines Endes (`_einzig_pruefen`)
+        self._einzig: dict[Any, tuple[dict, str, float | None]] = {}
         #: Wer den Vergleich nach dem Satz zeigt (Oberfläche) — Fehler darin stoppen nichts
         self.diagnose_satz_beobachter: Callable[[dict[str, Any]], None] | None = None
         #: Der letzte Vergleich (Übung, Satz, Marken, Sensor, Korrektur, eingetragen)
@@ -898,6 +909,7 @@ class Messlauf:
         self.ekg = None
         self.atem = None
         self._takt_notiz_offen = False
+        self._einzig = {}
         self._letztes_backup = start
         self.live.leeren()
         self._live_pakete, self._live_rr = 0, False
@@ -1109,6 +1121,7 @@ class Messlauf:
         marke: dict | None = None,
         als_notiz: bool = True,
         uebungen: Sequence[str] | None = None,
+        zusatz: bool = True,
     ) -> dict | None:
         """Eine Notiz, die einen Abschnitt eines Ablaufs beginnt oder beendet — die
         Abschnitte ergeben sich aus den Notizen (Ben, 1.12.2026; `core.ablauf_abschnitte`).
@@ -1116,10 +1129,45 @@ class Messlauf:
         Ohne ``marke`` bekommt sie die des Timers (Spur ``spur``), damit sie eine Kette teilt.
         ``als_notiz=False`` (eine Marke je Augenblick, `core.einheit.in_uebung`): Der erste
         Abschnitt einer Uhr, der mit der Übung beginnt, kommt als **Zusatz** an deren
-        Start-Notiz — „Planke: Start · Halten (Runde 1/3)“ (Variante A); die Stoppuhr nennt
-        sich nicht (ihr Abschnitt deckte sich mit der Übung), ein stilles Ende braucht nichts
+        Start-Notiz — „Planke: Start · Halten (Runde 1/3)“ (Variante A); die Stoppuhr und
+        ``zusatz=False`` (ein Timer mit einem Abschnitt, Ben 2.12.2026) nennen sich nicht
+        (ihr Abschnitt deckte sich mit der Übung), ein stilles Ende braucht nichts
         („Planke: Ende“ beendet die Uhr). Zurück kommt die Notiz, die die Grenze trägt.
+
+        Ein Timer mit einem Abschnitt (``zusatz=False``) nennt sich **nachträglich** doch,
+        sobald er sich von der Übung unterscheidet (Ben, 2.12.2026, P237, Weg B): bei der
+        ersten Pause oder wenn er mehr als ``_EINZIG_ABSTAND_S`` vor seiner Klammer endete.
         """
+        eintrag = self._abschnitt_markieren(
+            text,
+            vor_s,
+            name=name,
+            ende=ende,
+            spur=spur,
+            bei=bei,
+            marke=marke,
+            als_notiz=als_notiz,
+            uebungen=uebungen,
+            zusatz=zusatz,
+        )
+        if eintrag is not None and self._einzig:
+            self._einzig_pruefen(eintrag, gesetzt=als_notiz)
+        return eintrag
+
+    def _abschnitt_markieren(
+        self,
+        text: str,
+        vor_s: float,
+        *,
+        name: str,
+        ende: bool,
+        spur: str,
+        bei: float | None,
+        marke: dict | None,
+        als_notiz: bool,
+        uebungen: Sequence[str] | None,
+        zusatz: bool,
+    ) -> dict | None:
         if self.aufnahme is None:
             return None
         if marke is None:
@@ -1135,9 +1183,22 @@ class Messlauf:
             return eintrag  # stilles Ende, Anfang einer Strecke: die Notizen ergeben es
         if marke.get("profil") == "stoppuhr":
             return eintrag
+        start = self._start_im_augenblick(eintrag, marke.get("einheit"))
+        if start is None:
+            # Keine Start-Notiz in diesem Augenblick: eine eigene Notiz, nie eine stille Grenze
+            return self.notiz_hinzufuegen(text, vor_s, bei=bei, marke=marke, uebungen=uebungen)
+        if not zusatz:
+            # Ein Abschnitt, eine Runde: erst nennen, wenn er sich von der Übung unterscheidet
+            self._einzig[marke.get("einheit")] = (start, name, None)
+            return eintrag
+        self._zusatz_setzen(start, name)
+        return start
+
+    def _start_im_augenblick(self, eintrag: dict, einheit: Any) -> dict | None:
+        """Die Start-Notiz der Einheit ``einheit`` im selben Augenblick wie ``eintrag``."""
+        assert self.aufnahme is not None
         zb = self.notiz_zeitbezug()
         x = zb.x(eintrag)
-        einheit = marke.get("einheit")
         for e in reversed(self.aufnahme.ereignisse):
             m = e.get("marke")
             if not isinstance(m, Mapping) or (m.get("quelle"), m.get("art")) not in _BEGINNT_MIT:
@@ -1148,10 +1209,46 @@ class Messlauf:
             geteilt = ablauf_abschnitte.start_teilen(str(e.get("text") or ""))
             if xe is None or x is None or abs(xe - x) > _ZUSATZ_TOLERANZ_S or geteilt is None:
                 continue
-            e["text"] = ablauf_abschnitte.start_text(geteilt[0], name)
             return e
-        # Keine Start-Notiz in diesem Augenblick: dann eine eigene Notiz, nie eine stille Grenze
-        return self.notiz_hinzufuegen(text, vor_s, bei=bei, marke=marke, uebungen=uebungen)
+        return None
+
+    @staticmethod
+    def _zusatz_setzen(start: dict, name: str) -> bool:
+        """„Planke: Start“ → „Planke: Start · Halten“ — ``False``, wenn die Notiz keine
+        Start-Notiz (mehr) ist."""
+        geteilt = ablauf_abschnitte.start_teilen(str(start.get("text") or ""))
+        if geteilt is None:
+            return False
+        start["text"] = ablauf_abschnitte.start_text(geteilt[0], name)
+        return True
+
+    def _einzig_pruefen(self, eintrag: dict, *, gesetzt: bool) -> None:
+        """Ein Timer mit einem Abschnitt, der sich noch nicht nennt (`_einzig`): Pause → jetzt
+        nennen; sein Ende als eigene Notiz (``gesetzt``) merken; das Ende der Klammer →
+        nennen, wenn er mehr als ``_EINZIG_ABSTAND_S`` früher endete, und vergessen."""
+        m = eintrag.get("marke")
+        if not isinstance(m, Mapping) or self.aufnahme is None:
+            return
+        einheit = m.get("einheit")
+        offen = self._einzig.get(einheit)
+        if offen is None:
+            return
+        start, name, fertig_x = offen
+        if not any(e is start for e in self.aufnahme.ereignisse):
+            self._einzig.pop(einheit, None)  # die Start-Notiz ist weg (entfernt, ersetzt)
+            return
+        art = (m.get("quelle"), m.get("art"))
+        if art == ("timer", "pause"):
+            self._zusatz_setzen(start, name)
+            self._einzig.pop(einheit, None)
+        elif art == ("timer", "ende"):
+            if gesetzt:
+                self._einzig[einheit] = (start, name, self.notiz_zeitbezug().x(eintrag))
+        elif art in _KLAMMER_ENDE:
+            x = self.notiz_zeitbezug().x(eintrag)
+            if fertig_x is not None and x is not None and x - fertig_x > _EINZIG_ABSTAND_S:
+                self._zusatz_setzen(start, name)
+            self._einzig.pop(einheit, None)
 
     def einheit_entfernen(self, einheit_id: str) -> int:
         """Was eine Einheit in die laufende Aufnahme schrieb, wieder herausnehmen: ihre

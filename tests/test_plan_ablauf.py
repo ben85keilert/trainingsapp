@@ -181,8 +181,9 @@ async def test_ablauf_mit_pausen_traegt_jede_uebung_ein(umgebung) -> None:
     )
     start = next(x for x in messlauf.aufnahme.ereignisse if x["text"].startswith("Planke: Start"))
     assert start["marke"]["soll_s"] == 10.0 and start["marke"].get("profil")
-    # Auch ein Timer mit einem Abschnitt nennt ihn (Variante A — nur die Stoppuhr nicht)
-    assert "Atmung: Start · Atmen" in spur and spur[-1] == "Atmung: Ende"
+    # Ein Timer mit einem Abschnitt nennt ihn nicht — wie die Stoppuhr (Ben, 2.12.2026)
+    assert "Atmung: Start" in spur and spur[-1] == "Atmung: Ende"
+    assert not any(t.startswith("Atmung: Start ·") for t in alle)
     assert "Kniebeuge: Start" not in spur  # unter 5 s: keine Marke
     # Die Notizen nennen ihre Übung per Kurzcode (A15) — die Pause nennt keine
     from trainingsapp.core.kurzcode import kurzcode

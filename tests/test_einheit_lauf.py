@@ -228,6 +228,34 @@ async def test_pause_beendet_den_abschnitt_weiter_setzt_ihn_fort(aufbau) -> None
     ]
 
 
+@pytest.mark.parametrize(
+    ("danach", "texte"),
+    [
+        (3, ["x: Start", "Timer fertig", "x: Ende"]),
+        (10, ["x: Start · Halten", "Timer fertig", "x: Ende"]),
+    ],
+)
+async def test_timer_mit_einem_abschnitt_nennt_sich_erst_wenn_er_frueher_endet(
+    aufbau, danach: int, texte: list[str]
+) -> None:
+    """Ben, 2.12.2026 (P237, Weg B): Ein Timer mit einem Abschnitt deckt sich mit seiner
+    Klammer und nennt sich nicht — erst wenn er mehr als 5 s vor ihr endet, bekommt die
+    Start-Notiz den Zusatz nachträglich (die Pause: `test_pause_beendet_…`)."""
+    uhr, gurt, lauf, repo, profil, tmp_path = aufbau
+    lauf.aufnahme_starten()
+    await _sekunden(uhr, gurt, 5)
+    timer = TimerLauf(TimerProfil(name="P", abschnitte=[Abschnitt("Halten", 30)]), uhr=lauf.uhr)
+    e = _einheit(lauf, uhr, repo, profil, "x")
+    e.hinzufuegen(HrvBaustein(lauf, basis=tmp_path))
+    e.hinzufuegen(TimerBaustein(timer))
+    e.starten()
+    await _sekunden(uhr, gurt, 30 + danach, e)
+    e.beenden()
+    ergebnis = lauf.aufnahme_stoppen(tmp_path)
+    assert ergebnis is not None
+    assert [x["text"] for x in laden(ergebnis.pfad).ereignisse] == texte
+
+
 async def test_ohne_abschnitte_in_hrv_setzt_die_uhr_keine_marke(aufbau) -> None:
     """Ben, 19.11.2026: Eine Marke für die Uhr nur, wenn „Abschnitte in die HRV-Messung“ an
     ist — auch in der Einheit (vorher las nur der Timer ohne Einheit den Schalter). Aus: keine

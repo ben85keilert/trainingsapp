@@ -140,6 +140,8 @@ DATEN_SCHLUESSEL: frozenset[str] = frozenset(
         "profil_id",
         "soll_s",
         "still",
+        # ein Timer mit einem Abschnitt und einer Runde (Ben, 2.12.2026, P237): kein Zusatz
+        "einzig",
         "abschnitt",
         "name",
         "runde",
@@ -380,6 +382,10 @@ class Projektion:
     #: eine Abschnittsgrenze (Vorgabe) — sonst nur eine Notiz mit Marke, sofort gesetzt
     #: (keine 5-s-Regel): die Leistungen der Person zwischen Anfang und Ende
     grenze: bool = True
+    #: der erste Abschnitt einer Uhr, still mit der Übung: als Zusatz an deren Start-Notiz
+    #: („Planke: Start · Halten (Runde 1/3)“) — nicht beim Timer mit einem Abschnitt (Ben,
+    #: 2.12.2026: er deckte sich fast mit der Übung, wie die Stoppuhr)
+    zusatz: bool = True
 
 
 def projektion(
@@ -460,6 +466,7 @@ def projektion(
                 m,
                 als_notiz=not d.get("still"),
                 uebungen=_kurzcodes(d),
+                zusatz=not d.get("einzig"),
             )
         case ("timer", "ende"):
             # In einer Übung still (`in_uebung`): „Planke: Ende“ sagt es schon

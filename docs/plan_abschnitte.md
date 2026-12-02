@@ -247,7 +247,13 @@ entfällt), und das Sidecar wird nur noch aus den Notizen geschrieben (für prax
 - **Eine Notiz je Augenblick — Variante A** (Ben, 1.12.2026: „Mach A“): Beginnt die Uhr einer
   Übung (oder einer Einheit mit Klammer) mit ihr, nennt die Start-Notiz den ersten Abschnitt
   der Uhr sichtbar mit: **„Planke: Start · Halten (Runde 1/3)“**. Die Stoppuhr nennt sich
-  nicht — ihr Abschnitt deckte sich mit dem der Übung und entfällt. Das Ende der Uhr in der
+  nicht — ihr Abschnitt deckte sich mit dem der Übung und entfällt. **Ebenso ein Timer mit
+  einem Abschnitt und einer Runde** (Ben, 2.12.2026, „Nimm B“; Zeitleiste `einzig`): „Atmung:
+  Start“, nicht „Atmung: Start · Atmen“ — bis er sich von der Übung unterscheidet. Dann bekommt
+  die Start-Notiz den Zusatz nachträglich (`Messlauf._einzig_pruefen`): bei der ersten Pause
+  („Planke: Pause“ … „Planke: weiter“) oder wenn sein eigenes „Timer fertig“ mehr als 5 s vor
+  dem Ende der Klammer steht (nur in einer Einheit mit Klammer — in einer Übung ist das Ende
+  der Uhr still und fällt mit „Planke: Ende“ zusammen, auch mit Überzeit). Das Ende der Uhr in der
   Übung bleibt ohne Notiz: „Planke: Ende“ (jede Ende-Notiz derselben Einheit) beendet sie.
   Läuft eine Uhr vor der Übung aus, reicht ihr letzter Abschnitt darum bis „Planke: Ende“.
 - **Strecke:** Der erste Kilometer beginnt an der Start-Notiz der Einheit, ohne sie am Anfang
@@ -287,6 +293,8 @@ schreibend wie `nachtragen`):
 
 - Das Sidecar-Segment einer stillen Uhr am Anfang einer Übung bekommt seinen Zusatz an der
   Start-Notiz; die stille Stoppuhr (deckungsgleich mit der Übung) entfällt.
+  Auch das eines Timers mit einem Abschnitt behält ihn: Aufzeichnungen von vor dem 2.12.2026
+  bleiben, wie sie waren.
 - Segmente, deren Anfang auf einer Notiz ohne Marke mit ihrem Namen liegt („Aus Notizen …“,
   Timer ohne Einheit), machen diese Notizen zur Kette.
 - Ein Abschnitt eines Ablaufs, den man nur im Sidecar verschoben hatte, gibt seine Lage an

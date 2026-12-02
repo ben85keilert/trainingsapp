@@ -241,8 +241,10 @@ async def test_workout_start_weich_ueberzeit_weiter_und_ende(umgebung) -> None:
     ereignisse = state.messlauf.aufnahme.ereignisse
     marken = [x for x in ereignisse if (x.get("marke") or {}).get("spur") == "workout"]
     assert [m["text"] for m in marken] == ["Workout Beine: Start", "Workout Beine: Ende"]
-    # Die Übungen liegen darin — die Start-Notiz nennt den Abschnitt ihrer Uhr (Variante A)
-    assert "Kniebeuge: Start · Satz" in [x["text"] for x in ereignisse]
+    # Die Übungen liegen darin. Ihr Timer hat einen Abschnitt und endet still mit der Übung
+    # (Überzeit) — er deckt sich mit ihr und nennt sich nicht (Ben, 2.12.2026, P237)
+    texte = [x["text"] for x in ereignisse]
+    assert "Kniebeuge: Start" in texte and not any("· Satz" in t for t in texte)
     await _aufraeumen(seite)
 
 

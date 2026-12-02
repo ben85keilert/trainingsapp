@@ -63,6 +63,14 @@ def _genannte_dateien() -> list[str]:
     ]
 
 
+def _dateien_der_uebung(key: str) -> int:
+    """Wie viele Dateien der Seed bei dieser Übung nennt — Bewegungen und Standbild (seit
+    Standard 0.6.1 drei bei der Kniebeuge; eine feste Zahl brach mit jedem Paketstand)."""
+    roh = tomllib.loads(SEED_DATEI.read_text(encoding="utf-8"))
+    uebung = next(e for e in roh["exercises"] if e["key"] == key)
+    return sum(1 for m in uebung.get("media", []) if "datei" in m)
+
+
 def _aelter(tmp_path: Path) -> Path:
     """„Standard“ in einer älteren Version: ohne Dateien, ohne die Planke."""
     roh = tomllib.loads(SEED_DATEI.read_text(encoding="utf-8"))
@@ -116,7 +124,7 @@ def test_erster_start_legt_die_dateien_in_die_ablage(con, ablage) -> None:
     paket = PaketRepo(con).laden(GRUNDAUSSTATTUNG)
     assert paket is not None and paket.version == seed_inhalt().paket.version
     uris = _paketmedien(con, "kniebeuge")
-    assert len(uris) == 2
+    assert len(uris) == _dateien_der_uebung("kniebeuge") >= 2
     assert all(ablage.vorhanden(uri) for uri in uris)
     assert ablage.fehlende(uris) == []
 
@@ -151,7 +159,8 @@ def test_update_vom_aelteren_seed_bringt_dateien_und_laesst_eigenes(con, ablage,
     assert PaketRepo(con).laden(GRUNDAUSSTATTUNG).version == seed_inhalt().paket.version
     assert repo.laden(seed_id("kniebeuge")).name == "Meine Kniebeuge"
     uris = _paketmedien(con, "kniebeuge")
-    assert len(uris) == 2 and all(ablage.vorhanden(uri) for uri in uris)
+    assert len(uris) == _dateien_der_uebung("kniebeuge") >= 2
+    assert all(ablage.vorhanden(uri) for uri in uris)
 
 
 def test_ohne_ablage_kommt_standard_ohne_dateien(con) -> None:

@@ -63,6 +63,15 @@ Messung 257, Verlauf 360); Reiter einer Ansicht bei y ≈ 78; Zahnrad oben recht
 
 ## Fallen (alle schon einmal passiert)
 
+- **Weder der Flet-Web-Server noch `python3 -m http.server` sendet die Content-Security-Policy
+  des Servers.** Was dort geht, kann auf `trainingsapp.osteo-ebert.de` blockiert sein (2.12.2026:
+  Bilder aus Paketen gingen am Flet-Server in Firefox, auf dem Server nicht — Firefox dekodiert
+  Bilder über `blob:`-Adressen, die CSP ließ nur `'self' data:` zu; Homepage `cb1f5c9`,
+  ADR-0024, Nachtrag „Bilder in Firefox“). Ein Fehler, der nur auf dem Server auftritt: erst
+  dort messen (`bidi.py … nav https://trainingsapp.osteo-ebert.de/ … konsole …`), die Konsole auf
+  `Content-Security-Policy` durchsuchen. Eine Korrektur gegen `dist/web` **hinter der CSP** prüfen:
+  den Ordner mit einem kleinen Server ausliefern, der die Kopfzeile aus `../Homepage/infra/Caddyfile`
+  (Block der Web-Fassung) mitschickt.
 - **Nie `pkill -f`/`pgrep -f`** mit einem Muster, das in der eigenen Befehlszeile steht — es
   trifft die eigene Shell (Exit 144). Beenden nur über die Ports (`beenden.sh`, `fuser -k`).
 - **Breite nur über `halten.py`.** Setzt ein einzelner Aufruf die Breite und trennt sich, hebt

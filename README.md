@@ -202,25 +202,30 @@ fest in den Build eingebaut. Stimmt sie nicht, bleibt die Seite weiß (404 auf
 sie zur Probe unter `/app/<zufallsname>/` — das gilt nicht mehr.)
 
 **Hochladen** gehört nicht zu diesem Repo: Skript und Anleitung liegen beim
-Server der Praxis (privates Repo der Homepage, `trainingsapp-web/hochladen.sh`).
-Der Ablauf für eine neue Fassung:
+Server der Praxis (privates Repo der Homepage,
+`trainingsapp-web/hochladen-trainingswebapp.sh`). Das Skript ruft dieses
+Bauskript selbst auf (`--basis /`), wenn der vorhandene Build nicht zum Stand
+passt. Der Ablauf für eine neue Fassung:
 
-1. Hier aus einem **committeten und gepushten** Stand mit grüner CI bauen
-   (`--basis /`); `../hrv-core` und `../hrv-watch` stehen auf dem Commit der
-   `.ref`-Dateien.
-2. Im Homepage-Repo: `cd trainingsapp-web && ./hochladen.sh --probe` — prüft
-   den Build (Basisadresse, keine fremden Server, App-Archiv ohne Daten) und
-   zeigt, was übertragen würde.
-3. `./hochladen.sh` — überträgt per rsync mit `--delete`; auf dem Server liegt
-   danach genau dieser Build.
+1. Hier einen **committeten und gepushten** Stand mit grüner CI;
+   `../hrv-core` und `../hrv-watch` stehen auf dem Commit der `.ref`-Dateien.
+2. Im Homepage-Repo: `cd trainingsapp-web && ./hochladen-trainingswebapp.sh --probe`
+   — fragt zuerst (Passphrase des Schlüssels im Terminal), baut wenn nötig,
+   prüft den Build (Basisadresse, keine fremden Server, App-Archiv ohne Daten)
+   und zeigt, was übertragen würde.
+3. `./hochladen-trainingswebapp.sh` — überträgt per rsync mit `--delete`; auf
+   dem Server liegt danach genau dieser Build.
 4. Prüfen: `curl -s https://trainingsapp.osteo-ebert.de/stand.json` zeigt
    Version und Commit, die online sind; im Browser die Konsole ansehen (keine
    Zeile „Refused to …“, keine fremde Domain).
 
+Das Standardpaket bringt die Web-Fassung im Build mit (`data/seed/`) — ein
+neuer Seed erreicht den Browser erst mit dem nächsten Hochladen.
+
 Ändert die neue Fassung, was die Seite im Browser ablegt oder wohin sie sich
 verbindet (Speichern, Pakete laden): **erst** die angepasste
 Datenschutzerklärung veröffentlichen, **dann** die App. Sperren:
-`./hochladen.sh --sperren` leert den Ordner auf dem Server.
+`./hochladen-trainingswebapp.sh --sperren` leert den Ordner auf dem Server.
 
 Wer die Seite auf einen eigenen Server legt, braucht das Upload-Skript nicht:
 Der Inhalt von `dist/web/` ist alles. Der Server sollte keine Auffangregel auf

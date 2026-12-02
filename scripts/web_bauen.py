@@ -24,12 +24,16 @@ diesen Pfad gibt es nicht mehr, das Upload-Skript weist jeden Build mit einer an
 
 **Hochladen** gehört nicht zu diesem Repository (`docs/plan_web.md` §0): Das Skript und die
 Anleitung liegen beim Server der Praxis (privates Repository der Homepage,
-``trainingsapp-web/hochladen.sh``, Runbook ``trainingsapp-web.md``). Der Ablauf:
+``trainingsapp-web/hochladen-trainingswebapp.sh``, Runbook ``trainingsapp-web.md``). Es ruft
+dieses Skript selbst auf (``--basis /``), wenn der vorhandene Build nicht zum Stand passt
+(Commit in ``stand.json``, Schwestern, sauberer Arbeitsbaum). Der Ablauf:
 
-1. hier aus einem **sauberen, gepushten** Stand bauen (``stand.json``: ``sauber``, ``gepusht``;
+1. hier einen **sauberen, gepushten** Stand (``stand.json``: ``sauber``, ``gepusht``;
    ``../hrv-core`` und ``../hrv-watch`` auf dem Commit der ``.ref``-Dateien — sonst ein Hinweis),
-2. dort ``./hochladen.sh --probe`` (prüft ``stand.json`` und das App-Archiv, überträgt nichts),
-3. dort ``./hochladen.sh`` (rsync mit ``--delete``: auf dem Server liegt danach genau dieser Build),
+2. dort ``./hochladen-trainingswebapp.sh --probe`` (baut wenn nötig, prüft ``stand.json`` und
+   das App-Archiv, überträgt nichts),
+3. dort ``./hochladen-trainingswebapp.sh`` (rsync mit ``--delete``: auf dem Server liegt danach
+   genau dieser Build),
 4. von außen ``<adresse>/stand.json`` abrufen — Version und Commit müssen die neuen sein.
 
 Ändert der Build, was die Seite im Browser ablegt oder wohin sie sich verbindet, geht **zuerst**

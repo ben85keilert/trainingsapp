@@ -1,7 +1,7 @@
 ---
 name: web-fotos
 description: >-
-  Bildschirmfotos und Klicks der trainingsapp ohne Handy — die App läuft als Flet-Web-Server mit eigener Test-Datenbank, ein kopfloses Chromium in Handybreite (412 × 860) fotografiert und klickt über das DevTools-Protokoll. Für alles, was man sehen muss statt rechnen: passt eine Zeile in die Breite, wie sieht ein Blatt aus, was zeigt eine Ansicht nach einem Tipp. Auslöser: „Bildschirmfoto“, „Web-Foto“, „schau dir die Ansicht an“, „passt das in die Breite?“, „prüfe am Bildschirm“, „/web-fotos“ — und von selbst nach Layoutänderungen in `ui/`, bevor „passt“ behauptet wird. Ersetzt keinen Gerätetest (Tastatur, Gesten, Bluetooth, GPS, Kamera).
+  Bildschirmfotos und Klicks der trainingsapp ohne Handy — die App läuft als Flet-Web-Server mit eigener Test-Datenbank, ein kopfloses Chromium in Handybreite (412 × 860) fotografiert und klickt über das DevTools-Protokoll, für Fehler einzelner Browser auch ein kopfloses Firefox (WebDriver BiDi). Für alles, was man sehen muss statt rechnen: passt eine Zeile in die Breite, wie sieht ein Blatt aus, was zeigt eine Ansicht nach einem Tipp. Auslöser: „Bildschirmfoto“, „Web-Foto“, „schau dir die Ansicht an“, „passt das in die Breite?“, „prüfe am Bildschirm“, „geht in Firefox nicht“, „/web-fotos“ — und von selbst nach Layoutänderungen in `ui/`, bevor „passt“ behauptet wird. Ersetzt keinen Gerätetest (Tastatur, Gesten, Bluetooth, GPS, Kamera).
 ---
 
 # Web-Fotos der App
@@ -39,7 +39,24 @@ Alle Skripte liegen in `.claude/skills/web-fotos/scripts/`. Arbeitsordner ist ei
    `… halten <x> <y> [foto]` (0,9 s).
 4. **Nach jeder Codeänderung:** `beenden.sh $W`, dann `starten.sh $W` — der Server lädt Code
    nicht neu, alte Fotos zeigten alten Code.
-5. **Am Ende:** `.claude/skills/web-fotos/scripts/beenden.sh $W`.
+5. **Am Ende:** `.claude/skills/web-fotos/scripts/beenden.sh $W` (auch Firefox).
+
+**Firefox** (2.12.2026 — Paketbilder blieben dort leer, in Chrome nicht; Chromium allein hätte es
+nie gezeigt): Meldet Ben einen Fehler aus einem bestimmten Browser, oder geht etwas „im Browser“
+nicht, das in Chromium läuft, dieselben Schritte in Firefox.
+
+- `.claude/skills/web-fotos/scripts/firefox.sh $W [bidi-port]` (Vorgabe 9491) startet es
+  neben dem Server aus Schritt 2, Profil in `$W/firefox`.
+- `timeout 100 uv run python .claude/skills/web-fotos/scripts/bidi.py <bidi-port> nav http://127.0.0.1:<app-port>/ klick 154 810 foto $W/f1.png konsole $W/konsole.txt`
+  — Befehle wie bei `cdp.py` (`nav`, `klick`, `tippen`, `warten`, `foto`, `js`), dazu
+  `konsole <datei>`: was die Seite in diesem Aufruf in die Konsole schrieb. Die Breite setzt
+  jeder Aufruf selbst, eine Halte-Verbindung braucht es nicht. Jeder Aufruf ist eine eigene
+  BiDi-Sitzung; `nav` beginnt auch hier eine neue Flet-Sitzung.
+- **Der echte Pyodide-Build** (Fehler, die nur dort auftreten): `dist/web` (Commit in
+  `dist/web/stand.json`) mit `python3 -m http.server <port> --bind 127.0.0.1 --directory dist/web`
+  ausliefern, dann `nav` und `warten 15` — Pyodide lädt länger als der Server. Bauen nur Ben.
+- Ob sich etwas bewegt (Bildfolge, Uhr): mehrere `foto` im Abstand von 0,6 s und denselben
+  Ausschnitt vergleichen (PIL, `md5`); zwei gleiche können in eine Haltephase fallen.
 
 Wegmarken bei 412 × 860: Navigationsleiste unten bei y ≈ 810 (Heute 50, Übungen 154,
 Messung 257, Verlauf 360); Reiter einer Ansicht bei y ≈ 78; Zahnrad oben rechts (392, 28).
@@ -71,12 +88,15 @@ Messung 257, Verlauf 360); Reiter einer Ansicht bei y ≈ 78; Zahnrad oben recht
   (`ui/flet_absicherung.py`).
 - **Schrift** kann kopflos leicht anders umbrechen als am Handy. Kamera: Chromium läuft mit
   Fake-Kamera.
-- **Lokale Dateien bleiben leer:** Paketmedien (Symbol, Bildfolge), eigene Fotos und alles,
-  was die App als Dateipfad an `ft.Image` gibt, liefert der Flet-Web-Server nicht aus — die
-  Stelle ist auf dem Foto leer (Bytes zeigt er). Das ist kein Befund an der App. Wie so ein Bild
-  aussieht (Einfärben eines SVG, Zuschnitt), zeigt eine kleine eigene Flet-Seite im Scratchpad,
-  die die Datei aus ihrem `assets_dir` lädt (18.11.2026: das Paketsymbol blieb leer, eine Runde
-  ging an die Suche).
+- **Eigene Fotos und Anhänge bleiben leer:** Was die App als Dateipfad an `ft.Image` gibt,
+  liefert der Flet-Web-Server nicht aus — die Stelle ist auf dem Foto leer. Das ist kein Befund
+  an der App. **Bilder aus Paketen** (Symbol, Bildfolge, Erklärbild) zeigt er seit 2.12.2026:
+  `server.py` lässt `ui/components/bildquelle.py` den Weg des Browsers gehen (Base64-Text).
+  Fehlt eines davon auf dem Foto, ist das ein Befund. Ein einzelnes Bild für sich (Einfärben
+  eines SVG, Zuschnitt, ein eigenes Foto) zeigt eine kleine eigene Flet-Seite im Scratchpad, die
+  die Datei aus ihrem `assets_dir` lädt (18.11.2026: das Paketsymbol blieb leer, eine Runde ging
+  an die Suche). Dieselbe Seite grenzt ab, **wie** ein Bild an `ft.Image` geht — als Adresse,
+  Base64-Text oder Bytes nebeneinander (2.12.2026: so fiel auf, dass Firefox Bytes nicht zeigt).
 - **Eigene Erweiterungen** (flet_ble, flet_hochladen, …) gibt es im Browser nicht — dafür im
   Scratchpad ein eigenes Startskript nach dem Muster von `server.py`, das den Dienst im
   `AppState` durch einen Nachbau ersetzt.

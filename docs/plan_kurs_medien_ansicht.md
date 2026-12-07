@@ -13,6 +13,7 @@ erkennen, was Audio-Video-Bild ist. … Mache weitere Vorschläge, wie man Kursg
 Starten.“
 
 **Stand: gebaut in Version 0.3.105 (27.11.2026) — was gilt, steht in §10.** Bens Antworten in §9.
+Ein **Bild** steht seit dem 7.12.2026 ganz in der Karte, hochkant wie quer (§14).
 
 Gesucht im Katalog: `frontbild`, `titelbild`, `vorschaubild`, `thumbnail`, `medienvorschau`,
 `eingebettet` — kein Treffer zur Sache (nur P44, P175 am Wort). Gelesen: P225, P227, P229,
@@ -245,7 +246,7 @@ ist gut.“
   oben links, Dauer unten rechts. Ein Tipp setzt den Spieler in die Karte
   (`components/videospieler.py`, mit Zeitleiste und Vollbild), ✕ macht sie wieder zum Bild.
   **Es spielt immer nur eines** (`AppState.medienkarte_aktiv`).
-- Bild: im Kapitel (4:3, beschnitten), Tipp öffnet groß. Ton: schmale Karte mit ▶ und Regler;
+- Bild: im Kapitel (4:3, beschnitten — **seit 7.12.2026 ganz, in seinem Format, §14**), Tipp öffnet groß. Ton: schmale Karte mit ▶ und Regler;
   sie hält an, wenn sie aus dem Bild geht. PDF und Link: flache Titelkarte, der Tipp tut, was
   die Zeile tat (`medienliste.oeffner`). Fehlt die Datei, steht das da.
 - **K0 entfiel:** Ein Spieler in einer scrollenden Ansicht läuft schon in „Verkleinern“ und im
@@ -442,3 +443,31 @@ Stufe A“.
 - Geprüft: `tests/test_ui_medienkarte.py`; Web-Foto mit einem Testbild aus vier Feldern — quer
   mit Zoom 2 links oben und rechts unten, hochkant oben und unten: jeweils der erwartete Teil,
   sauber in der gerundeten Karte abgeschnitten; das Blatt mit den Reglern bei 412 px.
+
+## 14. Ein Bild steht ganz in der Karte (Ben, 7.12.2026)
+
+„Korrektur der App zur Darstellung von Hochkantbildern und Querformatsbildern. Wenn möglich
+das ganze Bild darstellen. Auf Klick dann Vollbild, aber evtl braucht es den Vollbildmodus gar
+nicht.“ Anlass: der Kurs „Erste Schritte“ (trainingsapp-inhalte) — seine Bilder sind schmale
+Ausschnitte der App (die Reiter, die Titelleiste) und hohe (ein Blatt); in der Fläche 4:3 blieb
+von beiden nur die Mitte.
+
+- **Rechnung** (`core.titelbild.bildformat`): Ohne gesetzten Ausschnitt nimmt die Fläche das
+  Format des Bildes an — Breite : Höhe aus dem Kopf der Datei (`core.verkleinern.bild_masse_lesen`:
+  JPEG nach seiner Drehung, PNG), begrenzt auf 1:2 (hoch) bis 8:1 (flach). Was darüber
+  hinausgeht oder sich nicht lesen lässt (dann 4:3), steht mit Rand in der Fläche — weiter ganz.
+- **Ein gesetzter Ausschnitt gilt wie bisher** (§13): Fläche 4:3, das Bild füllt sie. „Ganzes
+  Bild“ im Blatt heißt damit wörtlich das ganze Bild.
+- **Anzeige** (`medienkarte.bildformat_von`, `flaeche`): das Bild mit `BoxFit.CONTAIN`, kein
+  Etikett „BILD“ darauf — nichts verdeckt, was es zeigt. Die Aufschrift (`titelbild_text`)
+  bleibt, wo eine gesetzt ist. Die Miniatur der Editor-Zeile füllt weiter (16:9). Videos, PDF
+  und Links sind unverändert.
+- **Der Tipp öffnet das Bild weiter groß** (Zoom) — er kostet nichts und hilft bei Bildern
+  mit kleiner Schrift.
+- Die **Vorschau im Blatt „Titelbild“** hat bei einem Bild das Format der Karte (höchstens
+  quadratisch, damit das Blatt bedienbar bleibt); mit Ausschnitt 4:3 statt bisher 16:9 — sie
+  zeigte bei Bildern einen anderen Ausschnitt als die Karte.
+- Geprüft: `tests/test_ui_medienkarte.py` (quer, hochkant, Streifen, sehr hoch, Ausschnitt,
+  unlesbar, Miniatur, Video; Vorschau im Blatt); Web-Foto der Kapitel 1–4 von „Erste
+  Schritte“ bei 412 px — Streifen (864 × 152) und Blätter (864 × 1066) stehen ganz da.
+  **Nicht am Gerät gesehen**; ein Bild jenseits von 1:2 nur im Test, nicht auf einem Foto.

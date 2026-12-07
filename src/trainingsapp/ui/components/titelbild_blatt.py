@@ -126,11 +126,21 @@ def oeffnen(
             data=("titelbild_lage", kennung),
         )
 
+    def vorschau_hoehe() -> int:
+        """Die Vorschau hat das Format der Karte: 16:9 — bei einem **Bild** seines, solange es
+        ganz dasteht (höchstens quadratisch, das Blatt bleibt bedienbar), mit Ausschnitt 4:3."""
+        stand = jetzt()
+        bild = medienkarte.titelbild_pfad(state, stand)
+        if bild is None or not medienkarte.ist_bild(stand):
+            return hoehe
+        return round(breite / max(medienkarte.bildformat_von(bild, stand)[0], 1.0))
+
     def lage_geaendert(_e: Any = None) -> None:
         entwurf["lage"] = titelbild_lage_lesen(
             [zoom_regler.value or 1, x_regler.value or 0, y_regler.value or 0]
         )
         vorschau.content = medienkarte.flaeche(state, jetzt(), mit_knopf=False)
+        vorschau.height = vorschau_hoehe()
         with contextlib.suppress(Exception):
             vorschau.update()
 
@@ -176,6 +186,7 @@ def oeffnen(
 
     def zeichnen() -> None:
         vorschau.content = medienkarte.flaeche(state, jetzt(), mit_knopf=False)
+        vorschau.height = vorschau_hoehe()
         nur_text.value = entwurf["bild"] == tb.NUR_TEXT
         # einen Ausschnitt gibt es nur, wo ein Bild steht
         lage_teil.visible = medienkarte.titelbild_pfad(state, jetzt()) is not None
@@ -298,6 +309,7 @@ def oeffnen(
     nur_text.on_change = nur_text_umgestellt
     text_feld.on_change = lambda _e=None: zeichnen()
     vorschau.content = medienkarte.flaeche(state, jetzt(), mit_knopf=False)
+    vorschau.height = vorschau_hoehe()
     lage_teil.visible = medienkarte.titelbild_pfad(state, jetzt()) is not None
     blatt: ft.BottomSheet
 

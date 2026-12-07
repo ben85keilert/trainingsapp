@@ -9,7 +9,9 @@ damit Bauen und Anwenden dasselbe Bild zeigen:
   links, Dauer unten rechts. Ein Tipp spielt es **in der Karte**; der Spieler
   (`components/videospieler.py`) bringt Zeitleiste und Vollbild mit, ✕ macht die Karte wieder
   zum Bild. Er entsteht erst mit dem Tipp — bis dahin ist die Karte ein Bild.
-- **Bild**: steht im Kapitel; der Tipp öffnet es groß mit Zoom (``…/paketmedium/…``).
+- **Bild**: steht **ganz** im Kapitel, hochkant wie quer — die Fläche nimmt sein Format an
+  (`core.titelbild.bildformat`, Ben 7.12.2026); nur ein gesetzter Ausschnitt beschneidet es
+  (4:3). Der Tipp öffnet es groß mit Zoom (``…/paketmedium/…``).
 - **Ton**: eine schmale Karte mit ▶, Regler und Zeit (`components/tonspieler.py`).
 - **PDF, Link, Link auf ein Video**: die Titelkarte; der Tipp tut, was die Zeile tat
   (`components/medienliste.oeffner`).
@@ -22,6 +24,7 @@ ein gewähltes Bild (P231 d). Was gilt, rechnet `core/titelbild.py`.
 from __future__ import annotations
 
 import contextlib
+import functools
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
@@ -34,6 +37,7 @@ from trainingsapp.core import videoinfo
 from trainingsapp.core.linkvideos import direkt, server
 from trainingsapp.core.models import Media, MediaKind, titelbild_lage_lesen
 from trainingsapp.core.paketmedien import ist_paketmedium
+from trainingsapp.core.verkleinern import bild_masse_lesen
 from trainingsapp.ui.components.bildquelle import bildquelle
 from trainingsapp.ui.components.medienliste import SYMBOLE, oeffner
 
@@ -112,11 +116,41 @@ def titelbild_pfad(state: Any, medium: Media) -> Path | None:
     return bilder.vorhanden(medium.uri) if bilder is not None else None
 
 
-def bild_im_ausschnitt(bild: Path, medium: Media) -> ft.Container:
+@functools.lru_cache(maxsize=256)
+def _masse(pfad: str, _stand: tuple[int, int]) -> tuple[int, int] | None:
+    return bild_masse_lesen(Path(pfad))
+
+
+def bildformat_von(bild: Path | None, medium: Media) -> tuple[float, bool]:
+    """``(Format der Fläche, ganz?)`` für das Bild ``bild`` an ``medium`` — die Maße aus dem
+    Kopf der Datei, gemerkt, solange sie dieselbe bleibt (`core.titelbild.bildformat`)."""
+    masse = None
+    if bild is not None:
+        with contextlib.suppress(OSError):
+            stand = bild.stat()
+            masse = _masse(str(bild), (stand.st_mtime_ns, stand.st_size))
+    return tb.bildformat(masse, medium.titelbild_lage)
+
+
+def ist_bild(medium: Media) -> bool:
+    """Ein Bild aus dem Paket — es steht ganz in der Karte, solange kein Ausschnitt gesetzt ist."""
+    return ist_paketmedium(medium) and medium.kind == MediaKind.IMAGE
+
+
+def bild_im_ausschnitt(bild: Path, medium: Media, *, ganz: bool = False) -> ft.Container:
     """Das Titelbild in seinem **Ausschnitt** (`Media.titelbild_lage`: Zoom, waagrecht,
     senkrecht — Ben, 27.11.2026: „für das Vorschaubild den Kasten setzen“). Das Bild füllt die
     Fläche; die Lage sagt, welcher Teil stehen bleibt, wo es über sie hinausragt, und der Zoom
-    vergrößert um denselben Punkt. Nichts wird beschnitten — die Fläche darum schneidet ab."""
+    vergrößert um denselben Punkt. Nichts wird beschnitten — die Fläche darum schneidet ab.
+
+    ``ganz``: Das Bild steht ganz in der Fläche (ein Bild ohne Ausschnitt, Ben 7.12.2026) —
+    passt ihr Format nicht zu seinem, bleibt Rand."""
+    if ganz:
+        return ft.Container(
+            expand=True,
+            image=ft.DecorationImage(src=bildquelle(bild), fit=ft.BoxFit.CONTAIN),
+            data=("medienkarte_bild", medium.uri),
+        )
     zoom, x, y = titelbild_lage_lesen(medium.titelbild_lage)
     punkt = ft.Alignment(x, y)
     return ft.Container(
@@ -147,12 +181,20 @@ def flaeche(
 ) -> ft.Stack:
     """Die Fläche 16:9: Titelbild oder Titelkarte, darauf Art, Dauer und die Aufschrift.
     ``klein``: die Miniatur in einer Zeile (nur Bild und Dauer). ``ecke``: was unten rechts
-    steht, wenn es keine Dauer gibt (der Server eines Links)."""
+    steht, wenn es keine Dauer gibt (der Server eines Links).
+
+    Ein **Bild** ohne Ausschnitt steht ganz in der Fläche, ohne das Etikett der Art darauf —
+    nichts verdeckt, was es zeigt (`bildformat_von`; die Miniatur füllt weiter)."""
     satz, dauer, _pfad = eckdaten_von(state, medium)
     bild = titelbild_pfad(state, medium)
     schrift = tb.aufschrift(medium, mit_bild=bild is not None)
+    ganz = bild is not None and not klein and ist_bild(medium) and bildformat_von(bild, medium)[1]
     schichten: list[ft.Control] = []
-    if bild is not None:
+    if bild is not None and ganz:
+        # der Rand, wo das Format der Fläche nicht das des Bildes ist
+        schichten.append(ft.Container(expand=True, bgcolor=ft.Colors.SURFACE_CONTAINER_HIGH))
+        schichten.append(bild_im_ausschnitt(bild, medium, ganz=True))
+    elif bild is not None:
         schichten.append(bild_im_ausschnitt(bild, medium))
     else:
         schichten.append(ft.Container(expand=True, bgcolor=ft.Colors.PRIMARY_CONTAINER))
@@ -235,7 +277,8 @@ def flaeche(
                     ),
                 )
             )
-    schichten.append(_etikett(satz.split(" · ")[0].upper(), left=8, top=8))
+    if not ganz:
+        schichten.append(_etikett(satz.split(" · ")[0].upper(), left=8, top=8))
     unten = tb.dauer_kurz(dauer) or ecke
     if unten:
         schichten.append(_etikett(unten, right=8, bottom=8))
@@ -463,8 +506,9 @@ def medienkarte(
         halter.ink = True
     else:
         halter.opacity = 0.6
-    if ist_paketmedium(medium) and medium.kind == MediaKind.IMAGE and pfad is not None:
-        halter.aspect_ratio = 4 / 3  # ein Bild darf höher sein als ein Video
+    if ist_bild(medium) and pfad is not None:
+        # ein Bild steht ganz da: Die Fläche nimmt sein Format an, hochkant wie quer
+        halter.aspect_ratio = bildformat_von(titelbild_pfad(state, medium), medium)[0]
     elif not (ist_paketmedium(medium) and medium.kind == MediaKind.VIDEO):
         # PDF, Link: eine flachere Titelkarte — sie zeigt nur Schrift
         halter.aspect_ratio = FLACH if titelbild_pfad(state, medium) is None else FORMAT
@@ -475,6 +519,7 @@ def medienkarte(
 
 __all__ = [
     "anhalten",
+    "bildformat_von",
     "eckdaten_von",
     "flaeche",
     "medienkarte",

@@ -291,3 +291,85 @@ def test_titelbild_ausschnitt_wird_gemerkt_und_von_der_karte_gezeigt(page, state
     film.titelbild = "text"
     titelbild_blatt.oeffnen(page, state, film, lambda b, t, lage: None)
     assert _d(_blatt(page), "titelbild_ausschnitt").visible is False
+
+
+def png(breite: int, hoehe: int) -> bytes:
+    """Der Kopf einer PNG-Datei mit diesen Maßen — mehr liest die Karte nicht."""
+    import struct
+    import zlib
+
+    kopf = struct.pack(">IIBBBBB", breite, hoehe, 8, 6, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + struct.pack(">I", len(kopf))
+        + b"IHDR"
+        + kopf
+        + struct.pack(">I", zlib.crc32(b"IHDR" + kopf))
+    )
+
+
+def bilddatei(state: AppState, zeichen: str, breite: int, hoehe: int, **mehr) -> Media:
+    name = zeichen * 64 + ".png"
+    state.pakete.ablage.ordner.mkdir(parents=True, exist_ok=True)
+    (state.pakete.ablage.ordner / name).write_bytes(png(breite, hoehe))
+    return Media(kind=MediaKind.IMAGE, source=MediaSource.PAKET, uri="medien/" + name, **mehr)
+
+
+def test_bild_steht_ganz_in_der_karte_hochkant_wie_quer(page, state) -> None:
+    """Ben, 7.12.2026: „Hochkantbilder und Querformatsbilder. Wenn möglich das ganze Bild
+    darstellen.“ Die Fläche nimmt das Format des Bildes an, das Bild steht ganz darin
+    (nicht beschnitten), und kein Etikett liegt darüber."""
+    for zeichen, (breite, hoehe), erwartet in (
+        ("a", (800, 600), 800 / 600),  # quer
+        ("b", (600, 800), 600 / 800),  # hochkant
+        ("c", (824, 180), 824 / 180),  # ein Streifen
+        ("d", (824, 2136), 1 / 2),  # sehr hoch: begrenzt, mit Rand — weiter ganz
+    ):
+        bild = bilddatei(state, zeichen, breite, hoehe, title="Reiter")
+        karte = mk.medienkarte(page, state, bild)
+        halter = teil(karte, "medienkarte_halter")
+        assert halter.aspect_ratio == pytest.approx(erwartet)
+        flaeche = teil(karte, "medienkarte_bild")
+        assert flaeche.image.fit == ft.BoxFit.CONTAIN and flaeche.scale is None
+        assert "BILD" not in texte(karte)
+        assert halter.on_click is not None  # der Tipp öffnet es weiter groß
+
+    # ein gesetzter Ausschnitt gilt wie bisher: 4:3, das Bild füllt die Fläche
+    schnitt = bilddatei(state, "e", 600, 800, titelbild_lage=(2.0, 0.0, -1.0))
+    karte = mk.medienkarte(page, state, schnitt)
+    assert teil(karte, "medienkarte_halter").aspect_ratio == pytest.approx(4 / 3)
+    flaeche = teil(karte, "medienkarte_bild")
+    assert flaeche.image.fit == ft.BoxFit.COVER and flaeche.scale.scale == 2.0
+    assert "BILD" in texte(karte)
+
+    # Maße nicht lesbar: 4:3, das Bild steht mit Rand darin
+    kaputt = datei(state, "f", "png", MediaKind.IMAGE)
+    karte = mk.medienkarte(page, state, kaputt)
+    assert teil(karte, "medienkarte_halter").aspect_ratio == pytest.approx(4 / 3)
+    assert teil(karte, "medienkarte_bild").image.fit == ft.BoxFit.CONTAIN
+
+    # die Miniatur der Editor-Zeile füllt weiter; ein Video bleibt 16:9 und beschnitten
+    assert teil(mk.miniatur(state, bild), "medienkarte_bild").image.fit == ft.BoxFit.COVER
+    film = datei(state, "0", "mp4", MediaKind.VIDEO)
+    state.titelbilder.schreiben(film.uri, png(600, 800))
+    karte = mk.medienkarte(page, state, film)
+    assert teil(karte, "medienkarte_halter").aspect_ratio == 16 / 9
+    assert teil(karte, "medienkarte_bild").image.fit == ft.BoxFit.COVER
+
+
+def test_titelbild_blatt_zeigt_ein_bild_im_format_der_karte(page, state) -> None:
+    """Die Vorschau im Blatt „Titelbild“ folgt der Karte: ein Bild ganz in seinem Format
+    (höchstens quadratisch), mit Ausschnitt 4:3."""
+    from trainingsapp.ui.components import titelbild_blatt
+
+    bild = bilddatei(state, "a", 800, 400)
+    titelbild_blatt.oeffnen(page, state, bild, lambda b, t, lage: None)
+    blatt = _blatt(page)
+    vorschau = _d(blatt, "titelbild_vorschau")
+    breite = vorschau.height * 2
+    assert teil(vorschau, "medienkarte_bild").image.fit == ft.BoxFit.CONTAIN
+    regler = _d(blatt, ("titelbild_lage", "zoom"))
+    regler.value = 2.0
+    regler.on_change()
+    assert vorschau.height == round(breite * 3 / 4)
+    assert teil(vorschau, "medienkarte_bild").image.fit == ft.BoxFit.COVER

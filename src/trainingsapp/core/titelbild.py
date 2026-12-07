@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Final
 
-from trainingsapp.core.models import Media, MediaKind
+from trainingsapp.core.models import TITELBILD_GANZ, Media, MediaKind, titelbild_lage_lesen
 from trainingsapp.core.paketmedien import dateiname, groesse_text, ist_paketmedium
 
 #: `Media.titelbild`: nur die Aufschrift, kein Bild
@@ -25,6 +25,15 @@ NUR_TEXT: Final = "text"
 BILD: Final = "bild"
 AUTO: Final = "auto"
 TEXT: Final = "text"
+
+#: Die Fläche eines **Bildes** mit gesetztem Ausschnitt — und eines, dessen Maße sich nicht
+#: lesen lassen (Breite : Höhe)
+BILD_FORMAT: Final = 4 / 3
+#: Ein Bild steht ganz in der Karte, die Fläche nimmt sein Format an — bis zu diesen Grenzen:
+#: so hoch (ein Hochkantbild füllt dann gerade einen Bildschirm) und so flach (ein Streifen
+#: bleibt antippbar). Darüber hinaus steht es mit Rand in der Fläche, weiter ganz
+BILD_HOCH: Final = 1 / 2
+BILD_FLACH: Final = 8.0
 
 #: Das Wort für die Art eines Stücks — auf dem Etikett der Karte in Großbuchstaben
 WORTE: Final[dict[MediaKind, str]] = {
@@ -155,9 +164,36 @@ def aufschrift(medium: Media, *, mit_bild: bool) -> str:
     return medium.title.strip()
 
 
+def bildformat(masse: tuple[int, int] | None, lage: object = None) -> tuple[float, bool]:
+    """``(Format der Fläche, ganz?)`` für ein **Bild** in der Karte (Ben, 7.12.2026:
+    „Hochkantbilder und Querformatsbilder. Wenn möglich das ganze Bild darstellen“).
+
+    Ohne gesetzten Ausschnitt (`Media.titelbild_lage`) steht das Bild **ganz** da: Die Fläche
+    nimmt sein Format an (``masse`` = Breite, Höhe, wie man es sieht), hochkant wie quer —
+    begrenzt auf `BILD_HOCH` bis `BILD_FLACH`; was darüber hinausgeht, steht mit Rand in der
+    Fläche. Lassen sich die Maße nicht lesen, ist die Fläche 4:3 und das Bild steht mit Rand
+    darin. Mit Ausschnitt gilt er wie bisher: Fläche 4:3, das Bild füllt sie.
+
+    >>> bildformat((800, 600)), bildformat((600, 800)), bildformat((824, 180))
+    ((1.3333333333333333, True), (0.75, True), (4.5777777777777775, True))
+    >>> bildformat((824, 2136)), bildformat((4000, 100)), bildformat(None), bildformat((0, 5))
+    ((0.5, True), (8.0, True), (1.3333333333333333, True), (1.3333333333333333, True))
+    >>> bildformat((600, 800), [2, 0, -1]), bildformat((600, 800), (1.0, 0.0, 0.0))
+    ((1.3333333333333333, False), (0.75, True))
+    """
+    if titelbild_lage_lesen(lage) != TITELBILD_GANZ:
+        return BILD_FORMAT, False
+    if masse is None or masse[0] <= 0 or masse[1] <= 0:
+        return BILD_FORMAT, True
+    return min(max(masse[0] / masse[1], BILD_HOCH), BILD_FLACH), True
+
+
 __all__ = [
     "AUTO",
     "BILD",
+    "BILD_FLACH",
+    "BILD_FORMAT",
+    "BILD_HOCH",
     "NUR_TEXT",
     "TEXT",
     "WORTE",
@@ -165,6 +201,7 @@ __all__ = [
     "art_wort",
     "aufschrift",
     "auto_name",
+    "bildformat",
     "dauer_kurz",
     "eckdaten",
     "wahl",

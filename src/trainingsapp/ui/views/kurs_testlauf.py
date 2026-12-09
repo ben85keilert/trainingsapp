@@ -1383,10 +1383,13 @@ def kurs_test_view(
         eintragen_karte.felder = []
         eintragen_karte.wdh_feld = None if v is not None and v.art == MENGE else f.wdh
         vorrat = vorrat_feld("scale")
-        # die Skala fragt der Lauf immer (auch bei einer Übung ohne eigene): dieselbe hier
+        # die Skala fragt der Lauf immer (auch bei einer Übung ohne eigene): dieselbe hier —
+        # außer bei „nichts messen, nur machen“ (Ben, 9.12.2026: in den Atemübungen des Kurses
+        # stand unten „Anstrengung“): Der Eintrag ist dort ein Haken, der getippte Wert fiele
+        # weg (`eintragen`). Was der Kurs wissen will, fragt er selbst (`Block.fragen`)
         eintragen_karte.skala = (
             None
-            if v is not None and v.art == SKALA
+            if (v is not None and v.art == SKALA) or (block.nur_machen and not gebraucht)
             else next(
                 (x for x in eintragen_karte.u.result_spec.fields if x.key == f.skala),
                 replace(vorrat, key=f.skala, label=f.skala_name) if vorrat else None,

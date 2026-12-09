@@ -1835,6 +1835,35 @@ async def test_nur_machen_fragt_nichts_und_hakt_ab(umgebung) -> None:
     assert "test.gemacht" in state.kurse.antworten(kurs.id, state.profil.id)
 
 
+async def test_nur_machen_zeigt_im_lauf_keine_skala(umgebung) -> None:
+    """Ben, 9.12.2026: „Im Kurs hat jede Atemvertiefungsübung unten die Anstrengung als Skala“
+    — bei „nur machen“ fiel der getippte Wert weg. Die Karte „Eintragen“ des laufenden Fokus
+    fragt dort die Skala nicht; im gewöhnlichen Lauf steht sie."""
+    u = umgebung
+    state = u.state
+    kurs, kapitel, block, kaefer = _kurs(state, Vorgabe(ZEIT, 60))
+    await _starten(u, kurs, kapitel)
+    await _sekunden(u, 5)
+
+    def skalen(ansicht) -> list:
+        return [x for x in _alle(ansicht) if (getattr(x, "data", None) or ("",))[0] == "skala"]
+
+    lauf = _ansicht(u, kurs, kapitel, block, kaefer)
+    assert skalen(lauf) and any("Anstrengung" in x for x in _texte(lauf))
+    await klick(_daten(lauf, "test_abbrechen"))
+    await _bis_vorbei(u)
+
+    block.nur_machen = True
+    state.kurse.speichern(kurs)
+    kurs = state.kurse.laden(kurs.id)
+    kapitel = kurs.kapitel[0]
+    block = kapitel.bloecke[0]
+    await _starten(u, kurs, kapitel)
+    await _sekunden(u, 5)
+    lauf = _ansicht(u, kurs, kapitel, block, kaefer)
+    assert not skalen(lauf) and not any("Anstrengung" in x for x in _texte(lauf))
+
+
 async def test_kurzziel_des_laufs_steht_unter_der_uhr(umgebung) -> None:
     """Ben, 9.12.2026: „Jede Atemübung will etwas anderes, das soll auch in der Übung
     nachlesbar sein“ — `Block.kurzziel` steht im laufenden Fokus unter der Uhr; der Text vor

@@ -398,7 +398,11 @@ des Editors und über dem Lauf. Ohne Vorgabe und ohne eigene Aufforderung steht 
   Ergebnis zeigt keine Felder und fragt nicht nach der Anstrengung — nur die Fragen des
   Kurses, seine Folgen und Medien; der Knopf heißt „Fertig — zurück zum Kapitel“. Der Eintrag
   hat keine Werte (abgehakt). Wo der Wert gebraucht wird, ist der Haken gesperrt und das Feld
-  gilt nicht.
+  gilt nicht. Seit 9.12.2026 fragt auch die Karte „Eintragen“ **im laufenden Fokus** die Skala
+  nicht mehr (Ben: „Im Kurs hat jede Atemvertiefungsübung unten die Anstrengung als Skala“ —
+  der getippte Wert fiel dort weg, `views/kurs_testlauf.py`). Will ein Kurs nach dem Lauf etwas
+  auf einer Skala wissen, fragt er es selbst und in seinen Worten: `fragen[]` am Lauf mit
+  `art = "skala"` (Paket Atmung: „Wie ruhig fühlst du dich jetzt?“).
 - **Gemacht ohne Wert:** Der Kurs merkt jeden eingetragenen Lauf für sich
   (`gemacht_name`: ``<lauf>.gemacht`` bei den Antworten des Kurses, nur auf dem Gerät; „Von
   vorn“ nimmt es mit). Daran hängen „Gemacht“ und „Nochmal“ an der Karte, die vollständige

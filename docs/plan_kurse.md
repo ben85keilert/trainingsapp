@@ -44,7 +44,8 @@ Wochentage bleiben am Plan** (`plan.weekdays_json`, wie bisher).
   **Ausnahme seit 16.11.2026** (Ben, Migration 063, `plan_kurs_ablauf.md` §5.2): Der Plan
   eines Kapitels **mit Test oder Auswahl** bleibt bei „Von vorn“ als früherer Durchlauf
   stehen („… · Durchlauf 1“, deaktiviert), und das Kapitel legt einen neuen an — sonst
-  gälte die neue Wahl nie.
+  gälte die neue Wahl nie. **Seit 9.12.2026** (Ben, `plan_kurs_ablauf.md` §18) entsteht dabei
+  kein zweiter Plan mehr: Der neue Durchlauf **überschreibt** den Plan des alten.
 - Heute, Tagesbilanz, Verlauf, Planblock: **unverändert**. Kein Wochentag je
   Planübung — das bliebe die Alternative (P16), falls Ben sie ausdrücklich will.
 
@@ -141,6 +142,9 @@ statt Text und Medienliste eine Folge von **Blöcken** tragen (`core/kursbloecke
   „Wie beim letzten Mal“ belegt die frühere Wahl vor (`letzte_wahl`) — `plan_kurs_ablauf.md`
   §5.2. Ein Plan aus einem früheren Durchlauf nennt weiter Kurs und Kapitel, lässt sich aber
   nicht mehr „neu laden“; `trainingsapp-paket uebernehmen` übergeht ihn.
+  **Seit 9.12.2026** (`plan_kurs_ablauf.md` §18) bleibt der alte Plan nur bis „Plan anlegen“
+  stehen, ohne Zusatz am Namen: Der neue Durchlauf überschreibt ihn — je Vorlage gibt es
+  einen Plan, nicht einen je Durchlauf.
 - Gerechnet wird aus **Einträgen und der eigenen Wahl**, nie aus Messwerten.
 - Hat die Vorlage schon einen gezeichneten Ablauf, kommen die Gewählten ans Ende und der
   Ablauf bleibt.

@@ -231,6 +231,11 @@ Bens zwei Fälle — und was der Code heute tut (Fundstellen in Klammern):
 
 ### 5.2 Der Kurs wird noch einmal durchlaufen — **Befund, behoben am 16.11.2026**
 
+> **Geändert am 9.12.2026 (§18):** Der Plan des alten Durchlaufs bleibt nicht mehr als
+> „… · Durchlauf n“ neben einem neuen stehen — der neue Durchlauf überschreibt ihn. Neu
+> gefragt wird weiter, „Wie beim letzten Mal“ gibt es weiter. Was in diesem Abschnitt zum
+> Umbenennen und zur Nummer steht, gilt nur noch für Pläne, die vorher entstanden sind.
+
 **Gebaut wie unten vorgeschlagen** (Migration 063): `KursRepo.zuruecksetzen` markiert den Plan
 eines Kapitels mit Test/Auswahl als früheren Durchlauf und benennt ihn um
 (`core.kurse.durchlauf_name`); `kapitel_plaene` und `_kapitel_zuordnen` übergehen ihn;
@@ -1215,3 +1220,103 @@ der Plan nur auf Tipp.
   von Hand“ (`views/kurs_bearbeiten.ANTEIL_IST_VORGABE`, `components/baustein_form.py`).
 - Gerätetest T143: Tastatur (verdeckt sie die Karte auf der Ergebnis-Seite?), Zahlentastatur
   mit Doppelpunkt bei einer Zeit.
+
+## 18. Nichts doppelt: eine Planübung je Übung und Antwort, ein Plan je Kurs (Ben, 9.12.2026)
+
+Bens Auftrag: „Ein Kurs ändert Parameter, legt neue Pläne an usw. Sorge dafür, dass die
+laufenden Kurse/Übungen überschrieben werden, ansonsten wird alles doppelt gehalten. Wer mehrere
+Pläne aus dem selben Kurs haben möchte, muss erstmal verschiedene Benutzer erstellen oder wir
+finden später eine andere Lösung. Ich möchte aber, dass Doppelungen vermieden werden oder
+geänderte Kursparameter nicht gefunden werden, weil die Übungen im Plan mehrfach angelegt
+werden.“
+
+### 18.1 Befund (nachgestellt, nicht abgeschrieben)
+
+Mit dem Entwurf „Atem und Herzschlag“ (Paket Atmung, Stand 9.12.2026) und einer frischen
+Datenbank, über `KursRepo` wie die Oberfläche:
+
+- **Dieselbe Übung zweimal im Kursplan.** Der Kurs hat sechs Bausteine `plan_uebung` mit
+  derselben Übung (Atemvertiefung), je Antwort auf „Welches Tempo?“ einen, jeder mit eigenem
+  Takt. Antwort „6 pro Minute“ übernommen, dann „5 pro Minute“: Im Plan stand die Übung
+  **zweimal** (Marken `plan_t60` und `plan_t50`), der Takt der neuen Antwort hing an der
+  zweiten. Wer die erste übte, übte mit dem alten Takt. Ursache: Ein Baustein fand „seine“
+  Planübung nur über die eigene Marke (`_Lauf._eine_uebung`).
+- **Zwei Pläne nach „Von vorn beginnen“.** Der Kursplan blieb als „Atmen im eigenen Tempo ·
+  Durchlauf 1“ stehen, der neue Durchlauf legte einen zweiten an (so gebaut am 16.11.2026,
+  §5.2). Ebenso die Pläne von Kapiteln mit Test oder Auswahl.
+
+Im Katalog stand dazu nichts: `grep -n "^| [PTK]" docs/offene_fragen.md | grep -i
+"durchlauf\|doppel\|von vorn"` trifft Workout-Durchläufe, P207/P212 (Kursplan allgemein) und
+die Gerätetests T141/T142 zu §5.2 und §11 — keinen Eintrag zu doppelten Übungen oder Plänen.
+
+### 18.2 Die Regeln
+
+1. **Bausteine, die einander ausschließen, teilen sich eine Planübung.** Bringen mehrere
+   Bausteine `plan_uebung` dieselbe feste Übung, je nach Antwort einer (`wenn`), und steht sie
+   von einem im Plan, der bei der jetzigen Antwort **nicht mehr gilt**, legt der geltende sie
+   **nicht** noch einmal an. Seine Zeile „… kommt dazu“ steht als übernommen da („steht in
+   deinem Plan“), und seine Angaben (Ziel, Parameter, Timer, Takt) gelten der Planübung, die
+   da ist — als gewöhnliche Zeilen, mit Tipp. Der Kurs-Stand hängt weiter an der Marke dieser
+   Planübung; sie behält sie. (`core/kursplan.py`: `_Lauf._schon_da`, `_eine_uebung`.)
+2. **Wer auf die Marke eines solchen Bausteins verweist, findet dieselbe Planübung**
+   (`an`, `hinter`, `von`, `zu` in `plan_einstellen`, `plan_weg`, `plan_entfernen`,
+   `plan_tauschen` — `_Lauf._gruppe`). Sonst hieße es „entfällt“, obwohl die Übung im Plan
+   steht.
+3. **Wechselt die Antwort zurück, kommen die Zeilen wieder.** Gilt die Bedingung (`wenn`)
+   eines Bausteins nicht mehr, sind seine Zeilen zu Ziel, Parametern, Timer, Takt und Wegen
+   nicht länger „erledigt“ (`_Lauf._vergessen`). Ohne das bliebe nach „6 → 5 → wieder 6“
+   der Takt der 5 stehen und die Karte sagte „übernommen“. Nicht vergessen wird, dass die
+   Person eine Übung aus dem Plan genommen hat oder der Kurs sie herausnahm.
+4. **„Nichts ändert sich ohne Tipp; was die Person geändert hat, bleibt“ gilt weiter.** Hat
+   die Person den Wert selbst geändert, zeigt die Zeile „Du hast … eingestellt. Der Kurs
+   schlägt … vor“ wie bisher.
+5. **Ein Plan je Kurs und Profil, ein Plan je Vorlage eines Kapitels.** „Von vorn beginnen“
+   beendet den Durchlauf (deaktiviert, `course_run_ended_at`), benennt aber **nichts** mehr
+   um. Sobald der neue Durchlauf seinen Plan anlegt (`starten`, `kursplan_anlegen`,
+   `plaene_anlegen`, „Kurs neu laden“), nimmt er den Plan des jüngsten beendeten Durchlaufs
+   und **überschreibt** ihn: dieselbe Plan-ID, Name und Übungen wie neu angelegt, aktiv, die
+   Freischaltungen von vorher zählen nicht mehr (`KursRepo._ueberschreiben`,
+   `_kursplan_speichern`, `_kapitelplaene_speichern`). Die Einträge im Verlauf hängen an den
+   Übungen und bleiben.
+6. **„Wie beim letzten Mal“ bleibt.** Solange der beendete Plan noch dasteht, liest die
+   Vorbelegung die Wahl aus ihm; beim Überschreiben des Kursplans merkt sie sich der
+   Kurs-Stand des Plans (`core.kursplan.LETZTE_WAHL` am Eintrag des Plans,
+   `KursRepo.letzte_kurswahl`). Ein Kapitelplan wird erst mit „Plan anlegen“ überschrieben,
+   da ist die Wahl schon getroffen.
+
+### 18.3 Was nicht dazugehört
+
+- **Zwei Bausteine, die beide gelten** (ohne `wenn` oder mit Antworten, die zugleich
+  zutreffen), bringen dieselbe Übung weiter **zweimal** — ebenso ein Baustein neben der
+  Grundlage. Ein Kurs darf eine Übung an zwei Stellen eines Plans wollen (im Workout vorn und
+  hinten); die erste Fassung dieser Regel nahm ihm das, der Test
+  `test_bild_des_plans_im_kapitel_folgt_den_bausteinen` zeigte es. **Bens Entscheidung, falls
+  er es strenger will:** jede Übung nur einmal im Kursplan, dann entfällt dieser Fall für
+  Kursautoren.
+- **Was die Person selbst in den Plan gelegt hat** (Planübung ohne Marke), zählt für Regel 1
+  nicht: Daran stellt der Kurs nichts ein; bringt er dieselbe Übung, steht sie danach zweimal
+  im Plan.
+- **Eine gewählte Übung** (`aus`) behält ihre Marke `<block>:<übung>`; zwei Auswahlen, die
+  dieselbe Übung anbieten, können sie zweimal bringen.
+- **Pläne, die schon doppelt da sind:** Ein Kursplan, in dem eine Übung aus der Zeit davor
+  zweimal steht, wird nicht von selbst bereinigt (nichts ohne Tipp). Löscht die Person eine
+  der beiden, gilt Regel 1 für die andere. Pläne „… · Durchlauf n“ von früher bleiben; den
+  jüngsten überschreibt der nächste Durchlauf (gefunden über den Namen ohne Zusatz,
+  `core.kurse.ohne_durchlauf`).
+- **Ein Kursplan im Papierkorb** wird nicht überschrieben: Der neue Durchlauf legt einen
+  neuen an; holt die Person den alten zurück, steht er als früherer Durchlauf daneben.
+- **Pläne von Kapiteln ohne Test und Auswahl** werden wie bisher wieder aktiv, so wie sie
+  sind (kein Duplikat seit jeher, `plan_kurse.md` §2) — auch mit dem, was die Person daran
+  geändert hat.
+- **Mehrere Pläne aus demselben Kurs** gibt es je Profil nicht mehr; wer sie will, legt ein
+  weiteres Profil an (Ben, 9.12.2026: „oder wir finden später eine andere Lösung“).
+
+### 18.4 Geprüft
+
+`tests/test_kurse.py` (`test_kursplan_haelt_eine_uebung_nur_einmal`,
+`test_kursplan_von_vorn_wird_ueberschrieben`, `test_von_vorn_fragt_test_und_auswahl_neu`,
+`test_von_vorn_ueberschreibt_einen_plan_durchlauf_n_von_frueher`,
+`test_kursplan_und_kapitelplaene_nebeneinander`), Doctests in `core/kursplan.py` (`aenderungen`,
+`letzte_wahl`), `tests/test_ui_kursplan.py`, `tests/test_ui_kursbloecke.py`; dazu die
+Nachstellung aus §18.1 gegen den neuen Stand: ein Plan, die Übung einmal, der Takt folgt der
+Antwort. Am Gerät: T170.

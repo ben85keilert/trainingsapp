@@ -19,6 +19,13 @@ Begriffe:
   ``<block>:<übung>``; in der Grundlage ``g:<n>`` (die n-te Planübung der Vorlage). Ein
   Verweis auf eine Block-ID meint alle Planübungen dieses Bausteins. Anker sind Marken, nie
   Positionen — löscht die Person eine Planübung, fällt ein Baustein ans Ende und sagt es.
+- **Bausteine, die einander ausschließen, teilen sich eine Planübung** (Ben, 9.12.2026,
+  `docs/plan_kurs_ablauf.md` §18): Bringen mehrere Bausteine dieselbe feste Übung, je nach
+  Antwort einer (``wenn``), und steht sie von einem im Plan, der jetzt nicht mehr gilt, legt
+  der geltende sie nicht ein zweites Mal an — seine Angaben (Ziel, Parameter, Timer, Takt)
+  gelten der Planübung, die da ist (`_Lauf._schon_da`). Wer auf seine Marke verweist, findet
+  dieselbe Planübung (`_Lauf._gruppe`). Zwei Bausteine, die **beide gelten**, bringen die
+  Übung weiter zweimal — das ist dann so gewollt.
 - **Kurs-Stand** — was der Kurs je Marke zuletzt gesetzt hat und welche Zeilen schon
   übernommen sind (gerätelokal, ``plan.course_state_json``)::
 
@@ -121,6 +128,10 @@ STEIGERN: Final = "steigern"
 DER_PLAN: Final = ""
 #: Vorsatz der Marken der Grundlage: ``g:1`` ist ihre erste Planübung
 GRUNDLAGE: Final = "g:"
+#: im Kurs-Stand am Plan (`DER_PLAN`): je Auswahl, was im Durchlauf davor gewählt war — der
+#: neue Durchlauf überschreibt den Plan von damals (`data.kurse.KursRepo.zuruecksetzen`), und
+#: „Wie beim letzten Mal“ liest die Wahl von hier (`letzte_wahl`)
+LETZTE_WAHL: Final = "letzte_wahl"
 
 #: Marke → was der Kurs dort zuletzt gesetzt hat (JSON-einfach)
 KursStand = dict[str, dict[str, Any]]
@@ -435,6 +446,47 @@ Plan. | anker_fehlt
     >>> aenderungen(Plan(), sechs, {}, {}, {}, namen, antworten={"e.f:q": Gegeben(text="schwer")})
     []
 
+    **Bausteine, die einander ausschließen, teilen sich eine Planübung** (Ben, 9.12.2026:
+    „Doppelungen vermeiden“): Bringt ein Baustein eine feste Übung, die ein anderer schon in
+    den Plan gebracht hat, der jetzt nicht mehr gilt — hier zwei Fassungen je nach Antwort —,
+    legt er sie nicht noch einmal an: Seine Angaben gelten der Planübung, die da ist. Wechselt
+    die Antwort zurück, kommen die Zeilen der ersten Fassung wieder; ein eigener Wert der
+    Person bleibt, bis sie den Vorschlag übernimmt.
+
+    >>> neun = [Block(PLAN_UEBUNG, id="lang", uebung="p", ziel={"hold": 60},
+    ...               wenn=[Wenn("q", ("lang",))]),
+    ...         Block(PLAN_UEBUNG, id="kurz", uebung="p", ziel={"hold": 30},
+    ...               wenn=[Wenn("q", ("kurz",))])]
+    >>> lang, kurz = {"q": Gegeben(text="lang")}, {"q": Gegeben(text="kurz")}
+    >>> p1, s1 = anwenden(Plan(), neun, {}, {}, {"lang", "lang#ziel"}, (), {}, antworten=lang)
+    >>> zeigen(aenderungen(p1, neun, {}, {}, s1, namen, antworten=kurz))
+    kurz | Planke kommt dazu | steht in deinem Plan | uebernommen
+    kurz#ziel | Ziel für Planke: 30 s | aus dem Kurs · weil du „kurz“ geantwortet hast | neu
+    >>> p2, s2 = anwenden(p1, neun, {}, {}, {"kurz#ziel"}, (), s1, antworten=kurz)
+    >>> [(i.exercise_id, i.kurs_marke, i.target) for i in p2.items]
+    [('p', 'lang', {'hold': 30})]
+    >>> zeigen(aenderungen(p2, neun, {}, {}, s2, namen, antworten=lang))
+    lang | Planke kommt dazu | steht in deinem Plan | uebernommen
+    lang#ziel | Ziel für Planke: 60 s | aus dem Kurs · weil du „lang“ geantwortet hast | neu
+    >>> p2.items[0].target = {"hold": 45}
+    >>> [(z.stand, z.eigen, z.kurs) for z in aenderungen(p2, neun, {}, {}, s2, namen,
+    ...                                                  antworten=lang)][1]
+    ('weicht_ab', '45 s', '60 s')
+
+    Wer auf die Marke der anderen Fassung verweist, findet dieselbe Planübung:
+
+    >>> zehn = [Block(PLAN_EINSTELLEN, id="e", an="kurz", ziel={"hold": 90})]
+    >>> zeigen(aenderungen(p1, zehn, {}, {}, s1, namen, bezug=neun, antworten=lang))
+    e#ziel | Ziel für Planke: 90 s | aus dem Kurs | neu
+
+    Gelten zwei Bausteine mit derselben Übung **zugleich**, steht sie zweimal im Plan — so
+    hat es der Kurs gewollt (etwa an zwei Stellen eines Workouts):
+
+    >>> beide = [Block(PLAN_UEBUNG, id="vorn", uebung="p"), Block(PLAN_UEBUNG, id="hinten",
+    ...                                                           uebung="p")]
+    >>> [z.stand for z in aenderungen(Plan(), beide, {}, {}, {}, namen)]
+    ['neu', 'neu']
+
     **Herausnehmen und tauschen** (``plan_entfernen``, ``plan_tauschen``): Die Planübung einer
     Marke geht aus dem Plan bzw. wird eine andere Übung — ihr Ziel und ihre Parameter beginnen
     dann neu, sie folgt der neuen Übung.
@@ -620,6 +672,20 @@ def wahl_im_plan(plan: Plan, bloecke: Iterable[Block]) -> dict[str, list[str]]:
     return ergebnis
 
 
+def letzte_wahl(stand: Mapping[str, Any] | None) -> dict[str, list[str]]:
+    """Je Auswahl, was im Durchlauf davor gewählt war — aus dem Kurs-Stand des Kursplans
+    (`LETZTE_WAHL`); leer, wenn nichts gemerkt ist.
+
+    >>> letzte_wahl({"": {"letzte_wahl": {"w": ["k"]}}}), letzte_wahl({"b1": {}}), letzte_wahl({})
+    ({'w': ['k']}, {}, {})
+    """
+    plan = (stand or {}).get(DER_PLAN)
+    gemerkt = plan.get(LETZTE_WAHL) if isinstance(plan, Mapping) else None
+    if not isinstance(gemerkt, Mapping):
+        return {}
+    return {str(k): [str(u) for u in v] for k, v in gemerkt.items() if isinstance(v, list)}
+
+
 # ---------------------------------------------------------------------------
 # Die Rechnung
 # ---------------------------------------------------------------------------
@@ -678,6 +744,14 @@ class _Lauf:
         self.quellen = {b.id: b for b in alle if b.art in (TEST, FRAGE)}
         #: Block-ID → die feste Übung eines ``plan_uebung`` (für den Namen einer Marke)
         self.feste = {b.id: b.uebung for b in alle if b.art == PLAN_UEBUNG and b.uebung}
+        #: Block-IDs der ``plan_uebung``, die bei der jetzigen Antwort **nicht gelten**
+        #: (``wenn``) — was sie in den Plan gebracht haben, übernimmt ein geltender Baustein
+        #: mit derselben Übung (`_schon_da`)
+        self.gilt_nicht = {
+            b.id
+            for b in alle
+            if b.art == PLAN_UEBUNG and b.wenn and wenn_stand(b.wenn, self.antworten) is False
+        }
         #: Block-ID → die Auswahl, aus der ein ``plan_uebung`` seine Übung nimmt (`_fehlt`)
         self.aus = {b.id: b.aus for b in alle if b.art == PLAN_UEBUNG and b.aus}
         self.zeilen: list[Aenderung] = []
@@ -690,6 +764,12 @@ class _Lauf:
         self.nimmt: Callable[[Aenderung], bool] = lambda _zeile: False
         #: Zeilen, in denen der Plan abweicht und die Person ihren Wert lässt (`anwenden`)
         self.lassen: Collection[str] = ()
+        # Ein Baustein, dessen Antwort jetzt anders lautet (``wenn`` gilt nicht mehr), hat
+        # nichts Erledigtes mehr: Gilt er später wieder, bietet er seine Zeilen neu an —
+        # sonst bliebe nach „6 pro Minute → 5 → wieder 6“ der Takt der 5 stehen
+        for block in alle:
+            if block.baustein and block.wenn and wenn_stand(block.wenn, self.antworten) is False:
+                self._vergessen(block.id)
 
     def gehen(self, nimmt: Callable[[Aenderung], bool], lassen: Collection[str] = ()) -> None:
         self.nimmt = nimmt
@@ -806,6 +886,9 @@ class _Lauf:
             planuebung.order = n
         if self.folgt:
             self.plan.ablauf = ab.kette_der_liste(self._paare())
+        if b.an in self.feste:
+            # … und auch der gemeinte nicht, wenn die Übung unter der Marke eines anderen stand
+            self._merken(b.an, b.an)
         self._merken(b.id, zid)
 
     def _tauschen(self, b: Block) -> None:
@@ -858,9 +941,45 @@ class _Lauf:
         if not marke:
             return []
         vorsatz = f"{marke}:"
-        return [
+        gruppe = [
             i for i in self.plan.items if i.kurs_marke == marke or i.kurs_marke.startswith(vorsatz)
         ]
+        if not gruppe and marke in self.feste:
+            # die feste Übung dieses Bausteins steht unter der Marke eines anderen im Plan, der
+            # ihn ausschließt: Sie ist gemeint (`_schon_da`)
+            schon = self._schon_da(self.feste[marke], marke)
+            gruppe = [schon] if schon is not None else []
+        return gruppe
+
+    def _schon_da(self, uebung: str, marke: str) -> PlanItem | None:
+        """Die Planübung, mit der ein **anderer Baustein, der diesen ausschließt**, dieselbe
+        feste Übung schon in den Plan gebracht hat — die erste, wenn es mehrere gibt.
+
+        „Ausschließt“: Von den beiden Bausteinen gilt bei der jetzigen Antwort mindestens
+        einer nicht (``wenn``) — Fassungen derselben Übung je nach Antwort. Gelten beide,
+        hat der Kurs die Übung zweimal gewollt; dann ist hier nichts. Auch nichts ist, was die
+        Grundlage, eine Auswahl oder die Person selbst in den Plan gelegt hat."""
+        return next(
+            (
+                i
+                for i in self.plan.items
+                if i.exercise_id == uebung
+                and i.kurs_marke != marke
+                and i.kurs_marke in self.feste
+                and (i.kurs_marke in self.gilt_nicht or marke in self.gilt_nicht)
+            ),
+            None,
+        )
+
+    def _vergessen(self, block_id: str) -> None:
+        """Nimmt die Zeilen eines Bausteins zu Ziel, Parametern, Timer, Takt, Weg … aus allem
+        Erledigten (`_merken`) — was der Kurs an den Marken zuletzt gesetzt hat, bleibt."""
+        for eintrag in self.stand.values():
+            erledigt = eintrag.get("erledigt")
+            if isinstance(erledigt, list):
+                # ``<block>#ziel`` … — nicht ``<block>`` selbst: Was die Person aus dem Plan
+                # genommen hat oder der Kurs herausnahm, kommt nicht von selbst wieder
+                eintrag["erledigt"] = [z for z in erledigt if not str(z).startswith(f"{block_id}#")]
 
     def _name(self, uebung: str) -> str:
         return (self.namen or {}).get(uebung) or "Übung"
@@ -964,6 +1083,13 @@ class _Lauf:
     def _eine_uebung(self, b: Block, uebung: str, marke: str) -> None:
         name = self._name(uebung)
         item = next((i for i in self.plan.items if i.kurs_marke == marke), None)
+        #: woran der Kurs-Stand der Planübung hängt — ihre eigene Marke
+        stelle = marke
+        if item is None and not b.aus and (schon := self._schon_da(uebung, marke)) is not None:
+            # Ein Baustein, der jetzt nicht mehr gilt, hat die Übung schon in den Plan gebracht
+            # (die Fassung zu einer anderen Antwort): kein zweites Mal — die Angaben dieses
+            # Bausteins gelten ihr
+            item, stelle = schon, schon.kurs_marke
         war_da = item is not None
         if item is not None:
             wo = "steht in deinem Plan"
@@ -1006,7 +1132,7 @@ class _Lauf:
                 zeile = Aenderung(marke, b.id, UEBUNG, f"{name} kommt dazu", wo, NEU)
             if self._zeile(zeile):
                 item = self._einfuegen(b, uebung, marke, anker)
-        self._werte(b, item, marke, uebung, basis=marke, braucht="" if war_da else marke)
+        self._werte(b, item, stelle, uebung, basis=marke, braucht="" if war_da else marke)
 
     def _einfuegen(self, b: Block, uebung: str, marke: str, anker: list[PlanItem]) -> PlanItem:
         """Die neue Planübung hinter ihren Anker — und hinter das, was derselbe Baustein dort
@@ -1751,6 +1877,7 @@ __all__ = [
     "ENTFAELLT",
     "FELDER",
     "GRUNDLAGE",
+    "LETZTE_WAHL",
     "NEU",
     "OFFEN",
     "PAUSE",
@@ -1773,6 +1900,7 @@ __all__ = [
     "grundplan",
     "grundstand",
     "kursplan_name",
+    "letzte_wahl",
     "wahl_im_plan",
     "zielwert_text",
 ]

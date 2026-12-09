@@ -378,7 +378,8 @@ def test_test_der_gewaehlten_auswahl_im_frueheren_kapitel_ohne_kursplan(page, st
 
 def test_von_vorn_fragt_neu_und_bietet_die_wahl_vom_letzten_mal_an(page, state) -> None:
     """Ben, 16.11.2026: Beginnt der Kurs von vorn, wird in einem Kapitel mit Test und Auswahl
-    neu gefragt — der Plan vom letzten Mal steht als früherer Durchlauf darunter, und „Wie beim
+    neu gefragt — der Plan vom letzten Mal steht als früherer Durchlauf darunter (unter seinem
+    Namen, ohne Zusatz: Der neue Durchlauf überschreibt ihn, Ben 9.12.2026), und „Wie beim
     letzten Mal“ belegt die Wahl nur vor."""
     kurs, kapitel, uebungen = _kurs(state)
     profil = state.profil.id
@@ -396,7 +397,9 @@ def test_von_vorn_fragt_neu_und_bietet_die_wahl_vom_letzten_mal_an(page, state) 
     # wieder offen, nichts vorgewählt; der Plan von damals steht als früherer Durchlauf da
     assert _daten(ansicht, "plan_anlegen").disabled is True
     assert _daten(ansicht, ("wahl", "wahl", uebungen["Käfer"].id)).selected is False
-    assert "Rumpf Woche 1 · Durchlauf 1" in _texte(ansicht)
+    assert "Rumpf Woche 1" in _texte(ansicht)
+    assert "früherer Durchlauf · deaktiviert" in _texte(ansicht)
+    assert not [t for t in _texte(ansicht) if "· Durchlauf" in t]
     _daten(ansicht, ("wie_letztes_mal", "wahl")).on_click()
     assert _daten(ansicht, ("wahl", "wahl", uebungen["Käfer"].id)).selected is True
     assert _daten(ansicht, ("wahl", "wahl", uebungen["Brücke"].id)).selected is True

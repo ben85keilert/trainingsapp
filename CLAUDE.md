@@ -350,6 +350,10 @@ Vertragsdokument); Einzelheiten gehören in `.claude/rules/<thema>.md` mit `path
   mit `kursplan` baut **einen** Plan, der über die Kapitel wächst (Bausteine, Rechnung nur in
   `core/kursplan.py`). **Nichts ändert sich am Plan ohne Tipp; was die Person geändert hat, bleibt**
   (der Kurs fragt, Vorgabe „lassen“). Paket-Formatversion 6, Bausteine mit fester `id`.
+  **Nichts doppelt** (Ben, 9.12.2026, §18): Bausteine mit derselben Übung je nach Antwort
+  (`wenn`) teilen sich **eine** Planübung — der geltende stellt sie ein, statt sie noch einmal
+  anzulegen; „Von vorn beginnen“ überschreibt Kursplan und Kapitelpläne des alten Durchlaufs
+  (kein „… · Durchlauf n“ mehr).
 
 - **Tagesfelder** (Ben, 21.10.2026): Parameter und Tags an der Tagesnotiz. Das sind frei
   benannte Felder je Profil:

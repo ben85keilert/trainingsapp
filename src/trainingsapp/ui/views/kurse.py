@@ -284,7 +284,7 @@ def _dein_kursplan(
     if plan is None:
         inhalt += [
             titel("Dein Kursplan"),
-            hinweis("Im neuen Durchlauf baut der Kurs mit dir einen neuen Plan."),
+            hinweis("Im neuen Durchlauf überschreibt der Kurs deinen Plan von vorher."),
         ]
     else:
         namen = [katalog[i.exercise_id].name for i in plan.items if i.exercise_id in katalog]
@@ -423,12 +423,13 @@ def kurs_view(page: ft.Page, state: AppState, kurs: Kurs) -> ft.View:
                     "Dein Fortschritt in diesem Kurs wird gelöscht und die Pläne des Kurses "
                     "werden deaktiviert. "
                     + (
-                        # der Kursplan wird immer zum früheren Durchlauf (`zuruecksetzen`)
-                        "Dein Kursplan bleibt als „… · Durchlauf“ stehen — beim nächsten Mal "
-                        "baut der Kurs mit dir einen neuen, und du testest und wählst neu. "
+                        # der neue Durchlauf überschreibt den Plan des alten — es entsteht kein
+                        # zweiter (Ben, 9.12.2026, `KursRepo.zuruecksetzen`)
+                        "Beim nächsten Mal testest und wählst du neu, und der Kurs "
+                        "überschreibt deinen Kursplan: Er beginnt wieder wie am Anfang. "
                         if kurs.kursplan is not None
-                        else "Ein Plan aus einem Test oder einer Auswahl bleibt als "
-                        "„… · Durchlauf“ stehen — beim nächsten Mal testest und wählst du neu. "
+                        else "Beim nächsten Mal testest und wählst du neu, und der Kurs "
+                        "überschreibt einen Plan aus einem Test oder einer Auswahl. "
                     )
                     + "Einträge im Verlauf bleiben."
                 ),
@@ -898,7 +899,6 @@ def kapitel_view(
             # und gilt erst mit „Übernehmen“. Eine Auswahl darf in einem anderen Kapitel
             # stehen als ihr Baustein, darum zählen die Blöcke des ganzen Kurses.
             alle_bloecke = [b for k in kurs.kapitel for b in k.bloecke]
-            fruehere_kursplaene = state.kurse.fruehere_kursplaene(kurs.id, profil)
 
             def uebernehmen(gewaehlt: set[str], trotz: set[str], lassen: set[str]) -> None:
                 danach = state.kurse.plan_uebernehmen(
@@ -935,9 +935,7 @@ def kapitel_view(
                 # wie bisher nur, solange es dran ist
                 anlegen=plan_anlegen if kapitel.plaene and s in (AKTUELL, OFFEN) else None,
                 # Kurs von vorn: was im Kursplan des letzten Durchlaufs gewählt war
-                letzte_wahl=wahl_im_plan(fruehere_kursplaene[0], alle_bloecke)
-                if fruehere_kursplaene
-                else {},
+                letzte_wahl=state.kurse.letzte_kurswahl(kurs, profil),
                 kursplan=True,
                 feste_wahl=wahl_im_plan(kursplan, alle_bloecke) if kursplan is not None else {},
                 bei_wahl=wahl_geaendert,

@@ -67,14 +67,16 @@ from ..core.kurse import (
     Stand,
     aktuelles,
     bedingung_stand,
-    durchlauf_name,
     eigenes_uebernehmen,
     medien_from_list,
     medien_to_list,
     naechstes,
+    ohne_durchlauf,
     plan_aus_vorlage,
 )
 from ..core.kursplan import (
+    DER_PLAN,
+    LETZTE_WAHL,
     Aenderung,
     Feldsuche,
     KursStand,
@@ -83,10 +85,11 @@ from ..core.kursplan import (
     anwenden,
     grundplan,
     grundstand,
+    letzte_wahl,
     wahl_im_plan,
 )
 from ..core.kurstest import ausfuehrung_aus
-from ..core.models import Plan, SessionEntry, jetzt, lokaler_tag, new_id
+from ..core.models import Plan, SessionEntry, iso_utc, jetzt, lokaler_tag, new_id
 from ..core.pakete import PaketPlan, paketplan_aus, plan_abgleichen, plan_stand
 from ..core.result_spec import FieldSpec, FieldType
 from .db import transaktion
@@ -337,7 +340,7 @@ class KursRepo:
             if kurs.kursplan is not None and self.kursplan(kurs, subject_id) is None:
                 plan, stand = self._grundplan(kurs, subject_id)
                 if plan.items:
-                    self._kursplan_speichern(plan, stand)
+                    self._kursplan_speichern(kurs, plan, stand)
         return erstes
 
     def kapitel_erreichen(self, kurs: Kurs, kapitel: Kapitel, subject_id: str) -> None:
@@ -385,11 +388,14 @@ class KursRepo:
         Vorlagen mit den Testwerten als Ziel und den gewählten Übungen
         (`core.kursbloecke.vorlage_anwenden`). Gibt es die Pläne schon, bleiben sie — wer neu
         wählen will, beginnt den Kurs von vorn oder ändert den Plan von Hand. Hat die Person
-        den **Wert für den Plan** gewählt (`planwert_setzen`), ist er das Ziel."""
+        den **Wert für den Plan** gewählt (`planwert_setzen`), ist er das Ziel.
+
+        **Nach „Von vorn beginnen“ überschreibt der neue Plan den des beendeten Durchlaufs**
+        (Ben, 9.12.2026, `zuruecksetzen`): je Vorlage der Plan gleichen Namens aus dem
+        jüngsten beendeten Durchlauf, sonst der Reihe nach — es entsteht kein zweiter."""
         vorhanden = self.kapitel_plaene(kapitel.id, subject_id)
         if vorhanden:
             return vorhanden
-        plaene = PlanRepo(self.con)
         da = self._vorhandene_uebungen()
         katalog = {u.id: u for u in ExerciseRepo(self.con).alle(mit_archivierten=True)}
 
@@ -402,13 +408,38 @@ class KursRepo:
 
         with transaktion(self.con):
             gewaehlt = self.planwerte(kapitel.kurs_id, subject_id, werte)
-            for vorlage in vorlage_anwenden(
-                kapitel.plaene, kapitel.bloecke, werte, wahl, je_satz, gewaehlt
-            ):
-                plan = plan_aus_vorlage(vorlage, kapitel, subject_id, da)
-                if plan.items:
-                    plaene.speichern(plan)
+            neue = [
+                plan_aus_vorlage(vorlage, kapitel, subject_id, da)
+                for vorlage in vorlage_anwenden(
+                    kapitel.plaene, kapitel.bloecke, werte, wahl, je_satz, gewaehlt
+                )
+            ]
+            self._kapitelplaene_speichern(kapitel, subject_id, [p for p in neue if p.items])
         return self.kapitel_plaene(kapitel.id, subject_id)
+
+    def _kapitelplaene_speichern(
+        self, kapitel: Kapitel, subject_id: str, neue: Sequence[Plan]
+    ) -> None:
+        """Speichert neu gebaute Pläne eines Kapitels. Stehen noch Pläne des Kapitels aus dem
+        **jüngsten beendeten Durchlauf** da (`zuruecksetzen`), überschreiben die neuen sie —
+        zugeordnet erst über den Namen (auch „… · Durchlauf n“ von früher), dann der Reihe
+        nach. Der Aufrufer hält die Transaktion."""
+        plaene = PlanRepo(self.con)
+        fruehere = self.fruehere_plaene(kapitel.id, subject_id)
+        juengster = fruehere[0].kurs_durchlauf_beendet if fruehere else None
+        frei = [p for p in fruehere if p.kurs_durchlauf_beendet == juengster]
+        alte: dict[str, str] = {}
+        for plan in neue:
+            treffer = next((p for p in frei if ohne_durchlauf(p.name) == plan.name), None)
+            if treffer is not None:
+                frei.remove(treffer)
+                alte[plan.id] = treffer.id
+        for plan in neue:
+            if plan.id not in alte and frei:
+                alte[plan.id] = frei.pop(0).id
+        for plan in neue:
+            self._ueberschreiben(plan, alte.get(plan.id))
+            plaene.speichern(plan)
 
     def testwerte(self, kapitel: Kapitel, subject_id: str, seit: datetime) -> dict[str, float]:
         """Je Test-Block sein Wert: die **Variable**, die er hinterlassen hat (`variablen` —
@@ -758,17 +789,24 @@ class KursRepo:
     def zuruecksetzen(self, kurs: Kurs, subject_id: str) -> None:
         """Fortschritt des Profils löschen, Kurspläne deaktivieren — Einträge bleiben.
 
-        Der Plan eines Kapitels **mit Test oder Auswahl** wird dabei zum abgeschlossenen
-        Durchlauf (Ben, 16.11.2026, `docs/plan_kurs_ablauf.md` §5.2): deaktiviert, umbenannt
-        („… · Durchlauf n“, `core.kurse.durchlauf_name`) und mit `course_run_ended_at`
-        markiert. Das Kapitel legt beim nächsten Mal einen neuen Plan an und fragt Test und
-        Auswahl neu — bis hierher holte der neue Start den alten Plan mit der alten Wahl zurück,
-        die neue galt nie. Pläne aus Kapiteln ohne Test und Auswahl werden wie bisher nur
-        deaktiviert und beim neuen Start wieder aktiv (kein Duplikat, `docs/plan_kurse.md` §2).
+        **Der neue Durchlauf überschreibt die Pläne des alten** (Ben, 9.12.2026,
+        `docs/plan_kurs_ablauf.md` §18: „Sorge dafür, dass die laufenden Kurse/Übungen
+        überschrieben werden, ansonsten wird alles doppelt gehalten“): Aus einem Kurs gibt es
+        je Profil **einen** Kursplan und je Vorlage eines Kapitels **einen** Plan.
 
-        Der **Kursplan** (Migration 064) wird immer zum früheren Durchlauf — auch einer im
-        Papierkorb, damit er nach dem Zurückholen nicht neben dem neuen als laufender gilt. Der
-        neue Durchlauf beginnt wieder mit der Grundlage (`fruehere_kursplaene`).
+        Der Plan eines Kapitels **mit Test oder Auswahl** und der **Kursplan** werden hier zum
+        beendeten Durchlauf (`course_run_ended_at`, Migration 063/064): deaktiviert, **nicht
+        umbenannt**. Das Kapitel fragt Test und Auswahl neu („Wie beim letzten Mal“ liest die
+        alte Wahl noch aus ihm), und sobald der neue Durchlauf seinen Plan anlegt
+        (`plaene_anlegen`, `kursplan_anlegen`, `starten`), **nimmt er den beendeten und
+        überschreibt ihn** — es entsteht kein zweiter. Bis zum 9.12.2026 blieb der alte als
+        „… · Durchlauf n“ neben einem neuen stehen; solche Pläne von früher bleiben, wie sie
+        sind (der jüngste wird beim nächsten Mal überschrieben).
+
+        Pläne aus Kapiteln ohne Test und Auswahl werden wie bisher nur deaktiviert und beim
+        neuen Start wieder aktiv (kein Duplikat, `docs/plan_kurse.md` §2). Ein Kursplan im
+        Papierkorb wird ebenfalls zum beendeten Durchlauf, damit er nach dem Zurückholen nicht
+        neben dem laufenden als laufender gilt.
         """
         plaene = PlanRepo(self.con)
         stempel = jetzt().isoformat()
@@ -782,11 +820,8 @@ class KursRepo:
                 "DELETE FROM course_variable WHERE subject_id = ? AND course_id = ?",
                 (subject_id, kurs.id),
             )
-            nummer = self._naechster_durchlauf(kurs, subject_id)
             for k in kurs.kapitel:
                 for p in self.kapitel_plaene(k.id, subject_id):
-                    if k.braucht_eingabe:
-                        plaene.umbenennen(p.id, durchlauf_name(p.name, nummer))
                     plaene.aktiv_setzen(p.id, False)
                     if k.braucht_eingabe:
                         self.con.execute(
@@ -794,30 +829,36 @@ class KursRepo:
                             (stempel, p.id),
                         )
             laufende = self.con.execute(
-                "SELECT id, name FROM plan WHERE course_id = ? AND subject_id = ? "
+                "SELECT id FROM plan WHERE course_id = ? AND subject_id = ? "
                 "AND course_run_ended_at IS NULL AND purged_at IS NULL",
                 (kurs.id, subject_id),
             ).fetchall()
             for r in laufende:
-                plaene.umbenennen(r["id"], durchlauf_name(r["name"], nummer))
                 plaene.aktiv_setzen(r["id"], False)
                 self.con.execute(
                     "UPDATE plan SET course_run_ended_at = ? WHERE id = ?", (stempel, r["id"])
                 )
 
-    def _naechster_durchlauf(self, kurs: Kurs, subject_id: str) -> int:
-        """Die Nummer für die Pläne, die jetzt zum früheren Durchlauf werden: eins mehr als
-        die Durchläufe des Kurses, die schon Pläne hinterlassen haben — Kapitelpläne wie
-        Kurspläne."""
-        ids = [k.id for k in kurs.kapitel]
-        platzhalter = ",".join("?" * len(ids)) or "''"
-        (n,) = self.con.execute(
-            "SELECT COUNT(DISTINCT course_run_ended_at) FROM plan WHERE subject_id = ? "
-            "AND course_run_ended_at IS NOT NULL "
-            f"AND (course_id = ? OR course_chapter_id IN ({platzhalter}))",
-            (subject_id, kurs.id, *ids),
-        ).fetchone()
-        return int(n) + 1
+    def _ueberschreiben(self, plan: Plan, alt_id: str | None) -> None:
+        """``plan`` (neu gebaut, noch nicht gespeichert) tritt an die Stelle des Plans
+        ``alt_id`` aus dem beendeten Durchlauf: Er bekommt dessen ID — beim Speichern ersetzt
+        er Namen, Übungen und Einstellungen —, ist wieder der laufende und aktiv, und was die
+        Liste im alten Durchlauf freigab, zählt nicht mehr. Die Einträge im Verlauf hängen an
+        den Übungen und bleiben. ``None``: Es gibt keinen — der Plan entsteht neu. Der Aufrufer
+        speichert (in seiner Transaktion)."""
+        if alt_id is None:
+            return
+        plan.id = alt_id
+        for item in plan.items:
+            item.plan_id = alt_id
+        # auch Planübungen, deren Übung im Papierkorb liegt (`PlanRepo.speichern` ließe sie
+        # stehen): Der neue Plan bringt alles mit, was es hier gibt — sonst stünde eine Übung
+        # nach dem Zurückholen doppelt im Plan
+        self.con.execute("DELETE FROM plan_item WHERE plan_id = ?", (alt_id,))
+        self.con.execute(
+            "UPDATE plan SET course_run_ended_at = NULL, freischaltung_seit = ? WHERE id = ?",
+            (iso_utc(jetzt()), alt_id),
+        )
 
     def fruehere_plaene(self, kapitel_id: str, subject_id: str) -> list[Plan]:
         """Die Pläne dieses Kapitels aus **früheren Durchläufen** (Migration 063) — der jüngste
@@ -905,16 +946,52 @@ class KursRepo:
         if vorhanden is not None:
             return vorhanden
         plan, stand = self._grundplan(kurs, subject_id)
-        return self._kursplan_speichern(plan, stand)
+        return self._kursplan_speichern(kurs, plan, stand)
 
-    def _kursplan_speichern(self, plan: Plan, stand: KursStand) -> Plan:
-        """Ein neuer Kursplan mit Herkunft und Kurs-Stand — in einer Transaktion."""
+    def _kursplan_speichern(self, kurs: Kurs, plan: Plan, stand: KursStand) -> Plan:
+        """Der Kursplan eines neuen Durchlaufs mit Herkunft und Kurs-Stand — in einer
+        Transaktion. Gibt es den Kursplan aus dem jüngsten beendeten Durchlauf noch (nach „Von
+        vorn beginnen“, `zuruecksetzen`), **überschreibt ihn der neue**: Derselbe Plan beginnt
+        wieder mit der Grundlage, es entsteht kein zweiter (Ben, 9.12.2026). Was im alten
+        gewählt war, merkt sich der Kurs-Stand des neuen (`letzte_kurswahl`)."""
         plaene = PlanRepo(self.con)
         with transaktion(self.con):
+            assert plan.subject_id is not None
+            frueher = self._beendeter_kursplan(kurs.id, plan.subject_id)
+            if frueher is not None:
+                gemerkt = self._wahl_von_damals(kurs, frueher)
+                if gemerkt:
+                    stand = {**stand, DER_PLAN: {**stand.get(DER_PLAN, {}), LETZTE_WAHL: gemerkt}}
+                self._ueberschreiben(plan, frueher.id)
             plaene.speichern(plan)
             plaene.kurs_setzen(plan.id, plan.kurs_id)
             plaene.kurs_stand_setzen(plan.id, stand)
         return plaene.laden(plan.id) or plan
+
+    def _beendeter_kursplan(self, kurs_id: str, subject_id: str) -> Plan | None:
+        """Der Kursplan des jüngsten beendeten Durchlaufs — ``None``, wenn es keinen gibt
+        (auch: im Papierkorb)."""
+        fruehere = self.fruehere_kursplaene(kurs_id, subject_id)
+        return fruehere[0] if fruehere else None
+
+    def _wahl_von_damals(self, kurs: Kurs, plan: Plan) -> dict[str, list[str]]:
+        """Je Auswahl, was in diesem Kursplan gewählt ist (seine Marken) — und wo er nichts
+        davon trägt, was er sich selbst aus dem Durchlauf davor gemerkt hat."""
+        bloecke = [b for kapitel in kurs.kapitel for b in kapitel.bloecke]
+        gemerkt = letzte_wahl(PlanRepo(self.con).kurs_stand(plan.id))
+        return {**gemerkt, **wahl_im_plan(plan, bloecke)}
+
+    def letzte_kurswahl(self, kurs: Kurs, subject_id: str) -> dict[str, list[str]]:
+        """Je Auswahl, was im **Durchlauf davor** in den Kursplan gewählt war — die
+        Vorbelegung „Wie beim letzten Mal“, die Person bestätigt sie. Gelesen aus dem Kursplan
+        des beendeten Durchlaufs, solange er noch dasteht; hat ihn der neue Durchlauf schon
+        überschrieben, aus dem, was sich der Kurs-Stand dabei gemerkt hat. Leer im ersten
+        Durchlauf."""
+        frueher = self._beendeter_kursplan(kurs.id, subject_id)
+        if frueher is not None:
+            return self._wahl_von_damals(kurs, frueher)
+        plan_id = self._kursplan_id(kurs.id, subject_id)
+        return letzte_wahl(PlanRepo(self.con).kurs_stand(plan_id)) if plan_id else {}
 
     def _grundplan(self, kurs: Kurs, subject_id: str) -> tuple[Plan, KursStand]:
         """Der Kursplan, wie er aus der Grundlage entstünde, und sein Kurs-Stand — nichts
@@ -1287,6 +1364,7 @@ class KursRepo:
                 stand = staende.get(kapitel.id)
                 if stand is None:
                     continue
+                neue: list[Plan] = []
                 for vorlage, alt in self._kapitel_zuordnen(kapitel, subject_id):
                     if alt is not None:
                         neu = self._aus_vorlage(alt, kapitel, vorlage, hart)
@@ -1300,8 +1378,10 @@ class KursRepo:
                     )
                     plan.aktiv = stand.abgeschlossen is None
                     if plan.items:
-                        plaene.speichern(plan)
-                        angelegt += 1
+                        neue.append(plan)
+                # … und überschreiben, was vom beendeten Durchlauf noch dasteht
+                self._kapitelplaene_speichern(kapitel, subject_id, neue)
+                angelegt += len(neue)
         return geladen, angelegt
 
     def fehlendes_nachtragen(self, vorher: set[str], da: set[str]) -> int:

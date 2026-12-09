@@ -557,9 +557,10 @@ def test_von_vorn_frueherer_durchlauf_und_wie_beim_letzten_mal(page, state) -> N
     state.kurse.zuruecksetzen(kurs, profil)
     ansicht = kurs_view(page, state, kurs)
     texte = _texte(ansicht)
-    assert "DEIN KURSPLAN" in texte and "Rumpf · Durchlauf 1" in texte
+    assert "DEIN KURSPLAN" in texte and "Rumpf" in texte
+    assert not [t for t in texte if "· Durchlauf" in t]  # kein Zusatz am Namen mehr
     assert "früherer Durchlauf · deaktiviert" in texte
-    assert "Im neuen Durchlauf baut der Kurs mit dir einen neuen Plan." in texte
+    assert "Im neuen Durchlauf überschreibt der Kurs deinen Plan von vorher." in texte
     assert _hat(ansicht, ("frueherer_plan", alt.id)) and not _hat(ansicht, ("kursplan", alt.id))
 
     # Neuer Durchlauf: Kapitel 1 übernehmen, in Kapitel 2 ist nichts vorgewählt
@@ -573,11 +574,13 @@ def test_von_vorn_frueherer_durchlauf_und_wie_beim_letzten_mal(page, state) -> N
     _daten(ansicht, ("wie_letztes_mal", "wahl")).on_click()  # nur eine Vorbelegung
     assert chip.selected is True
     assert "Käfer kommt dazu" in _texte(ansicht)
+    # Der neue Durchlauf hat den Plan von vorher überschrieben (Ben, 9.12.2026): derselbe
+    # Plan, wieder mit einer Übung — die Wahl von damals kam trotzdem als Vorbelegung
     neu = state.kurse.kursplan(kurs, profil)
-    assert neu is not None and neu.id != alt.id and len(neu.items) == 1
-    # Die Kursseite zeigt den neuen Plan und darunter den früheren
+    assert neu is not None and neu.id == alt.id and len(neu.items) == 1
+    # Die Kursseite zeigt den einen Plan, keinen früheren daneben
     ansicht = kurs_view(page, state, kurs)
-    assert _hat(ansicht, ("kursplan", neu.id)) and _hat(ansicht, ("frueherer_plan", alt.id))
+    assert _hat(ansicht, ("kursplan", neu.id)) and not _hat(ansicht, ("frueherer_plan", alt.id))
 
 
 def _bis_kapitel_2(state: AppState, kurs: Kurs) -> None:

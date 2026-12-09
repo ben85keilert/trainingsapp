@@ -11,8 +11,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from trainingsapp.core import ablauf as ab
 from trainingsapp.core.kursbloecke import (
     AUSWAHL,
+    FRAGE,
     PLAN_EINSTELLEN,
     PLAN_UEBUNG,
     PLAN_WEG,
@@ -20,6 +22,7 @@ from trainingsapp.core.kursbloecke import (
     TEST,
     Block,
     Vorgabe,
+    Wenn,
 )
 from trainingsapp.core.kurse import (
     AKTUELL,
@@ -47,7 +50,15 @@ from trainingsapp.core.kurse import (
     status,
 )
 from trainingsapp.core.kursplan import NEU, OFFEN, UEBERNOMMEN, WEICHT_AB, wahl_im_plan
-from trainingsapp.core.models import Exercise, HrvRecording, Media, MediaKind, Plan, Subject
+from trainingsapp.core.models import (
+    Exercise,
+    HrvRecording,
+    Media,
+    MediaKind,
+    Plan,
+    PlanItem,
+    Subject,
+)
 from trainingsapp.core.pakete import (
     GRUNDAUSSTATTUNG,
     Paket,
@@ -211,8 +222,8 @@ def test_starten_legt_plaene_an_und_abschliessen_deaktiviert_sie(con, profil) ->
 def test_von_vorn_fragt_test_und_auswahl_neu(con, profil) -> None:
     """Ben, 16.11.2026 (`docs/plan_kurs_ablauf.md` §5.2): Bis Migration 063 holte „Von vorn“
     den alten Kapitelplan mit der alten Wahl zurück — die neue Wahl und der neue Test galten
-    nie. Jetzt bleibt der alte Plan als früherer Durchlauf stehen, und das Kapitel legt einen
-    neuen an."""
+    nie. Seit dem 9.12.2026 (§18) **überschreibt** der neue Durchlauf den Plan des alten: Es
+    bleibt bei einem Plan, mit neuem Test und neuer Wahl."""
     repo, plaene, uebungen = KursRepo(con), PlanRepo(con), ExerciseRepo(con)
     ids = []
     for name in ("Planke", "Dehnen", "Käfer", "Brücke"):
@@ -247,34 +258,94 @@ def test_von_vorn_fragt_test_und_auswahl_neu(con, profil) -> None:
 
     repo.zuruecksetzen(kurs, profil.id)
     repo.starten(kurs, profil.id)
-    # Der alte Plan ist ein früherer Durchlauf: deaktiviert, umbenannt, sonst unverändert —
-    # und nicht mehr „der Plan des Kapitels“
+    # Der alte Plan gehört zum beendeten Durchlauf: deaktiviert, sonst unverändert (auch der
+    # Name) — und nicht mehr „der Plan des Kapitels“
     assert repo.kapitel_plaene(kapitel.id, profil.id) == []
     (frueher,) = repo.fruehere_plaene(kapitel.id, profil.id)
     assert frueher.id == erster.id and not frueher.aktiv
-    assert frueher.name == "Rumpf · Durchlauf 1" and frueher.kurs_durchlauf_beendet is not None
+    assert frueher.name == "Rumpf" and frueher.kurs_durchlauf_beendet is not None
     assert [i.exercise_id for i in frueher.items] == [a, c, b]
     assert repo.kurs_und_kapitel(frueher) is not None  # die Herkunft bleibt sichtbar
     assert repo.kapitelplan_vorlage(frueher) is None  # neu laden lässt er sich nicht mehr
     assert repo.kapitelplan_neu_laden(frueher.id, hart=True) is None
     # Was beim letzten Mal gewählt war, ist nur eine Vorbelegung …
     assert repo.letzte_wahl(kapitel, profil.id) == {"w": [c]}
-    # … denn jetzt gelten die neue Wahl und der neue Test
-    (zweiter,) = repo.plaene_anlegen(kapitel, profil.id, {"t": 50}, {"w": [d]})
-    assert zweiter.id != erster.id and zweiter.name == "Rumpf" and zweiter.aktiv
-    assert [i.exercise_id for i in zweiter.items] == [a, d, b]
-    assert zweiter.items[0].target["reps"] in (50, [50])
-
-    # Speichern (etwa aus dem Plan-Editor) nimmt dem früheren Plan die Marke nicht
+    # Speichern (etwa aus dem Plan-Editor) nimmt dem beendeten Plan die Marke nicht
     frueher.description = "vom ersten Mal"
     plaene.speichern(frueher)
     nachher = plaene.laden(frueher.id)
     assert nachher is not None and nachher.kurs_durchlauf_beendet is not None
-    # Noch einmal von vorn: Der zweite Plan wird „Durchlauf 2“, der erste bleibt, wie er heißt
+    # … denn jetzt gelten die neue Wahl und der neue Test — im selben Plan, kein zweiter
+    (zweiter,) = repo.plaene_anlegen(kapitel, profil.id, {"t": 50}, {"w": [d]})
+    assert zweiter.id == erster.id and zweiter.name == "Rumpf" and zweiter.aktiv
+    assert zweiter.kurs_durchlauf_beendet is None
+    assert [i.exercise_id for i in zweiter.items] == [a, d, b]
+    assert zweiter.items[0].target["reps"] in (50, [50])
+    assert repo.fruehere_plaene(kapitel.id, profil.id) == []
+    assert _plaene_des_profils(con, profil.id, "Rumpf") == [erster.id]
+    assert repo.kapitelplan_vorlage(zweiter) is not None  # er lädt wieder aus dem Kapitel
+
+    # Noch einmal von vorn: wieder derselbe Plan, die Wahl vom letzten Mal ist die zweite
     repo.zuruecksetzen(kurs, profil.id)
-    namen = sorted(p.name for p in repo.fruehere_plaene(kapitel.id, profil.id))
-    assert namen == ["Rumpf · Durchlauf 1", "Rumpf · Durchlauf 2"]
+    assert [p.name for p in repo.fruehere_plaene(kapitel.id, profil.id)] == ["Rumpf"]
     assert repo.letzte_wahl(kapitel, profil.id) == {"w": [d]}
+
+
+def _plaene_des_profils(con, subject_id: str, wie: str) -> list[str]:
+    """Die IDs aller Pläne des Profils, deren Name mit ``wie`` beginnt — auch deaktivierte."""
+    return [
+        r["id"]
+        for r in con.execute(
+            "SELECT id FROM plan WHERE subject_id = ? AND purged_at IS NULL AND name LIKE ? "
+            "ORDER BY created_at",
+            (subject_id, f"{wie}%"),
+        )
+    ]
+
+
+def test_von_vorn_ueberschreibt_einen_plan_durchlauf_n_von_frueher(con, profil) -> None:
+    """Ein Plan „… · Durchlauf n“ aus der Zeit vor dem 9.12.2026: Der neue Durchlauf
+    überschreibt den jüngsten — gefunden über den Namen ohne den Zusatz — und lässt ältere,
+    wie sie sind."""
+    repo, plaene, uebungen = KursRepo(con), PlanRepo(con), ExerciseRepo(con)
+    u = Exercise(name="Probe Planke", result_spec=SPEC_SAETZE_WDH)
+    uebungen.speichern(u)
+    kurs = Kurs(
+        name="Mit Test",
+        kapitel=[
+            Kapitel(
+                titel="Rumpf",
+                plaene=[PlanVorlage("Rumpf", [0], [VorlageItem(u.id)])],
+                bloecke=[Block(TEST, id="t", uebung=u.id, feld="reps")],
+            ),
+            Kapitel(titel="Ende"),
+        ],
+    )
+    repo.speichern(kurs)
+    kurs = repo.laden(kurs.id)
+    assert kurs is not None
+    kapitel = kurs.kapitel[0]
+    # so hinterließ es die App bis zum 9.12.2026: je Durchlauf ein eigener Plan, umbenannt,
+    # deaktiviert und als beendet markiert
+    alte = []
+    for nummer, stempel in ((1, "2026-11-20T10:00:00+00:00"), (2, "2026-11-30T10:00:00+00:00")):
+        plan = Plan(
+            name=f"Rumpf · Durchlauf {nummer}",
+            subject_id=profil.id,
+            aktiv=False,
+            kurs_kapitel_id=kapitel.id,
+            items=[PlanItem(exercise_id=u.id, target={"reps": 10 * nummer})],
+        )
+        plaene.speichern(plan)
+        con.execute("UPDATE plan SET course_run_ended_at = ? WHERE id = ?", (stempel, plan.id))
+        con.commit()
+        alte.append(plan.id)
+
+    repo.starten(kurs, profil.id)
+    (neu,) = repo.plaene_anlegen(kapitel, profil.id, {"t": 30}, {})
+    assert neu.id == alte[1] and neu.name == "Rumpf" and neu.aktiv
+    assert plaene.laden(alte[0]).name == "Rumpf · Durchlauf 1"  # ältere bleiben
+    assert _plaene_des_profils(con, profil.id, "Rumpf") == alte
 
 
 def test_kurs_entfernen_deaktiviert_kapitelplaene_aller_profile(con, profil) -> None:
@@ -929,9 +1000,11 @@ def test_plan_speichern_erhaelt_marken_herkunft_und_kurs_stand(con, profil) -> N
     assert plaene.laden(frei.id).kurs_id is None and plaene.kurs_stand(frei.id) == {}
 
 
-def test_kursplan_von_vorn_wird_zum_frueheren_durchlauf(con, profil) -> None:
-    """„Von vorn“ macht den Kursplan immer zum früheren Durchlauf — der neue Start beginnt
-    wieder mit der Grundlage, die Nummer zählt weiter."""
+def test_kursplan_von_vorn_wird_ueberschrieben(con, profil) -> None:
+    """„Von vorn“ beendet den Durchlauf des Kursplans; der neue Start **überschreibt
+    denselben Plan** mit der Grundlage (Ben, 9.12.2026: „Sorge dafür, dass die laufenden
+    Kurse/Übungen überschrieben werden, ansonsten wird alles doppelt gehalten“). Was gewählt
+    war, bleibt als Vorbelegung „Wie beim letzten Mal“."""
     repo, plaene = KursRepo(con), PlanRepo(con)
     knie = seed_id("kniebeuge")
     kurs, ids = rumpf_kurs(con, PlanVorlage("egal", items=[VorlageItem(knie)]))
@@ -941,43 +1014,127 @@ def test_kursplan_von_vorn_wird_zum_frueheren_durchlauf(con, profil) -> None:
     wahl = {"wahl": [ids["seit"]]}
     erster = repo.plan_uebernehmen(kurs, zwei, profil.id, {f"dazu:{ids['seit']}"}, wahl=wahl)
     assert repo.fruehere_kursplaene(kurs.id, profil.id) == []
+    assert repo.letzte_kurswahl(kurs, profil.id) == {}  # im ersten Durchlauf gibt es keine
 
     repo.zuruecksetzen(kurs, profil.id)
     assert repo.kursplan(kurs, profil.id) is None
     (frueher,) = repo.fruehere_kursplaene(kurs.id, profil.id)
     assert frueher.id == erster.id and not frueher.aktiv
-    assert frueher.name == "Rumpf · Durchlauf 1" and frueher.kurs_durchlauf_beendet is not None
+    assert frueher.name == "Rumpf" and frueher.kurs_durchlauf_beendet is not None  # kein Zusatz
     assert [i.exercise_id for i in frueher.items] == [knie, ids["planke"], ids["seit"]]
     # was damals gewählt war, sagt der Plan von damals
-    assert wahl_im_plan(frueher, zwei.bloecke) == wahl
+    assert repo.letzte_kurswahl(kurs, profil.id) == wahl
     # Speichern nimmt ihm weder Herkunft noch Marke des Durchlaufs
     frueher.description = "vom ersten Mal"
     plaene.speichern(frueher)
     assert plaene.laden(frueher.id).kurs_durchlauf_beendet is not None
     assert plaene.laden(frueher.id).kurs_id == kurs.id
 
-    # Neuer Start: ein neuer Kursplan aus der Grundlage, mit dem Namen des Kursplans
+    # Neuer Start: derselbe Plan, wieder aus der Grundlage — kein zweiter
     repo.starten(kurs, profil.id)
     zweiter = repo.kursplan(kurs, profil.id)
-    assert zweiter is not None and zweiter.id != erster.id
-    assert (zweiter.name, zweiter.aktiv) == ("Rumpf", True)
-    assert [i.exercise_id for i in zweiter.items] == [knie]
-    # … und alles wird neu gefragt
+    assert zweiter is not None and zweiter.id == erster.id
+    assert (zweiter.name, zweiter.aktiv, zweiter.description) == ("Rumpf", True, "")
+    assert [(i.exercise_id, i.kurs_marke) for i in zweiter.items] == [(knie, "g:1")]
+    assert repo.fruehere_kursplaene(kurs.id, profil.id) == []
+    assert _plaene_des_profils(con, profil.id, "Rumpf") == [erster.id]
+    # … und alles wird neu gefragt; die Wahl von damals ist nur noch eine Vorbelegung
     assert [z.stand for z in repo.plan_aenderungen(kurs, eins, profil.id)] == [NEU, NEU]
     assert {z.stand for z in repo.plan_aenderungen(kurs, zwei, profil.id)} == {OFFEN}
+    assert repo.letzte_kurswahl(kurs, profil.id) == wahl
+    # … die auch das Übernehmen im neuen Durchlauf übersteht
+    repo.plan_uebernehmen(kurs, eins, profil.id, {"a"})
+    assert repo.letzte_kurswahl(kurs, profil.id) == wahl
 
-    # Noch einmal von vorn, der zweite Plan liegt dabei im Papierkorb: Die Nummer zählt weiter
-    plaene.loeschen(zweiter.id)
+    # Noch einmal von vorn, ohne dass im zweiten Durchlauf gewählt wurde: Die Wahl vom ersten
+    # bleibt die Vorbelegung
     repo.zuruecksetzen(kurs, profil.id)
-    plaene.aus_papierkorb(zweiter.id)
-    assert repo.kursplan(kurs, profil.id) is None  # er gilt nicht wieder als der laufende
-    namen = [p.name for p in repo.fruehere_kursplaene(kurs.id, profil.id)]
-    assert sorted(namen) == ["Rumpf · Durchlauf 1", "Rumpf · Durchlauf 2"]
+    repo.starten(kurs, profil.id)
+    assert repo.kursplan(kurs, profil.id).id == erster.id
+    assert repo.letzte_kurswahl(kurs, profil.id) == wahl
+
+    # Liegt der Plan beim Zurücksetzen im Papierkorb, entsteht ein neuer; der zurückgeholte
+    # gilt nicht wieder als der laufende
+    plaene.loeschen(erster.id)
+    repo.zuruecksetzen(kurs, profil.id)
+    repo.starten(kurs, profil.id)
+    dritter = repo.kursplan(kurs, profil.id)
+    assert dritter is not None and dritter.id != erster.id
+    plaene.aus_papierkorb(erster.id)
+    assert repo.kursplan(kurs, profil.id).id == dritter.id
+    assert [p.id for p in repo.fruehere_kursplaene(kurs.id, profil.id)] == [erster.id]
+
+
+def test_kursplan_haelt_eine_uebung_nur_einmal(con, profil) -> None:
+    """Ben, 9.12.2026 („Doppelungen vermeiden“; gefunden am Kurs „Atem und Herzschlag“: sechs
+    Bausteine mit derselben Übung, je Antwort einer): Wechselt die Antwort, kam die Übung ein
+    zweites Mal in den Plan, und das Ziel der neuen Antwort hing an der zweiten. Jetzt stellt
+    der Baustein der neuen Antwort die Planübung ein, die da ist."""
+    repo = KursRepo(con)
+    (atem,) = proben(con, "Atemvertiefung")
+    frage = ab.Frage("tempo", "Welches Tempo?", art=ab.F_AUSWAHL, antworten=("6", "5"))
+    kurs = Kurs(
+        name="Atem",
+        kursplan=Kursplan("Atmen"),
+        kapitel=[
+            Kapitel(
+                titel="Tempo",
+                bloecke=[
+                    Block(FRAGE, id="tempo", titel="Welches Tempo?", frage=frage),
+                    Block(
+                        PLAN_UEBUNG,
+                        id="t60",
+                        uebung=atem,
+                        ziel={"reps": [6]},
+                        wenn=[Wenn("tempo", ("6",))],
+                    ),
+                    Block(
+                        PLAN_UEBUNG,
+                        id="t50",
+                        uebung=atem,
+                        ziel={"reps": [5]},
+                        wenn=[Wenn("tempo", ("5",))],
+                    ),
+                ],
+            )
+        ],
+    )
+    repo.speichern(kurs)
+    kurs = repo.laden(kurs.id)
+    assert kurs is not None
+    (kapitel,) = kurs.kapitel
+    repo.starten(kurs, profil.id)
+
+    def antworten_und_uebernehmen(antwort: str) -> list[tuple[str, str, object]]:
+        repo.antwort_setzen(kurs.id, profil.id, "tempo", text=antwort)
+        neu = {z.id for z in repo.plan_aenderungen(kurs, kapitel, profil.id) if z.stand == NEU}
+        plan = repo.plan_uebernehmen(kurs, kapitel, profil.id, neu)
+        return [(i.exercise_id, i.kurs_marke, i.target) for i in plan.items]
+
+    assert antworten_und_uebernehmen("6") == [(atem, "t60", {"reps": [6]})]
+    # die andere Antwort: dieselbe Planübung, das neue Ziel — keine zweite
+    assert antworten_und_uebernehmen("5") == [(atem, "t60", {"reps": [5]})]
+    assert {z.stand for z in repo.plan_aenderungen(kurs, kapitel, profil.id)} == {UEBERNOMMEN}
+    # … und zurück: Das Ziel der ersten Antwort wird wieder angeboten
+    assert antworten_und_uebernehmen("6") == [(atem, "t60", {"reps": [6]})]
+
+    # Hat die Person das Ziel selbst geändert, bleibt es, bis sie den Vorschlag übernimmt
+    plaene = PlanRepo(con)
+    plan = repo.kursplan(kurs, profil.id)
+    plaene.ziel_setzen(plan.items[0].id, {"reps": [8]})
+    repo.antwort_setzen(kurs.id, profil.id, "tempo", text="5")
+    zeilen = repo.plan_aenderungen(kurs, kapitel, profil.id)
+    assert [(z.id, z.stand) for z in zeilen] == [("t50", UEBERNOMMEN), ("t50#ziel", WEICHT_AB)]
+    geblieben = repo.plan_uebernehmen(kurs, kapitel, profil.id, {"t50#ziel"})
+    assert geblieben.items[0].target == {"reps": [8]}
+    uebernommen = repo.plan_uebernehmen(kurs, kapitel, profil.id, {"t50#ziel"}, {"t50#ziel"})
+    assert [(i.kurs_marke, i.target) for i in uebernommen.items] == [("t60", {"reps": [5]})]
 
 
 def test_kursplan_und_kapitelplaene_nebeneinander(con, profil) -> None:
     """Hat ein Kapitel eines Kurses mit Kursplan trotzdem Plan-Vorlagen, gelten sie wie bisher
-    — als Kapitelpläne neben dem Kursplan. „Von vorn“ zählt beide in denselben Durchlauf."""
+    — als Kapitelpläne neben dem Kursplan. „Von vorn“ beendet den Durchlauf beider; der neue
+    überschreibt sie."""
     repo, plaene = KursRepo(con), PlanRepo(con)
     kurs, _ids = rumpf_kurs(con)
     kurs.kapitel[0].plaene = [PlanVorlage("Kapitelplan", items=[VorlageItem(seed_id("kniebeuge"))])]
@@ -994,9 +1151,19 @@ def test_kursplan_und_kapitelplaene_nebeneinander(con, profil) -> None:
     assert plaene.laden(kursplan.id).aktiv  # der Kursplan bleibt
     (mit_wahl,) = repo.plaene_anlegen(zwei, profil.id, {"test": 12}, {"wahl": []})
     repo.zuruecksetzen(kurs, profil.id)
-    assert plaene.laden(kursplan.id).name == "Rumpf · Durchlauf 1"
-    assert plaene.laden(mit_wahl.id).name == "Mit Wahl · Durchlauf 1"
-    assert plaene.laden(kapitelplan.id).name == "Kapitelplan"  # ohne Test/Auswahl: nur deaktiviert
+    for plan_id, name in ((kursplan.id, "Rumpf"), (mit_wahl.id, "Mit Wahl")):
+        plan = plaene.laden(plan_id)
+        assert (plan.name, plan.aktiv) == (name, False) and plan.kurs_durchlauf_beendet
+    # ohne Test/Auswahl: nur deaktiviert
+    assert plaene.laden(kapitelplan.id).kurs_durchlauf_beendet is None
+    # Der neue Durchlauf nimmt alle drei wieder — keiner entsteht ein zweites Mal
+    repo.starten(kurs, profil.id)
+    assert [p.id for p in repo.kapitel_plaene(eins.id, profil.id)] == [kapitelplan.id]
+    assert repo.plan_uebernehmen(kurs, eins, profil.id, {"a"}).id == kursplan.id
+    repo.kapitel_abschliessen(kurs, eins, profil.id)
+    (wieder,) = repo.plaene_anlegen(zwei, profil.id, {"test": 15}, {"wahl": []})
+    assert wieder.id == mit_wahl.id and wieder.aktiv
+    assert len(_plaene_des_profils(con, profil.id, "")) == 3
 
 
 def test_kurs_entfernen_deaktiviert_den_kursplan(con, profil) -> None:

@@ -30,6 +30,7 @@ das Paketformat `core/pakete.py`.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
@@ -689,17 +690,19 @@ def naechstes(kurs: Kurs, kapitel: Kapitel) -> Kapitel | None:
     return kurs.kapitel[i] if i < len(kurs.kapitel) else None
 
 
-def durchlauf_name(name: str, nummer: int) -> str:
-    """Wie ein Kapitelplan heißt, sobald er zu einem **früheren Durchlauf** des Kurses gehört
-    (Ben, 16.11.2026; Migration 063, `data.kurse.KursRepo.zuruecksetzen`) — der neue Plan des
-    Kapitels trägt dann wieder den Namen der Vorlage.
+_DURCHLAUF = re.compile(r" · Durchlauf \d+$")
 
-    >>> durchlauf_name("Rumpf Woche 1", 2)
-    'Rumpf Woche 1 · Durchlauf 2'
-    >>> durchlauf_name("  ", 1)
-    'Plan · Durchlauf 1'
+
+def ohne_durchlauf(name: str) -> str:
+    """Der Name eines Plans ohne den Zusatz „ · Durchlauf n“. Bis zum 9.12.2026 bekam ihn ein
+    Plan, sobald er zu einem **früheren Durchlauf** des Kurses gehörte (Ben, 16.11.2026;
+    Migration 063); seitdem überschreibt der neue Durchlauf den Plan des alten
+    (`data.kurse.KursRepo.zuruecksetzen`) und findet ihn auch unter dem alten Namen.
+
+    >>> ohne_durchlauf("Rumpf Woche 1 · Durchlauf 2"), ohne_durchlauf("Rumpf Woche 1")
+    ('Rumpf Woche 1', 'Rumpf Woche 1')
     """
-    return f"{name.strip() or 'Plan'} · Durchlauf {max(nummer, 1)}"
+    return _DURCHLAUF.sub("", name)
 
 
 def begonnen(staende: Mapping[str, Kapitelstand]) -> bool:
@@ -1052,7 +1055,6 @@ __all__ = [
     "bedingung_stand",
     "bedingung_text",
     "begonnen",
-    "durchlauf_name",
     "eigenes_uebernehmen",
     "fehlt_text",
     "fortschritt_text",
@@ -1060,6 +1062,7 @@ __all__ = [
     "medien_from_list",
     "medien_to_list",
     "naechstes",
+    "ohne_durchlauf",
     "plan_aus_vorlage",
     "stand_text",
     "status",

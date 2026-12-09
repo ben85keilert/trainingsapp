@@ -773,6 +773,9 @@ zeigen.
 Tests: `tests/test_ui_fokus.py` (Kurzziel der Übung unter der Uhr, ohne Abschnitt keine Zeile),
 `tests/test_ui_kurs_test.py` (Kurzziel des Laufs im Fokus, Text vor dem Start nur auf „bereit“),
 `tests/test_ui_kurs_bausteine.py` (Feld im Kurs-Editor, einzeilig gespeichert); Doctests in
-`core/beschreibung.py`, `core/kursbloecke.py`, `paket_werkzeug.py`. **Nicht nachgestellt:** der
-Vorrang der Planübung im laufenden Workout als Oberflächentest (nur als Doctest der Rechnung),
-kein Web-Foto der Zeile. Am Gerät: T171.
+`core/beschreibung.py`, `core/kursbloecke.py`, `paket_werkzeug.py`. Web-Foto bei 412 px (9.12.2026): Fokus einer Übung
+mit Takt und einem Kurzziel von 110 Zeichen — drei Zeilen in voller Breite unter der Zeit, darüber
+Takt und Stand, darunter Balken und Steuerzeile; die Übungsseite zeigt den Abschnitt „Kurzziel“ in
+der Beschreibung. **Nicht nachgestellt:** der Vorrang der Planübung im laufenden Workout als
+Oberflächentest (nur als Doctest der Rechnung); kein Foto des Kurs-Laufs mit Kurven (er braucht
+einen Sensor) und keines des Felds im Kurs-Editor. Am Gerät: T171.

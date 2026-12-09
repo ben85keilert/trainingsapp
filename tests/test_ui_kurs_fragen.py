@@ -791,3 +791,16 @@ def test_editor_nur_machen_nur_wo_der_wert_nicht_gebraucht_wird(page, state) -> 
     ansicht = kapitel_bearbeiten(page, state, mit_ziel, mit_ziel.kapitel[0])
     _d(ansicht, ("block", "t")).on_click()
     assert _d(_editor(ansicht), "test_nur_machen").disabled is True
+
+
+def test_kapitel_merkt_sich_die_scrollposition(page, state) -> None:
+    """Ben, 9.12.2026: Im letzten Atemkapitel stehen vier Fragen hintereinander; nach jeder
+    Antwort sprang die neu gebaute Ansicht an den Anfang. Die Kapitelansicht merkt sich ihre
+    Position unter ihrer Route (`components/scroll.scroll_merken`)."""
+    kurs, kapitel, _ = _kurs(state)
+    ansicht = kapitel_view(page, state, kurs, kapitel, ft.UrlLauncher())
+    assert ansicht.on_scroll is not None
+    ansicht.on_scroll(SimpleNamespace(pixels=640.0, event_type=None))
+    assert state.scroll_offsets[ansicht.route] == 640.0
+    danach = kapitel_view(page, state, kurs, kapitel, ft.UrlLauncher())
+    assert danach.route == ansicht.route and danach.on_scroll is not None

@@ -1108,6 +1108,9 @@ def kapitel_view(
         padding=16,
         controls=[sicher(ft.Column(spacing=14, controls=bloecke))],
     )
+    # Nach einer Antwort steht die Ansicht neu — sie bleibt, wo man war (Ben, 9.12.2026: vier
+    # Fragen am Ende des letzten Atemkapitels, und jede Antwort sprang an den Anfang)
+    scroll_merken(page, state, route, ansicht)
 
     # Der Fußknopf (Ben, 27.11.2026, `docs/plan_kurs_medien_ansicht.md` §5 D2): Er nennt immer
     # den nächsten offenen Schritt — ausprobieren, antworten, den Plan ansehen, weiter — und

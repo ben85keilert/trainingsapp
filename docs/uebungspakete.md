@@ -547,6 +547,12 @@ im Fokus), dass es welche gibt (`core/material.py`, `components/material.py`). I
 `plan_item.description`/`media_json` (Migration 046), bearbeitet in „Im Plan einstellen“, Karte
 „Anweisungen“. Ältere Apps übergehen beide Felder (keine neue Formatversion).
 
+**Kurzziel unter der Uhr** (Ben, 9.12.2026, `docs/plan_kurs_uebungen.md` §16): Ein Abschnitt mit
+dem Namen `## Kurzziel` — in `beschreibung` der Planübung oder in `description` der Übung — steht
+beim Üben als ein Satz unter der Uhr (`core.beschreibung.kurzziel`; Vorrang: Lauf im Kurs
+(`kurzziel` am Block `test`) vor Planübung vor Übung). Kein eigenes Feld: Der Abschnitt reist im
+Text mit, ältere Apps zeigen ihn als Abschnitt der Beschreibung bzw. der Anweisungen.
+
 Import: Ein Paketplan wird **im aktiven Profil** angelegt; andere Profile bekommen ihn beim
 nächsten Start (`PaketRepo.plaene_nachlegen`). Ein neuer Stand geht **je Feld und je
 Planübung** (U2, 9.11.2026, `core.pakete.plan_abgleichen`): Was die Person nicht angefasst hat
@@ -725,6 +731,7 @@ davon nutzt, bleibt bei seiner Formatversion.
 | `test` | `braucht = ["messung"]` | der Lauf startet erst, wenn ein Herzfrequenz-Sensor verbunden ist — nur das; aus Messwerten rechnet der Kurs nie |
 | `test` | `braucht = ["bewegung"]` | **Formatversion 9** (Ben, 25.11.2026): der Lauf startet erst, wenn ein Gerät mit Bewegungssensor verbunden ist (eines, das Wiederholungen zählen kann); beides zusammen geht. Eine App mit Formatversion 8 lehnt die Datei ab |
 | `test` | `nur_machen = true` | (Ben, 27.11.2026, `docs/plan_kurs_medien_ansicht.md` §12) **nichts messen, nur machen**: Das Ergebnis des Laufs fragt nichts außer den Fragen des Kurses, der Eintrag ist ein Haken. Gilt nur, wo kein Baustein und kein Kapitelplan den Wert braucht — sonst übergeht die App das Feld. Ältere Apps überlesen es (sie fragen dann wie bisher); keine neue Formatversion |
+| `test` | `kurzziel = "…"` | (Ben, 9.12.2026, `docs/plan_kurs_uebungen.md` §16) das **Kurzziel** des Laufs: ein Satz, der beim Üben **unter der Uhr** steht (etwa „Fünf Sekunden ein, fünf aus — klein und ohne Druck“). `text` steht nur vor dem Start. Einzeilig gelesen (Umbrüche werden Leerzeichen); fehlt es, gilt das Kurzziel der Übung, wenn sie eines hat (unten). Ältere Apps überlesen das Feld; keine neue Formatversion |
 | `test` | `fragen[]` | Fragen am Lauf wie `fragen[]` im Ablauf eines Plans (`id`, `text`, `art` = `skala` (mit `min`, `max`) · `ja_nein` · `auswahl` (mit `antworten`, `mehrfach`)), dazu `wann = "vorher"` (sonst im Ergebnis) und `ziele = { schwer = 30 }` — die Antwort schlägt dieses Ziel im Feld des Tests vor (nur `ja_nein` und `auswahl` ohne `mehrfach`; die Person bestätigt oder ändert) |
 | `frage` | `frage = { art = "ja_nein" }` | die Frage in einer Art des Ablaufs (`skala` mit `min`/`max`, `ja_nein`, `auswahl` mit `antworten`, `mehrfach`); ihr Wortlaut ist `titel`, ihre Antwort wird gespeichert. Ohne `frage`: die Verständnisfrage mit `antworten[] = {text, richtig, hinweis}` wie bisher |
 | jeder Block | `wenn[]` | der Block gilt nur, wenn **alle** Bedingungen erfüllt sind: `{ frage = "<name>", antworten = ["leicht", "mittel"] }` (eine davon genügt) oder `{ frage = "<name>", ab = 7, bis = 10 }` (Skala). `<name>`: die `id` einer `frage` im Kapitel, `<test>.f:<frage>` für eine Frage am Lauf, `<test>.<feld>` für ein Feld des Laufs (nur mit `ab`/`bis`) |

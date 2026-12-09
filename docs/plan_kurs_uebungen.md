@@ -719,3 +719,60 @@ der Stelle des Blocks, Medium ohne Adresse), `tests/test_ui_kurs_fragen.py` (Tip
 andere Zeile übernimmt, Folge öffnet die nächste Karte), `tests/test_ui_kurs_bausteine.py`
 (Lauf an Ort und Stelle, Sperre der Zeilen). Web-Fotos bei 412 px: Text, Medium (neu und
 Link), Frage. **Nicht am Foto prüfbar:** Tastatur über der Karte, Kamera — T157.
+
+## 16. Kurzziel unter der Uhr (Ben, 9.12.2026)
+
+Anlass: der Kurs „Atem und Herzschlag“ (`trainingsapp-inhalte`). Jeder Lauf dort nimmt dieselbe
+Übung und will etwas anderes (langsamer, kleiner, mit Pause); der Satz dazu (`Block.text`) stand
+nur auf der Seite „bereit“, im laufenden Fokus stand nichts. Ben: „Ergänze bei den Übungen noch
+die Anweisungen im Fokusmodus … Jede Atemübung will etwas anderes, das soll auch in der Übung
+nachlesbar sein“; auf die Frage nach dem Ort: „Zeile unter der Uhr: man soll das in der
+Kursanweisung oder in einem Workout als Kurzziel anfügen können innerhalb der Übung“.
+
+Gesucht vorher: Katalog nach „kurzziel“, „unter der Uhr“, „Text vor dem Start“, „Anweisung“ und
+„Fokus“ (`grep -n "^| P" docs/offene_fragen.md | grep -i …`): P235 und P208, beide zu anderem;
+gelesen `.claude/rules/uhr_timer.md` („im laufenden Fokus nur, was gerade passiert“).
+
+### 16.1 Was gilt
+
+- **Eine Zeile, im festen Kopf:** Das Kurzziel steht in voller Breite unter der Zeile Takt · Zeit ·
+  Bewegung (`components/fokus.Fokus`, ``data = "fokus_kurzziel"``), höchstens drei Zeilen, danach
+  „…“. Ohne Kurzziel gibt es die Zeile nicht; `fokus.OBEN` bleibt 2 (Zeile und Kurzziel sind ein
+  Control).
+- **Woher es kommt** (`core.beschreibung.kurzziel`), in dieser Reihenfolge:
+  1. der Lauf im Kurs: `Block.kurzziel` (Paketfeld `kurzziel` am Block `test`; im Kurs-Editor das
+     Feld „Kurzziel (steht beim Üben unter der Uhr)“ unter „Text vor dem Start“);
+  2. die Planübung: der Abschnitt „Kurzziel“ ihrer Anweisungen (`plan_item.description`) — in der
+     Übung des Plans und im Workout;
+  3. die Übung: der Abschnitt „Kurzziel“ ihrer Beschreibung.
+- **Kein zweites Feld an Übung und Planübung** (wie P108): ein Abschnitt mit festem Namen, Groß-
+  und Kleinschreibung egal. Keine Migration, kein neues Paketformat. Der Abschnitt steht weiter im
+  „i“ und im Blatt „Material“.
+- Das Kurzziel ist Text des Kurses oder der Person, **nie aus Messwerten** gerechnet.
+
+### 16.2 Bewusst nicht gebaut
+
+- Kein eigenes Eingabefeld „Kurzziel“ in „Übung bearbeiten“ und „Im Plan einstellen“ — dort legt
+  man einen Abschnitt mit diesem Namen an (Hilfe „Anweisungen im Plan“ nennt ihn).
+- Die Bausteine `plan_uebung`/`plan_einstellen` eines Kursplans tragen keine Anweisungen und damit
+  kein Kurzziel; eine Übung im Kursplan zeigt das Kurzziel ihrer Übung.
+- Die Seite „bereit“ zeigt das Kurzziel nicht (dort steht `Block.text`).
+
+### 16.3 Dazu: Wortliste liest die Blöcke
+
+Beim Prüfen des Kurstexts fiel auf, dass `trainingsapp-paket pruefen --wortliste` die Texte der
+Kursblöcke nicht las (`paket_werkzeug._texte`: nur Titel und der alte Kapiteltext) — Probe am
+9.12.2026: „Normwert“ und „auffällig“ in einem Textblock des Pakets „Atmung“ ergaben keinen
+Treffer, im Paketkopf einen. Jetzt gehen je Block Titel, Text, Kurzziel, Antworten mit Hinweisen,
+Fragen am Lauf und die Beschriftung der Medien mit (`_block_texte`). Die Prüfung wird damit
+strenger, nicht lockerer; Pakete mit Kursen können beim nächsten Veröffentlichen neue Treffer
+zeigen.
+
+### 16.4 Prüfung
+
+Tests: `tests/test_ui_fokus.py` (Kurzziel der Übung unter der Uhr, ohne Abschnitt keine Zeile),
+`tests/test_ui_kurs_test.py` (Kurzziel des Laufs im Fokus, Text vor dem Start nur auf „bereit“),
+`tests/test_ui_kurs_bausteine.py` (Feld im Kurs-Editor, einzeilig gespeichert); Doctests in
+`core/beschreibung.py`, `core/kursbloecke.py`, `paket_werkzeug.py`. **Nicht nachgestellt:** der
+Vorrang der Planübung im laufenden Workout als Oberflächentest (nur als Doctest der Rechnung),
+kein Web-Foto der Zeile. Am Gerät: T171.

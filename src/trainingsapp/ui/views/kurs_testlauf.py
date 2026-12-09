@@ -1368,6 +1368,9 @@ def kurs_test_view(
             key=uebung.id,
             neu_zeichnen=frisch,
             material_item=material_item(block, uebung),
+            # was dieser Lauf will, unter der Uhr (Ben, 9.12.2026) — `Block.text` steht nur
+            # vor dem Start
+            kurzziel=block.kurzziel,
         )
         fokus.zeit_text.data = "test_zeit"
         fokus.stand_text.data = "test_abschnitt"

@@ -32,6 +32,8 @@ from typing import Any
 import flet as ft
 from hrv_core.trends import KENNZAHLEN, verlauf
 
+from trainingsapp.core.beschreibung import einzeilig
+from trainingsapp.core.beschreibung import kurzziel as kurzziel_aus
 from trainingsapp.core.hf_profil import bereich_von, bereiche_fuer
 from trainingsapp.core.models import IMMER, Media
 from trainingsapp.core.timer import Abschnitt, dauer_text
@@ -295,6 +297,7 @@ class Fokus:
         key: str,
         neu_zeichnen: Callable[[], None],
         material_item: Any = None,
+        kurzziel: str = "",
     ) -> None:
         """``neu_zeichnen``: der Aufrufer frischt seine Spalte auf (ein Chip hat eine Ebene
         umgeschaltet); ``key``: Schlüssel der Uhr für den Tempo-Regler (`uhr.schluessel`).
@@ -302,8 +305,25 @@ class Fokus:
         ``material_item``: woher das **Material** kommt, wenn nicht von ``item`` — der Lauf
         einer Übung im Kurs bringt eigene Medien mit (`core.kursbloecke.Block.medien`), ohne
         eine Planübung zu sein: Zählen, Bewegung und Tempo gelten weiter der Übung (``item``),
-        Begleitung, „bei …“ und der Material-Knopf nehmen diese Stücke dazu."""
+        Begleitung, „bei …“ und der Material-Knopf nehmen diese Stücke dazu.
+
+        ``kurzziel``: der Satz **unter der Uhr** (Ben, 9.12.2026) — vom Lauf eines Kurses
+        (`core.kursbloecke.Block.kurzziel`); leer: der Abschnitt „Kurzziel“ aus den Anweisungen
+        der Planübung, sonst aus der Beschreibung der Übung (`core.beschreibung.kurzziel`)."""
         self.page, self.state, self.uebung, self.item, self.key = page, state, uebung, item, key
+        #: Was dieser Lauf will, in einem Satz — bleibt im festen Kopf stehen; leer = keine Zeile
+        self.kurzziel = einzeilig(kurzziel) or kurzziel_aus(
+            getattr(item, "description", "") or "", getattr(uebung, "description", "") or ""
+        )
+        self.kurzziel_text = ft.Text(
+            self.kurzziel,
+            size=15,
+            weight=ft.FontWeight.W_500,
+            text_align=ft.TextAlign.CENTER,
+            max_lines=3,
+            overflow=ft.TextOverflow.ELLIPSIS,
+            data="fokus_kurzziel",
+        )
         self.mat_item = material_item if material_item is not None else item
         self.neu_zeichnen = neu_zeichnen
         # Zeit und Takt in einer Zeile (Ben, 8.11.2026 spät) — die Zeit etwas kleiner als auf
@@ -795,10 +815,20 @@ class Fokus:
         #: (`kopf_knoepfe`)
         self.material_control: ft.Control | None = material
         self.ebenen_control: ft.Control = knopf
+        # Takt · Zeit (mit Stand) · Bewegung — eine Zeile, Takt und Bewegung auf einer Höhe
+        # (Ben, 29.11.2026, P235)
+        zeile: ft.Control = self.uhr.zeile(unter=[self.stand_text], rechts=[self.bild_platz])
+        if self.kurzziel:
+            # Das Kurzziel in voller Breite unter der Zeile, im festen Kopf (`OBEN` bleibt 2:
+            # die Zeile und das Kurzziel sind ein Control)
+            zeile = ft.Column(
+                spacing=4,
+                tight=True,
+                horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                controls=[zeile, self.kurzziel_text],
+            )
         return [
-            # Takt · Zeit (mit Stand) · Bewegung — eine Zeile, Takt und Bewegung auf einer Höhe
-            # (Ben, 29.11.2026, P235)
-            self.uhr.zeile(unter=[self.stand_text], rechts=[self.bild_platz]),
+            zeile,
             self.balken_platz,
             self.ereignis_platz,
             self.tempo_platz,

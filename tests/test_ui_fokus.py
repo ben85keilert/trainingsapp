@@ -340,6 +340,40 @@ async def test_bewegung_steht_neben_der_zeit_und_knoepfe_in_der_titelleiste(umge
     await _sekunden(state, uhr, gurt, 2)
 
 
+async def test_kurzziel_der_uebung_steht_unter_der_uhr(umgebung) -> None:
+    """Ben, 9.12.2026: „Zeile unter der Uhr … als Kurzziel anfügen können innerhalb der Übung“ —
+    der Abschnitt „Kurzziel“ der Beschreibung steht im Fokus unter der Zeile der Zeit, im
+    festen Kopf; ohne einen solchen Abschnitt gibt es die Zeile nicht."""
+    state, uhr, gurt = umgebung
+    seite = Seite()
+
+    async def fokus_von(u: Exercise) -> ft.View:
+        basis = f"/uebung/{u.id}"
+        _knopf(uebung_timer_view(seite, state, basis, u), "Starten").on_click()
+        await _sekunden(state, uhr, gurt, 2)
+        return uebung_timer_view(seite, state, basis, u)
+
+    def kurzziel(ansicht: ft.View) -> list[ft.Text]:
+        return [x for x in _alle(ansicht) if getattr(x, "data", None) == "fokus_kurzziel"]
+
+    ohne = _kniebeuge(state, bild=False)
+    assert kurzziel(await fokus_von(ohne)) == []
+    state.einheit.timer.lauf.abbrechen()
+    await _sekunden(state, uhr, gurt, 2)
+
+    mit = _kniebeuge(state, bild=False)
+    mit.description = "Füße hüftbreit.\n## Kurzziel\nLangsam ab,\nzügig auf."
+    state.uebungen.speichern(mit)
+    fokus = await fokus_von(state.uebungen.laden(mit.id))
+    (zeile,) = kurzziel(fokus)
+    assert zeile.value == "Langsam ab, zügig auf."
+    # in einer Spalte mit der Zeile der Zeit — die steht direkt darüber
+    spalte = next(x for x in _alle(fokus) if isinstance(x, ft.Column) and zeile in x.controls)
+    assert spalte.controls[-1] is zeile and isinstance(spalte.controls[0], ft.Row)
+    state.einheit.timer.lauf.abbrechen()
+    await _sekunden(state, uhr, gurt, 2)
+
+
 def test_kleine_bewegung_blaettert_nicht_die_grosse_nimmt_sie_mit(tmp_path) -> None:
     eins, zwei = tmp_path / "a.png", tmp_path / "b.png"
     eins.write_bytes(STREIFEN)

@@ -534,6 +534,10 @@ ANWEISUNGEN_MD = """\
 „Für dich“) und Links zu Videos, Texten oder PDFs. Sie kommen aus dem Paketplan oder du
 schreibst sie selbst. Die Beschreibung der Übung bleibt, wie sie ist — sie steht im „i“.
 
+Ein Abschnitt mit dem Namen **„Kurzziel“** steht beim Üben **unter der Uhr**: ein Satz, der
+sagt, worum es in diesem Plan bei der Übung geht (etwa „Langsam und klein, ohne Druck“). Hat
+die Planübung keinen, gilt der Abschnitt „Kurzziel“ aus der Beschreibung der Übung.
+
 Beim Üben zeigt ein Buch-Symbol neben dem „i“ (und im Fokus), dass es **Medien** gibt.
 **Solange du sie ansiehst, steht die Uhr**; „Uhr weiter“ lässt sie von Hand weiterlaufen, beim
 Schließen läuft sie von selbst weiter. Die Messung läuft immer weiter.

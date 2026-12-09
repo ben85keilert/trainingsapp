@@ -66,6 +66,7 @@ import flet as ft
 from trainingsapp.core import links
 from trainingsapp.core.anpassung import Regel
 from trainingsapp.core.bereinigen import NichtBereinigbar
+from trainingsapp.core.beschreibung import einzeilig
 from trainingsapp.core.kursbau import (
     AUSFUEHRUNG_WAHL,
     EIGEN,
@@ -1535,6 +1536,15 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
             min_lines=6 if block.art == TEXT else 1,
             data="block_text",
         )
+        # Das Kurzziel des Laufs (`Block.kurzziel`, Ben 9.12.2026): ein Satz, der beim Üben
+        # unter der Uhr steht — der Text darüber steht nur vor dem Start
+        kurzziel = ft.TextField(
+            label="Kurzziel (steht beim Üben unter der Uhr)",
+            hint_text="Ein Satz: was dieser Lauf will",
+            value=block.kurzziel,
+            max_length=200,
+            data="block_kurzziel",
+        )
         # Das Stück des Blocks — ein Link (Adresse), eine Datei, eine Aufnahme oder ein Stück,
         # das es schon gibt (Ben, 19.11.2026: überall dieselben Wege,
         # `components/medium_dazu.py`; seit 23.11.2026 auch Kamera, Rekorder und Fotoauswahl
@@ -2295,6 +2305,7 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
                     # die Antwort steht unter der Block-ID — die Frage trägt sie
                     neuer.frage, neuer.antworten = replace(gelesen[0], id=neuer.id), []
             if block.art == TEST:
+                neuer.kurzziel = einzeilig(str(kurzziel.value or ""))
                 neuer.medien = list(lauf_medien)
                 neuer.nur_machen = bool(nur_machen.selected) and not wert_gebraucht
                 neuer.braucht = [
@@ -2839,6 +2850,7 @@ def kapitel_bearbeiten(page: Any, state: Any, kurs: Kurs, kapitel: Kapitel) -> f
                 abschnitt_kopf("TEXT"),
                 kopf,
                 text,
+                kurzziel,
                 abschnitt_kopf("VOR DEM START"),
                 ft.Row(
                     wrap=True,

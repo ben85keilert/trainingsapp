@@ -61,6 +61,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Final
 
 from . import ablauf as ab
+from .beschreibung import einzeilig
 from .models import Media, medium_aus_dict, new_id
 from .steigern import Schritt, schritte_dict, schritte_lesen
 from .takt import AUS, Takt
@@ -516,6 +517,11 @@ class Block:
     titel: str = ""
     #: Markdown (``text``) bzw. der Satz unter der Aufforderung
     text: str = ""
+    #: ``test``: das **Kurzziel** des Laufs — ein Satz, der beim Üben unter der Uhr steht (Ben,
+    #: 9.12.2026: „Jede Atemübung will etwas anderes, das soll auch in der Übung nachlesbar
+    #: sein“). ``text`` steht nur vor dem Start; leer = das Kurzziel der Übung, wenn sie eines
+    #: hat (`core.beschreibung.kurzziel`)
+    kurzziel: str = ""
     medium: Media | None = None
     antworten: list[Antwort] = field(default_factory=list)
     #: ``test``: die Übung (oder ``aus``: die gewählte einer Auswahl) und ihr Feld (Schlüssel
@@ -617,6 +623,9 @@ class Block:
         {'art': 'test', 'id': 'b5', 'aus': 'b1', 'feld': 'reps'}
         >>> Block(TEST, id="b6", uebung="u1", vorgabe=Vorgabe(SKALA, 7)).to_dict()["vorgabe"]
         {'art': 'skala', 'n': 7}
+        >>> ziel = Block(TEST, id="b8", uebung="u1", kurzziel="Langsam und klein.").to_dict()
+        >>> ziel["kurzziel"], Block.from_dict(ziel).kurzziel  # steht beim Üben unter der Uhr
+        ('Langsam und klein.', 'Langsam und klein.')
         >>> frei = Block(TEST, id="b7", uebung="u1", ziel={"side": "links"}, felder=["weight"],
         ...              wie_uebung=["uhr", "takt"]).to_dict()
         >>> frei["ziel"], frei["felder"], frei["wie_uebung"]  # der Test, flexibel gestaltet
@@ -679,6 +688,8 @@ class Block:
                 d["braucht"] = list(self.braucht)
             if self.nur_machen:
                 d["nur_machen"] = True
+            if self.kurzziel:
+                d["kurzziel"] = self.kurzziel
             if self.fragen:
                 vorher = set(self.fragen_vorher)
                 d["fragen"] = [
@@ -872,6 +883,7 @@ class Block:
             if isinstance(braucht, list):
                 block.braucht = [s for s in BRAUCHT if s in {str(x) for x in braucht}]
             block.nur_machen = roh.get("nur_machen") is True
+            block.kurzziel = einzeilig(str(roh.get("kurzziel") or ""))
             for f in _liste(roh.get("fragen")):
                 frage = ab.Frage.aus_dict(f)
                 if frage is None or any(x.id == frage.id for x in block.fragen):

@@ -27,6 +27,10 @@ from dataclasses import dataclass
 
 #: Eine Überschrift im Text: ``## Name``
 _UEBERSCHRIFT = re.compile(r"^##\s+(.+?)\s*$")
+#: Der Abschnitt, dessen Inhalt beim Üben **unter der Uhr** steht (Ben, 9.12.2026: „Zeile unter
+#: der Uhr: man soll das in der Kursanweisung oder in einem Workout als Kurzziel anfügen können
+#: innerhalb der Übung“) — kein zweites Feld, ein Abschnitt wie jeder andere (P108)
+KURZZIEL = "Kurzziel"
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,4 +101,33 @@ def kurz(text: str) -> str:
     return teile[0].text if teile else ""
 
 
-__all__ = ["Abschnitt", "abschnitte", "kurz", "zusammen"]
+def einzeilig(text: str) -> str:
+    """Der Text als eine Zeile: Umbrüche und mehrfache Leerzeichen werden ein Leerzeichen.
+
+    >>> einzeilig("  Langsam\\n\\nund   klein. ")
+    'Langsam und klein.'
+    """
+    return " ".join(text.split())
+
+
+def kurzziel(*texte: str) -> str:
+    """Das **Kurzziel** für die Zeile unter der Uhr: der Inhalt des Abschnitts „Kurzziel“ aus
+    dem ersten Text, der einen hat — in der Reihenfolge des Vorrangs, die der Aufrufer gibt
+    (Anweisungen der Planübung vor der Beschreibung der Übung). Einzeilig; ohne einen solchen
+    Abschnitt leer. Groß- und Kleinschreibung der Überschrift zählt nicht.
+
+    >>> kurzziel("## Im Plan\\nam Fenster", "Rückenlage.\\n## Kurzziel\\nLangsam\\nund klein.")
+    'Langsam und klein.'
+    >>> kurzziel("## kurzziel\\nFünf ein, fünf aus.", "## Kurzziel\\nLangsam und klein.")
+    'Fünf ein, fünf aus.'
+    >>> kurzziel("## Kurzziel\\n", "nur Text"), kurzziel()
+    ('', '')
+    """
+    for text in texte:
+        for a in abschnitte(text or ""):
+            if a.name.strip().casefold() == KURZZIEL.casefold() and a.text.strip():
+                return einzeilig(a.text)
+    return ""
+
+
+__all__ = ["KURZZIEL", "Abschnitt", "abschnitte", "einzeilig", "kurz", "kurzziel", "zusammen"]

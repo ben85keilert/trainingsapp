@@ -1612,6 +1612,8 @@ def test_test_gestalten_timer_takt_ausfuehrung_speichern_wieder_oeffnen(page, st
 
     # -- Hinweis vor dem Start, übernehmen, speichern ---------------------------------------
     _daten(dialog, "block_text").value = "Mach dich vorher 5 Minuten warm."
+    # das Kurzziel des Laufs (Ben, 9.12.2026) — einzeilig gespeichert
+    _daten(dialog, "block_kurzziel").value = "  Langsam ab,\nzügig auf. "
     _daten(dialog, "block_uebernehmen").on_click()
     assert "Käfer · Wiederholungen · mit Takt · Timer „3 × 30 s“" in _texte(ansicht)
     _speichern(ansicht)
@@ -1624,6 +1626,7 @@ def test_test_gestalten_timer_takt_ausfuehrung_speichern_wieder_oeffnen(page, st
         VORLAGEN["kniebeuge_2_1_2"],
     )
     assert test.text == "Mach dich vorher 5 Minuten warm."
+    assert test.kurzziel == "Langsam ab, zügig auf."
     eigen = TimerProfil.aus_dict(test.timer)
     assert eigen is not None and (eigen.id, eigen.name) == ("kurs-t", "3 × 30 s")
     assert "bibliothek" not in test.timer
@@ -1647,6 +1650,7 @@ def test_test_gestalten_timer_takt_ausfuehrung_speichern_wieder_oeffnen(page, st
     assert _zeile(dialog, "test_takt") == "Kniebeuge 2-1-2 · 2-1-2 · 12,0/min"
     assert _zeile(dialog, "test_ausfuehrung") == "vorgegeben: links — wählt die Person: Variante"
     assert _daten(dialog, "block_text").value == "Mach dich vorher 5 Minuten warm."
+    assert _daten(dialog, "block_kurzziel").value == "Langsam ab, zügig auf."
     # die Überschrift, die die Karte trüge, als Hinweis im leeren Feld (P234)
     assert _kopf_hinweis(dialog) == "Käfer · mit Takt · Timer „3 × 30 s“"
     _daten(dialog, "test_uhr_stift").on_click()

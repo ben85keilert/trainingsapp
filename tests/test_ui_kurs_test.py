@@ -1833,3 +1833,31 @@ async def test_nur_machen_fragt_nichts_und_hakt_ab(umgebung) -> None:
     (eintrag,) = _eintraege(state, kaefer)
     assert eintrag.result == {}
     assert "test.gemacht" in state.kurse.antworten(kurs.id, state.profil.id)
+
+
+async def test_kurzziel_des_laufs_steht_unter_der_uhr(umgebung) -> None:
+    """Ben, 9.12.2026: „Jede Atemübung will etwas anderes, das soll auch in der Übung
+    nachlesbar sein“ — `Block.kurzziel` steht im laufenden Fokus unter der Uhr; der Text vor
+    dem Start (`Block.text`) bleibt auf der Seite „bereit“."""
+    u = umgebung
+    state = u.state
+    kurs, kapitel, block, kaefer = _kurs(state, Vorgabe(MENGE, 30))
+    block.nur_machen = True
+    block.text = "Leg dich vorher bequem hin."
+    block.kurzziel = "Fünf Sekunden ein, fünf aus."
+    state.kurse.speichern(kurs)
+    kurs = state.kurse.laden(kurs.id)
+    kapitel = kurs.kapitel[0]
+    block = kapitel.bloecke[0]
+    assert block.to_dict()["kurzziel"] == "Fünf Sekunden ein, fünf aus."
+    bereit = _ansicht(u, kurs, kapitel, block, kaefer)
+    assert _daten(bereit, "test_hinweis").value == "Leg dich vorher bequem hin."
+    assert not _hat(bereit, "fokus_kurzziel")
+    await _starten(u, kurs, kapitel)
+    await _sekunden(u, 5)
+    lauf = _ansicht(u, kurs, kapitel, block, kaefer)
+    assert _daten(lauf, "fokus_kurzziel").value == "Fünf Sekunden ein, fünf aus."
+    assert "Leg dich vorher bequem hin." not in _texte(lauf)
+    await klick(_daten(lauf, "test_vorher"))
+    await klick(_daten(_ansicht(u, kurs, kapitel, block, kaefer), "test_eintragen"))
+    await _bis_vorbei(u)

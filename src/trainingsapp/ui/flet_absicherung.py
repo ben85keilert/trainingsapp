@@ -17,8 +17,16 @@ bleibt seit Flutter 3.35 stehen, solange ``persist`` nicht ausdrücklich ``False
 Flets Vorgabe ist ``None``, und das heißt „mit Aktion: bleiben“. Solange sie steht, warten
 alle weiteren Meldungen dahinter. Einzelne Stellen nachzuziehen reichte nicht (über 100
 Meldungen, jede neue wäre wieder eine Falle); `snackbars_absichern` gibt darum jeder
-SnackBar beim Zeigen ``persist=False`` und `MELDUNG_MS` statt Flets 4 s — was eine Stelle
+SnackBar beim Zeigen ``persist=False`` und eine eigene Dauer statt Flets 4 s — was eine Stelle
 ausdrücklich setzt, bleibt.
+
+**Meldungen, die die unterste Zeile verdecken** (Ben, 9.12.2026: „die Infofenster verdecken oft
+die unterste Zeile. Entweder geht die Info schneller wieder weg, nach 2 Sekunden oder ist etwas
+transparent“): Eine Meldung **ohne Knopf** steht `MELDUNG_KURZ_MS` (2 s); ist ihr Text länger
+als `MELDUNG_KURZ_ZEICHEN`, je Zeichen `MELDUNG_JE_ZEICHEN_MS` mehr, höchstens `MELDUNG_MS`
+(`meldung_ms`) — ein Satz von 70 Zeichen ist in 2 s nicht gelesen. Eine Meldung **mit Knopf**
+(„Rückgängig“, „Eintragen“) bleibt bei `MELDUNG_MS`, damit man ihn trifft. Durchscheinend ist
+sie nicht: Was unter ihr liegt, ließe sich lesen, aber nicht antippen.
 
 **msgpack vor 1.2.3 entpackt in reinem Python** (Ben, 13.11.2026): Die C-Erweiterung gibt
 Speicher nicht frei, wenn eine Nachricht einen ungültigen Schlüssel trägt (GitHub-Meldung
@@ -37,8 +45,15 @@ from typing import Any
 
 log = logging.getLogger(__name__)
 
-#: So lange steht eine Meldung unten (ms) — Ben, 22.10.2026: „nach 5 Sekunden verschwinden“
+#: So lange steht eine Meldung mit Knopf unten (ms), und länger keine — Ben, 22.10.2026: „nach
+#: 5 Sekunden verschwinden“
 MELDUNG_MS = 5000
+#: So lange steht eine kurze Meldung ohne Knopf (ms) — Ben, 9.12.2026: „nach 2 Sekunden“
+MELDUNG_KURZ_MS = 2000
+#: Bis zu dieser Länge gilt ein Text als kurz („Plan geändert — er steht auf „Heute““: 36)
+MELDUNG_KURZ_ZEICHEN = 40
+#: Je Zeichen darüber so viel länger (ms) — rund 20 Zeichen je Sekunde Lesezeit
+MELDUNG_JE_ZEICHEN_MS = 50
 #: Flets Vorgabe für ``SnackBar.duration`` (ms)
 FLET_MELDUNG_MS = 4000
 
@@ -119,13 +134,48 @@ def _millisekunden(wert: Any) -> int | None:
     return getattr(wert, "in_milliseconds", None)
 
 
+def meldung_ms(text: str | None, mit_knopf: bool = False) -> int:
+    """Wie lange eine Meldung steht (ms, Moduldocstring): mit Knopf `MELDUNG_MS`; ohne
+    `MELDUNG_KURZ_MS`, bei längerem Text je Zeichen mehr, höchstens `MELDUNG_MS`. ``None``:
+    Der Text ist nicht bekannt (ein eigenes Control) — dann die volle Zeit.
+
+    >>> meldung_ms("Gespeichert"), meldung_ms("Gespeichert", mit_knopf=True), meldung_ms(None)
+    (2000, 5000, 5000)
+    >>> meldung_ms("x" * 40), meldung_ms("x" * 70), meldung_ms("x" * 300)
+    (2000, 3500, 5000)
+    """
+    if mit_knopf or text is None:
+        return MELDUNG_MS
+    mehr = max(0, len(text.strip()) - MELDUNG_KURZ_ZEICHEN) * MELDUNG_JE_ZEICHEN_MS
+    return min(MELDUNG_MS, MELDUNG_KURZ_MS + mehr)
+
+
+def _meldungstext(inhalt: Any) -> str | None:
+    """Der Text einer Meldung — ``None``, wenn ihr Inhalt kein Text ist (eine Zeile mit
+    Symbol, eine Spalte): Seine Länge ist dann nicht bekannt.
+
+    >>> from types import SimpleNamespace
+    >>> _meldungstext("Gespeichert"), _meldungstext(SimpleNamespace(value="Gelöscht"))
+    ('Gespeichert', 'Gelöscht')
+    >>> _meldungstext(SimpleNamespace(controls=[])) is None
+    True
+    """
+    if isinstance(inhalt, str):
+        return inhalt
+    wert = getattr(inhalt, "value", None)
+    return wert if isinstance(wert, str) else None
+
+
 def meldung_vorgaben(snackbar: Any) -> None:
     """Was jede Meldung bekommt (Moduldocstring): ``persist=False``, wenn nichts gesetzt ist,
-    und `MELDUNG_MS` statt Flets 4 s. Ausdrücklich Gesetztes bleibt."""
+    und die Dauer aus `meldung_ms` statt Flets 4 s. Ausdrücklich Gesetztes bleibt."""
     if getattr(snackbar, "persist", False) is None:
         snackbar.persist = False
     if _millisekunden(getattr(snackbar, "duration", None)) == FLET_MELDUNG_MS:
-        snackbar.duration = MELDUNG_MS
+        snackbar.duration = meldung_ms(
+            _meldungstext(getattr(snackbar, "content", None)),
+            mit_knopf=getattr(snackbar, "action", None) is not None,
+        )
 
 
 def snackbars_absichern() -> bool:
@@ -156,9 +206,13 @@ def snackbars_absichern() -> bool:
 
 __all__ = [
     "FLET_MELDUNG_MS",
+    "MELDUNG_JE_ZEICHEN_MS",
+    "MELDUNG_KURZ_MS",
+    "MELDUNG_KURZ_ZEICHEN",
     "MELDUNG_MS",
     "MSGPACK_REPARIERT",
     "antwort_zustellen",
+    "meldung_ms",
     "meldung_vorgaben",
     "methodenantworten_absichern",
     "msgpack_absichern",

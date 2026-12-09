@@ -52,6 +52,8 @@ from typing import Any
 
 import flet as ft
 
+from trainingsapp.ui.flet_absicherung import meldung_ms
+
 
 class Nachher:
     """Sammelt, was nach dem Schließen eines Dialogs laufen soll."""
@@ -123,11 +125,15 @@ def meldung(
     """Eine Meldung unten, die von selbst wieder geht — auch mit „Rückgängig“ (oder einer
     anderen Aktion, ``aktion``: „Eintragen“ beim Zählen, Ben 4.11.2026).
 
-    ``persist=False``: Mit Aktion bliebe sie sonst stehen (Moduldocstring).
+    ``persist=False``: Mit Aktion bliebe sie sonst stehen (Moduldocstring). Mit Knopf steht
+    sie `MELDUNG_MS`, ohne geht sie nach zwei Sekunden (Ben, 9.12.2026 — die Meldung verdeckt
+    die unterste Zeile; `flet_absicherung.meldung_ms`).
 
     >>> m = meldung("„Ruhe“ gelöscht", lambda: None)
     >>> m.persist, m.action.label, meldung("Gespeichert").action
     (False, 'Rückgängig', None)
+    >>> m.duration, meldung("Gespeichert").duration
+    (5000, 2000)
     >>> meldung("Kniebeuge · 12 Wdh.", lambda: None, aktion="Eintragen").action.label
     'Eintragen'
     """
@@ -137,7 +143,7 @@ def meldung(
         if rueckgaengig is not None
         else None,
         persist=False,
-        duration=MELDUNG_MS,
+        duration=meldung_ms(text, mit_knopf=rueckgaengig is not None),
     )
 
 

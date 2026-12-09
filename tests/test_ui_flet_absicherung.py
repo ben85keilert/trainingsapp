@@ -74,6 +74,30 @@ def test_snackbar_mit_aktion_geht_nach_5_s() -> None:
     assert seite._dialogs.controls == [roh]
 
 
+def test_meldung_ohne_knopf_geht_nach_2_s() -> None:
+    """Ben, 9.12.2026: „die Infofenster verdecken oft die unterste Zeile … nach 2 Sekunden“ —
+    ohne Knopf zwei Sekunden, ein langer Satz länger, nie über die fünf einer Meldung mit Knopf."""
+    import flet as ft
+
+    from trainingsapp.ui.flet_absicherung import (
+        MELDUNG_KURZ_MS,
+        MELDUNG_MS,
+        meldung_ms,
+        snackbars_absichern,
+    )
+
+    snackbars_absichern()
+    kurz = ft.SnackBar(ft.Text("Plan geändert — er steht auf „Heute“"))
+    lang_text = "Erst das Kapitel davor abschließen — oder dort „Freischalten“ wählen."
+    lang = ft.SnackBar(ft.Text(lang_text))
+    zeile = ft.SnackBar(ft.Row([ft.Icon(ft.Icons.CHECK), ft.Text("Gespeichert")]))
+    for m in (kurz, lang, zeile):
+        BasePage.show_dialog(_seite(), m)  # type: ignore[arg-type]
+    assert kurz.duration == MELDUNG_KURZ_MS == 2000 and kurz.persist is False
+    assert MELDUNG_KURZ_MS < lang.duration == meldung_ms(lang_text) < MELDUNG_MS
+    assert zeile.duration == MELDUNG_MS  # Text nicht bekannt: die volle Zeit
+
+
 def test_ausdruecklich_gesetztes_bleibt() -> None:
     import flet as ft
 

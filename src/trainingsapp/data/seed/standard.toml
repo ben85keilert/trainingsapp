@@ -52,8 +52,9 @@ version = 1
 id = "2c1194ea-67ba-536d-aa7d-bf74bc3c73d4"
 name = "Standard"
 beschreibung = "Die wichtigsten Übungen zum Einstieg: Atmung, Mobilisation, Dehnung, Kräftigung, Gleichgewicht und Messwerte zum Vergleichen."
-version = "0.6.1"
-neuigkeiten = "Übungen mit Animation zeigen ein Standbild der Figur statt des Symbols, und die Animationen beginnen, wo es sie gibt, mit der schrägen Ansicht."
+version = "0.7.0"
+neuigkeiten = "Neu: der Kurs „Erste Schritte“ zur Bedienung der App. Acht Kapitel zeigen die Reiter, wie du eine Übung findest und etwas einträgst, Pläne, den Verlauf und wo Pakete und Hilfe liegen. In der Animation der Sit-ups bleibt das Becken am Boden liegen, und die Hände liegen seitlich am Kopf. Bei Beckenheben, Becken kippen, Drehdehnlage und Beinabduktion liegen die Hände flach am Boden."
+# 0.6.1: Übungen mit Animation zeigen ein Standbild der Figur statt des Symbols, und die Animationen beginnen, wo es sie gibt, mit der schrägen Ansicht.
 # 0.6.0: Die Figur in den Animationen ist schmaler in den Schultern; Hände und Arme bei Klimmzügen, Kobra, Liegestützen, Seitstütz und Kindhaltung sind berichtigt, die Drehdehnlage ist von oben zu sehen, und Wadenheben, Planke und Seitstütz zeigen zuerst die schräge Ansicht.
 # 0.5.0: Zwölf weitere Übungen zeigen beim Üben eine Animation, darunter Liegestützen, Ausfallschritt, Klimmzüge und einige Dehnungen; bei Seitstütz, Einbeinstand und Wandsitz ist der Atem zu sehen. Die 4-7-8-Atmung hat ihren Takt.
 # 0.4.1 (nicht veröffentlicht): Die 4-7-8-Atmung hat jetzt ihren Takt.
@@ -541,7 +542,7 @@ typen = ["Kräftigung"]
 regionen = ["Rumpf"]
 icon_key = "fitness_center"
 description = "Rückenlage, Beine aufgestellt, Hände an den Schläfen. Den Oberkörper Wirbel für Wirbel aufrollen und langsam wieder ablegen, ohne Zug am Kopf."
-# Animation im Fokus: ../simulation-research/bewegungen/situps.blend (Hinweg = ablegen, läuft in „ab“ vorwärts)
+# Animation im Fokus: ../simulation-research/bewegungen/situps/situps.blend (Hinweg = ablegen, läuft in „ab“ vorwärts)
 media = [
   { datei = "medien/standard/situps_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
   { datei = "medien/standard/situps_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
@@ -856,6 +857,397 @@ quick = [300, 600, 1200]
 #   media        wie bei Übungen, zusätzlich kind = "audio"
 # Kurs-Felder: key, name, beschreibung, freischaltung (frei | rueckfrage | streng).
 # Der Text erklärt — er gibt keine Empfehlung aus Messwerten (docs/recht).
+
+# ── Kurs „Erste Schritte“ ───────────────────────────────────────────────────
+#
+# Die grundlegende Bedienung, acht Kapitel (6.12.2026). Plan: docs/plan_tutorial.md.
+# Beschriftungen in **fett** stehen so in der App (abgelesen von 0.3.112); ändert die App
+# einen Knopf, hier nachziehen. Die Kapitel 1–4 erklären häppchenweise (Ben, 7.12.2026): als
+# Blöcke, abwechselnd Text und ein Bildausschnitt der App. Die Bilder erzeugt
+# ./tutorial_bilder.py — nach einer Änderung an diesen Bildschirmen neu erzeugen. Die Nummern
+# im Bild und die Aufzählung im Text darunter gehören zusammen.
+# Nur Blöcke „text“ und „medium“ — kein Baustein „Übung machen“, sonst läsen ältere Apps
+# das ganze Paket nicht mehr (docs/plan_tutorial.md §2). Block-IDs sind im Kurs eindeutig und
+# bleiben, wie sie sind.
+# Freischaltung „frei“: In einer Anleitung steht niemand vor einem Schloss.
+
+[[kurse]]
+key = "erste_schritte"
+name = "Erste Schritte"
+beschreibung = "Wie du dich in der App zurechtfindest: die Reiter, eine Übung finden, eintragen und nachsehen, was du gemacht hast."
+freischaltung = "frei"
+
+[[kurse.kapitel]]
+key = "ueberblick"
+titel = "Die vier Reiter"
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "ueberblick_1"
+text = """
+Auf den Hauptseiten stehen unten vier Reiter:
+"""
+
+[[kurse.kapitel.bloecke]]
+art = "medium"
+id = "ueberblick_reiter"
+medium = { datei = "medien/standard/tutorial_reiter.png", license = "eigene Grafik" }
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "ueberblick_2"
+text = """
+- **Heute** — dein Tag: was ansteht und was du gemacht hast.
+- **Übungen** — der Katalog, dazu deine **Pläne** und die **Kurse**.
+- **Messung** — für Messungen mit einem Sensor oder GPS. Für diesen Kurs brauchst
+  du nichts davon.
+- **Verlauf** — was du an früheren Tagen eingetragen hast.
+
+Oben steht auf diesen Seiten die Titelleiste:
+"""
+
+[[kurse.kapitel.bloecke]]
+art = "medium"
+id = "ueberblick_titelleiste"
+medium = { datei = "medien/standard/tutorial_titelleiste.png", license = "eigene Grafik" }
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "ueberblick_3"
+text = """
+1. **Timer** — Stoppuhr und Timer, von jeder Seite aus.
+2. Das **Zahnrad** öffnet die Einstellungen.
+
+Öffnest du etwas, etwa eine Übung, sieht die Titelleiste so aus:
+"""
+
+[[kurse.kapitel.bloecke]]
+art = "medium"
+id = "ueberblick_zurueck"
+medium = { datei = "medien/standard/tutorial_zurueck.png", license = "eigene Grafik" }
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "ueberblick_4"
+text = """
+1. Der **Pfeil** führt dorthin zurück, woher du gekommen bist.
+2. Das **Fragezeichen** erklärt die Seite, auf der du gerade bist.
+
+Was du einträgst, bleibt auf deinem Gerät.
+
+**Probier es aus:** Geh mit dem Pfeil zurück, bis die Reiter erscheinen, und tippe
+jeden einmal an. Hierher zurück kommst du über **Übungen → Kurse → Erste Schritte**.
+"""
+
+[[kurse.kapitel]]
+key = "uebung_finden"
+titel = "Eine Übung finden"
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "finden_1"
+text = """
+Unter **Übungen** steht der Katalog. Über der Liste liegt die Suche:
+"""
+
+[[kurse.kapitel.bloecke]]
+art = "medium"
+id = "finden_kopf"
+medium = { datei = "medien/standard/tutorial_katalog_kopf.png", license = "eigene Grafik" }
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "finden_2"
+text = """
+1. **Übung suchen** — ein paar Buchstaben reichen, etwa „stuhl“.
+2. Das **Filtersymbol** öffnet dieses Blatt:
+"""
+
+[[kurse.kapitel.bloecke]]
+art = "medium"
+id = "finden_filter"
+medium = { datei = "medien/standard/tutorial_filter.png", license = "eigene Grafik" }
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "finden_3"
+text = """
+Tippe an, was du sehen willst: einen **Typ** (etwa Dehnung), eine **Region** (etwa
+Schulter) oder ein **Paket**. **Fertig** schließt das Blatt, **Alles leeren** zeigt
+wieder alle Übungen.
+
+Jede Zeile der Liste hat drei Stellen zum Antippen:
+"""
+
+[[kurse.kapitel.bloecke]]
+art = "medium"
+id = "finden_zeile"
+medium = { datei = "medien/standard/tutorial_zeile.png", license = "eigene Grafik" }
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "finden_4"
+text = """
+1. Der **Name** öffnet die Übungsseite mit der Beschreibung und dem, was die Übung
+   abfragt.
+2. **Trainieren** öffnet die Übung zum Üben.
+3. Das **i** zeigt alle Wege auf einmal:
+"""
+
+[[kurse.kapitel.bloecke]]
+art = "medium"
+id = "finden_wege"
+medium = { datei = "medien/standard/tutorial_wege.png", license = "eigene Grafik" }
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "finden_5"
+text = """
+Hier stehen auch **Nachtragen** und **Verlauf**.
+
+**Probier es aus:** Suche „Aufstehen vom Stuhl“ und öffne die Übungsseite. Lies die
+Beschreibung — im nächsten Kapitel trägst du bei dieser Übung etwas ein.
+"""
+
+[[kurse.kapitel]]
+key = "eintragen"
+titel = "Üben und eintragen"
+bedingung = { art = "summe", uebung = "aufstehen_stuhl", feld = "reps", soll = 10 }
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "eintragen_1"
+text = """
+**Trainieren** öffnet die Seite **Üben**. In der Karte **Eintragen** steht, was die
+Übung abfragt — bei „Aufstehen vom Stuhl“ die Wiederholungen je Satz:
+"""
+
+[[kurse.kapitel.bloecke]]
+art = "medium"
+id = "eintragen_karte"
+medium = { datei = "medien/standard/tutorial_eintragen_karte.png", license = "eigene Grafik" }
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "eintragen_2"
+text = """
+1. **+10**, **+15** und **+20** tragen einen Satz mit dieser Zahl ein. Jeder weitere
+   Tipp hängt einen Satz an.
+2. Für andere Zahlen füllst du **Sätze × Wdh.** aus und tippst auf **Eintragen**.
+   Bleibt „Sätze“ leer, ist es einer.
+3. **Gemacht** hakt die Übung nur ab, ohne Zahl.
+
+Nach dem ersten Satz sieht die Seite darunter so aus:
+"""
+
+[[kurse.kapitel.bloecke]]
+art = "medium"
+id = "eintragen_offen"
+medium = { datei = "medien/standard/tutorial_offener_eintrag.png", license = "eigene Grafik" }
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "eintragen_3"
+text = """
+1. Wo „Gemacht“ stand, steht jetzt **Abschließen**. Es beendet den Eintrag; bis
+   dahin kommt jeder weitere Satz dazu.
+2. Vertippt? **Bearbeiten** ändert den Eintrag.
+3. Unter **Heute geleistet** steht der offene Eintrag mit seiner Summe.
+
+**Probier es aus:** Öffne **Übungen → Aufstehen vom Stuhl → Trainieren** und trage
+einen Satz ein, etwa mit **+10**. Du kannst die Übung dabei machen oder nur die
+Knöpfe ausprobieren. Dieses Kapitel zeigt unten, wenn zehn Wiederholungen
+eingetragen sind — es zählt Einträge, die du beginnst, nachdem du es geöffnet hast.
+"""
+
+[[kurse.kapitel]]
+key = "heute"
+titel = "Heute: dein Tag"
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "heute_1"
+text = """
+**Heute** zeigt den Tag in zwei Teilen:
+"""
+
+[[kurse.kapitel.bloecke]]
+art = "medium"
+id = "heute_liste"
+medium = { datei = "medien/standard/tutorial_heute_liste.png", license = "eigene Grafik" }
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "heute_2"
+text = """
+Unter **Steht an** stehen die Pläne für heute, unter **Gemacht** deine Einträge —
+dein Satz aus dem letzten Kapitel steht dort. Ein Tipp auf den Eintrag öffnet ihn:
+"""
+
+[[kurse.kapitel.bloecke]]
+art = "medium"
+id = "heute_eintrag"
+medium = { datei = "medien/standard/tutorial_eintrag_offen.png", license = "eigene Grafik" }
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "heute_3"
+text = """
+1. Die **Zahl** ändern; darunter ist Platz für eine Notiz.
+2. Der **Papierkorb** löscht den Eintrag.
+
+**Speichern** unten im Blatt übernimmt, was du geändert hast.
+
+Über dem Tag steht das Datum:
+"""
+
+[[kurse.kapitel.bloecke]]
+art = "medium"
+id = "heute_kopf"
+medium = { datei = "medien/standard/tutorial_heute_kopf.png", license = "eigene Grafik" }
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "heute_4"
+text = """
+1. Der Pfeil **‹** blättert zum Vortag.
+2. Der **Kalender** öffnet einen beliebigen Tag.
+
+Unten rechts liegt **Nachtragen**:
+"""
+
+[[kurse.kapitel.bloecke]]
+art = "medium"
+id = "heute_nachtragen"
+medium = { datei = "medien/standard/tutorial_nachtragen.png", license = "eigene Grafik" }
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "heute_5"
+text = """
+Damit trägst du etwas ein, ohne die Übung erst im Katalog zu suchen — für **Jetzt**
+oder **Früher heute**.
+
+Unter den Einträgen liegt die Karte **Zum Tag**:
+"""
+
+[[kurse.kapitel.bloecke]]
+art = "medium"
+id = "heute_zum_tag"
+medium = { datei = "medien/standard/tutorial_zum_tag.png", license = "eigene Grafik" }
+
+[[kurse.kapitel.bloecke]]
+art = "text"
+id = "heute_6"
+text = """
+Dort hältst du eine Notiz zum Tag fest, getippt oder diktiert.
+
+**Probier es aus:** Öffne auf **Heute** deinen Eintrag zu „Aufstehen vom Stuhl“,
+ändere die Zahl und speichere. War er nur zum Ausprobieren, lösche ihn dort.
+"""
+
+[[kurse.kapitel]]
+key = "plan_ueben"
+titel = "Ein Plan für jeden Tag"
+text = """
+Ein **Plan** bündelt Übungen für bestimmte Wochentage. Dieses Kapitel hat dir
+einen angelegt: **Erste Schritte**, drei Übungen, täglich.
+
+- Auf **Heute** steht er unter **Steht an**. **Start** öffnet ihn.
+- Oben wählst du **Workout** (Schritt für Schritt durch den Plan) oder **Liste**
+  (jede Übung frei).
+- **1/3** zeigt, bei welcher Übung du bist; der Name daneben führt zur nächsten.
+- Eingetragen wird wie in Kapitel 3: mit einem Chip, mit **Sätze × Wdh.** oder
+  mit **Gemacht**.
+- Unter **Übungen → Pläne** stehen alle Pläne. **Trainieren** nimmt einen Plan
+  auch an einem Tag auf, an dem er nicht ansteht.
+
+**Probier es aus:** Starte den Plan auf **Heute** und trage bei einer Übung etwas
+ein. Dieses Kapitel zeigt unten, an wie vielen Tagen du im Plan etwas eingetragen
+hast; nach zwei Tagen ist die Aufgabe erfüllt.
+
+**Weiter** schaltet den Plan ab. Tippe erst darauf, wenn du mit ihm fertig bist —
+die nächsten Kapitel erreichst du auch über die Kapitelliste. Abgeschaltet bleibt
+er unter **Übungen → Pläne** stehen.
+"""
+bedingung = { art = "tage", soll = 2 }
+
+[[kurse.kapitel.plaene]]
+name = "Erste Schritte"
+wochentage = [0, 1, 2, 3, 4, 5, 6]
+uebungen = [{ uebung = "schulterkreisen" }, { uebung = "aufstehen_stuhl" }, { uebung = "atemvertiefung" }]
+
+[[kurse.kapitel]]
+key = "plan_bauen"
+titel = "Dein eigener Plan"
+text = """
+Einen eigenen Plan legst du unter **Übungen → Pläne** an:
+
+1. Der runde Knopf **+** fragt nach einem Namen, dann **Anlegen**.
+2. **Übung hinzufügen** öffnet den Katalog. Das **⊕** an einer Zeile nimmt die
+   Übung auf, der Haken oben rechts schließt die Auswahl.
+3. Mit **Mo** bis **So** legst du fest, an welchen Tagen der Plan auf „Heute“
+   ansteht. Ist kein Tag gewählt, steht er täglich an.
+4. Der Haken oben rechts schließt den Plan.
+
+Später öffnet ein Tipp auf den Plan ihn wieder. **Einstellen** an einer Übung
+legt fest, was der Plan bei ihr abfragt und als Ziel zeigt; **Entfernen** nimmt
+sie heraus. Der Schalter **Aktiv** nimmt den Plan von „Heute“, ohne ihn zu
+löschen.
+
+**Probier es aus:** Lege einen Plan mit zwei Übungen an und sieh nach, ob er auf
+**Heute** unter **Steht an** steht.
+"""
+
+[[kurse.kapitel]]
+key = "verlauf"
+titel = "Verlauf: was war"
+text = """
+Der Reiter **Verlauf** zeigt, was du eingetragen hast:
+
+- **Tage** — eine Woche als Leiste. Tippe einen Tag an, darunter stehen seine
+  Einträge; **Tag öffnen** zeigt ihn so wie „Heute“. Die Pfeile blättern
+  wochenweise.
+- **Übungen** — unter **Zuletzt gemacht** steht jede Übung mit ihrer letzten
+  Zahl. Ein Tipp öffnet ihre Kurve; darüber wählst du den Zeitraum von
+  **4 Wochen** bis **Alles**, darunter stehen die einzelnen Ergebnisse.
+- **Zum Tag** — deine Tagesfelder, wenn du welche angelegt hast.
+- **Notizen** — was du beim Üben oder auf „Heute“ notiert hast, zum Durchsuchen.
+
+Die Kurve zeigt, was eingetragen ist. Die App bewertet es nicht.
+
+**Probier es aus:** Öffne unter **Verlauf → Übungen** die Kurve von „Aufstehen
+vom Stuhl“.
+"""
+
+[[kurse.kapitel]]
+key = "pakete_hilfe"
+titel = "Pakete, Hilfe und wie es weitergeht"
+text = """
+Hinter dem Zahnrad oben rechts liegen die **Einstellungen**. Vier Stellen lohnt
+es zu kennen:
+
+- **Pakete** — Übungen, Pläne und Kurse kommen als Pakete. Hast du einen Link
+  bekommen, etwa auf einer Zugangskarte: **Importieren**, den Link einfügen,
+  **Link laden**. Bei einem privaten Paket fragt die App nach dem Code. Was du
+  an Übungen geändert hast, bleibt bei einem Update.
+- **Updates** — neue Fassungen der App und der Pakete. Hier stellst du auch ein,
+  ob die App beim Start danach fragt.
+- **Daten und Sicherung** — die Sicherung mit dem Gerät, der **Papierkorb** und
+  das **Archiv**.
+- **Hilfe und Über** — kurze Erklärungen zur Eingabe, zur Uhr und zu mehr.
+  Dieselben Texte öffnet das **?** oben auf vielen Seiten.
+
+Die **Uhr** an jeder Übung und der **Timer** oben rechts kamen in diesem Kurs
+nicht vor; das **?** auf der Seite **Üben** erklärt sie.
+
+Hast du einen Pulssensor, erklärt der Kurs **HRV-Messung verstehen** das Messen.
+
+**Probier es aus:** Öffne **Einstellungen → Hilfe und Über** und lies „So wird
+eingegeben“.
+"""
+
+# ── Kurs „HRV-Messung verstehen“ ────────────────────────────────────────────
 
 [[kurse]]
 key = "hrv_einfuehrung"

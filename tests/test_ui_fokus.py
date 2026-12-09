@@ -129,6 +129,15 @@ def _kniebeuge(state, *, bild: bool) -> Exercise:
     return u
 
 
+def _wertezeile(ansicht):
+    """Die Zeile der Wertekacheln: HF und je laufender Kurve eine."""
+    return next(
+        x
+        for x in _alle(ansicht)
+        if isinstance(x, ft.Row) and x.wrap and isinstance(x.controls[0], ft.Container)
+    )
+
+
 async def _sekunden(state, uhr, gurt, n: int) -> None:
     for _ in range(n):
         uhr.t += 1
@@ -184,6 +193,21 @@ async def test_fokus_chips_hf_und_bildfolge_im_takt(umgebung) -> None:
     rr_chip.on_select(SimpleNamespace(control=rr_chip))
     assert state.fokus_kurven() == ["hf", "rr", "rmssd"]
     assert "HF" in _texte(fokus) and "60" in _texte(fokus)  # der Gurt schlägt im Sekundentakt
+    # Je laufender Kurve eine Kachel mit dem letzten Wert, neben der HF in einer Zeile (Ben,
+    # 9.12.2026: „alle Kurven die laufen in einer Zeile nebeneinander … RR, RMSSD usw.“)
+    zeile = _wertezeile(fokus)
+    assert [_texte(k)[0] for k in zeile.controls if k.visible] == ["HF", "RR", "RMSSD"]
+    # die Zahlen zieht der nächste Tick nach — hier: die Ansicht noch einmal gebaut
+    await _sekunden(state, uhr, gurt, 2)
+    kacheln = [
+        k for k in _wertezeile(uebung_timer_view(seite, state, basis, u)).controls if k.visible
+    ]
+    assert _texte(kacheln[1]) == ["RR", "1000", "ms", "letzter Schlag"]
+    assert _texte(kacheln[2])[2:] == ["ms", "über 30 s"]
+    # RR wieder weg: die Kachel geht mit dem Streifen
+    rr_chip.on_select(SimpleNamespace(control=rr_chip))
+    assert [_texte(k)[0] for k in zeile.controls if k.visible] == ["HF", "RMSSD"]
+    rr_chip.on_select(SimpleNamespace(control=rr_chip))
     # Die eigene Bildfolge: ein Streifen aus 4 Bildern, im Takt vor und zurück
     streifen = [
         x
@@ -197,6 +221,11 @@ async def test_fokus_chips_hf_und_bildfolge_im_takt(umgebung) -> None:
     assert FOKUS_HF not in state.fokus_ebenen() and not _ebene_an(hf)
     karte = next(x for x in _alle(fokus) if isinstance(x, ft.Container) and "HF" in _texte(x)[:1])
     assert karte.visible is False
+    # … die Kacheln der Kurven bleiben, sie gehören zur Ebene „Kurve“
+    assert [_texte(k)[0] for k in zeile.controls if k.visible] == ["RR", "RMSSD"]
+    kurve = next(i for i in ebenen.items if _ebene_text(i) == "Kurve")
+    kurve.content.on_click(None)
+    assert zeile.visible is False
     state.einheit.timer.lauf.abbrechen()
     await _sekunden(state, uhr, gurt, 2)
 

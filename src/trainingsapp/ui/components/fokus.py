@@ -3,7 +3,8 @@
 
 Eine Komponente für den Timer der Übung (`views/uebung_timer.py`) und das Workout
 (`views/workout.py`): große Zeit (in der Überzeit „−0:23“), Stand, Balken der Abschnitte,
-Takt-Animation mit Tempo-Regler, Bild der Bewegung (Bildfolge im Takt), HF-Kachel, die
+Takt-Animation mit Tempo-Regler, Bild der Bewegung (Bildfolge im Takt), die **Wertekacheln**
+(HF und je gewählter Kurve eine, nebeneinander in einer Zeile — `Fokus.werte_zeile`), die
 **Kurven-Einblendung** (Live-Reihen der letzten `KURVEN_FENSTER_S` Sekunden — HF, RR, RMSSD,
 SDNN, Atemfrequenz, RSA; nur Anzeige, `ui.state.FOKUS_KURVEN`), Zählstand des Sensors, Sätze.
 Die Ebenen Takt · Bewegung · Video · HF · Kurve stellt ein Menü um, gemerkt je Gerät.
@@ -201,6 +202,46 @@ def kurven_einheit(k: str) -> tuple[str, str, float]:
     return FOKUS_KURVEN.get(k, kz.titel), kz.einheit, kz.spanne_min
 
 
+def kurven_fenster(k: str) -> str:
+    """Worüber der Wert einer Reihe gerechnet ist — die Unterzeile ihrer Kachel: ``rr`` ist
+    der letzte Schlag, alles andere das Fenster, mit dem `kurven_reihen` rechnet."""
+    if k == "rr":
+        return "letzter Schlag"
+    return f"über {KENNZAHLEN[k].fenster_s:.0f} s"
+
+
+def letzter_wert(punkte: Sequence[tuple[float, float]] | None) -> str:
+    """Der jüngste Wert einer Reihe als ganze Zahl, „—“ ohne Werte — dieselbe Zahl steht in
+    der Kachel und rechts über dem Streifen."""
+    return f"{punkte[-1][1]:.0f}" if punkte else "—"
+
+
+def wertekachel(
+    titel: str, wert: ft.Text, einheit: str, unten: ft.Text, *, sichtbar: bool = True
+) -> ft.Container:
+    """Eine Kachel der Wertezeile: Titel, große Zahl mit Einheit, eine Zeile darunter."""
+    return ft.Container(
+        padding=ft.Padding.symmetric(horizontal=10, vertical=8),
+        border_radius=12,
+        bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
+        visible=sichtbar,
+        content=ft.Column(
+            spacing=0,
+            tight=True,
+            controls=[
+                ft.Text(titel, size=11, weight=ft.FontWeight.BOLD, opacity=0.6),
+                ft.Row(
+                    spacing=4,
+                    tight=True,
+                    vertical_alignment=ft.CrossAxisAlignment.END,
+                    controls=[wert, ft.Text(einheit, size=12, opacity=0.65)],
+                ),
+                unten,
+            ],
+        ),
+    )
+
+
 class Fokus:
     """Die Trainingsansicht einer laufenden Uhr — Controls einmal, Werte je Tick."""
 
@@ -271,23 +312,34 @@ class Fokus:
         self._bei_schon: set[str] = set()
         self.hf_wert = ft.Text("—", size=28, weight=ft.FontWeight.W_600)
         self.hf_unten = ft.Text("kein Gurt", size=11, opacity=0.65)
-        self.hf_karte = ft.Container(
-            padding=ft.Padding.symmetric(horizontal=12, vertical=8),
-            border_radius=12,
-            bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
-            content=ft.Column(
-                spacing=0,
-                tight=True,
-                controls=[
-                    ft.Text("HF", size=11, weight=ft.FontWeight.BOLD, opacity=0.6),
-                    ft.Row(
-                        spacing=4,
-                        vertical_alignment=ft.CrossAxisAlignment.END,
-                        controls=[self.hf_wert, ft.Text("bpm", size=12, opacity=0.65)],
-                    ),
-                    self.hf_unten,
-                ],
-            ),
+        self.hf_karte = wertekachel("HF", self.hf_wert, "bpm", self.hf_unten)
+        #: Je weiterer Reihe der Kurven-Einblendung eine Kachel mit ihrem letzten Wert (Ben,
+        #: 9.12.2026: „Im Moment wird nur HF numerisch groß angezeigt … Mache, dass alle
+        #: Kurven die laufen in einer Zeile nebeneinander angezeigt werden, auf RR, RMSSD
+        #: usw.“; die Antwort auf P93). Einmal gebaut, sichtbar nur für gewählte Reihen mit
+        #: Gurt (`_kacheln_anwenden`); die Zahl zieht `_kurven_nachziehen` nach
+        self.kurven_werte: dict[str, ft.Text] = {}
+        self.kurven_kacheln: dict[str, ft.Container] = {}
+        for k in FOKUS_KURVEN:
+            if k == "hf":
+                continue
+            titel, einheit, _spanne = kurven_einheit(k)
+            self.kurven_werte[k] = ft.Text("—", size=28, weight=ft.FontWeight.W_600)
+            self.kurven_kacheln[k] = wertekachel(
+                titel,
+                self.kurven_werte[k],
+                einheit,
+                ft.Text(kurven_fenster(k), size=11, opacity=0.65),
+                sichtbar=False,
+            )
+        #: HF und die Kurven nebeneinander; was nicht in die Breite passt, bricht um
+        self.werte_zeile = ft.Row(
+            wrap=True,
+            spacing=6,
+            run_spacing=6,
+            alignment=ft.MainAxisAlignment.CENTER,
+            vertical_alignment=ft.CrossAxisAlignment.START,
+            controls=[self.hf_karte, *self.kurven_kacheln.values()],
         )
         #: Die Kurven-Einblendung: Auswahl der Reihen und je Reihe ein Streifen
         self.kurven_platz = ft.Column(spacing=6, tight=True)
@@ -342,8 +394,22 @@ class Fokus:
         self.bild_platz.visible = (
             FOKUS_BEWEGUNG in self.ebenen and self.bild_platz.content is not None
         )
-        self.hf_karte.visible = FOKUS_HF in self.ebenen
         self.kurven_karte.visible = FOKUS_KURVE in self.ebenen
+        self._kacheln_anwenden()
+
+    def _kacheln_anwenden(self, mit_gurt: bool | None = None) -> None:
+        """Welche Kacheln der Wertezeile stehen: HF mit der Ebene „HF“ (wie bisher, auch ohne
+        Gurt), jede weitere gewählte Reihe mit der Ebene „Kurve“ — aber erst, wenn ein Gurt
+        Werte liefert (ohne ihn stünde nur eine Reihe Striche da)."""
+        if mit_gurt is None:
+            mit_gurt = self._live() is not None
+        self.hf_karte.visible = FOKUS_HF in self.ebenen
+        laufen = FOKUS_KURVE in self.ebenen and mit_gurt
+        for k, kachel in self.kurven_kacheln.items():
+            kachel.visible = laufen and k in self.kurven
+        self.werte_zeile.visible = bool(self.hf_karte.visible) or any(
+            kachel.visible for kachel in self.kurven_kacheln.values()
+        )
 
     def _ebene_umschalten(self, name: str) -> Callable[[Any], None]:
         def handler(_e: Any = None) -> None:
@@ -596,6 +662,7 @@ class Fokus:
             self.kurven = [s for s in FOKUS_KURVEN if s in gewaehlt]
             self.state.fokus_kurven_setzen(gewaehlt)
             self._kurven_zuletzt = 0.0
+            self._kacheln_anwenden()
             self.neu_zeichnen()
 
         return handler
@@ -621,7 +688,7 @@ class Fokus:
     def bauen(self, e: Einheitslauf, lauf: Any) -> list[ft.Control]:
         """Die Controls des Fokus (ohne Knöpfe — die gehören dem Aufrufer; Material und Ebenen
         setzt er aus `kopf_knoepfe` in seine Titelleiste): die Zeile Takt · Zeit · Bewegung, Balken,
-        Hinweise „bei …“, Tempo, Video, HF, Kurven, Zählstand. Die Sätze stehen danach in
+        Hinweise „bei …“, Tempo, Video, Wertekacheln, Kurven, Zählstand. Die Sätze stehen danach in
         `saetze_karte` — der Aufrufer setzt sie hinter seine Karte „Eintragen“."""
         from trainingsapp.ui.components import zaehlen
         from trainingsapp.ui.components.karte import karte
@@ -681,7 +748,7 @@ class Fokus:
             self.ereignis_platz,
             self.tempo_platz,
             self.video_zeile,
-            ft.Row(alignment=ft.MainAxisAlignment.CENTER, controls=[self.hf_karte]),
+            self.werte_zeile,
             self.kurven_karte,
             *([karte(*zaehl, abstand=4, padding=10)] if zaehl else []),
         ]
@@ -834,6 +901,7 @@ class Fokus:
             return
         self._kurven_zuletzt = jetzt
         paar = self._live()
+        reihen: dict[str, list[tuple[float, float]]] = {}
         if paar is None:
             self.kurven_platz.controls = [hinweis("Kein Gurt verbunden — keine Kurven.")]
         elif not self.kurven:
@@ -844,12 +912,17 @@ class Fokus:
             self.kurven_platz.controls = [
                 self._streifen(k, punkte, jetzt_s) for k, punkte in reihen.items()
             ]
-        with contextlib.suppress(Exception):  # vor dem ersten Anzeigen
-            self.kurven_platz.update()
+        # Die Kacheln zeigen denselben letzten Wert wie die Streifen
+        for k, wert in self.kurven_werte.items():
+            wert.value = letzter_wert(reihen.get(k))
+        self._kacheln_anwenden(paar is not None)
+        for teil in (self.kurven_platz, self.werte_zeile):
+            with contextlib.suppress(Exception):  # vor dem ersten Anzeigen
+                teil.update()
 
     def _streifen(self, k: str, punkte: list[tuple[float, float]], jetzt_s: float) -> ft.Control:
         titel, einheit, spanne = kurven_einheit(k)
-        letzter = f"{punkte[-1][1]:.0f} {einheit}" if punkte else "—"
+        letzter = f"{letzter_wert(punkte)} {einheit}" if punkte else "—"
         farbe = FARBEN.get(
             k if k not in ("hf", "rr") else ("hf_geraet" if k == "hf" else "mean_rr")
         )
@@ -946,6 +1019,9 @@ __all__ = [
     "abbrechen_knopf",
     "balken",
     "kurven_einheit",
+    "kurven_fenster",
     "kurven_reihen",
+    "letzter_wert",
     "steuerzeile",
+    "wertekachel",
 ]

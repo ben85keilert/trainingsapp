@@ -595,7 +595,8 @@ def test_paketkurs_laesst_sich_nur_kopieren(page, state) -> None:
     from trainingsapp.ui.views.kurs_bearbeiten import kurs_kopieren
     from trainingsapp.ui.views.kurse import kurs_view
 
-    (paketkurs,) = state.kurse.alle()  # der Kurs aus dem Paket „Standard“
+    # ein Kurs aus dem Paket „Standard“ — beim Namen gewählt, das Paket bringt mehrere mit
+    (paketkurs,) = [k for k in state.kurse.alle() if k.name == "HRV-Messung verstehen"]
     ansicht = kurs_view(page, state, paketkurs)
     daten = [getattr(x, "data", None) for x in _alle_mit_leiste(ansicht)]
     assert "kurs_kopieren" in daten and "kurs_bearbeiten" not in daten

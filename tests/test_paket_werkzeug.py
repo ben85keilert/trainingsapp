@@ -11,7 +11,7 @@ import tomllib
 import zlib
 
 from trainingsapp.core.pakete import GRUNDAUSSTATTUNG, paket_lesen
-from trainingsapp.data.seed import SEED_DATEI
+from trainingsapp.data.seed import SEED_DATEI, seed_inhalt
 from trainingsapp.paket_werkzeug import (
     INDEX_FORMAT,
     bauen,
@@ -89,7 +89,8 @@ def test_bauen_und_index(tmp_path) -> None:
         0,
         "Neu: Lotus",
     )
-    assert std["id"] == GRUNDAUSSTATTUNG and std["kurse"] == 1 and std["signatur"] is None
+    assert std["id"] == GRUNDAUSSTATTUNG and std["signatur"] is None
+    assert std["kurse"] == len(seed_inhalt().kurse)  # so viele, wie das Standardpaket mitbringt
 
 
 def test_index_behaelt_das_datum_unveraenderter_pakete(tmp_path) -> None:

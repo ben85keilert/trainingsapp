@@ -71,6 +71,13 @@ async def klick(control) -> None:
         await ergebnis
 
 
+def hrv_kurs(state):
+    """Der Kurs „HRV-Messung verstehen“ aus dem Paket „Standard“ — beim Namen gewählt: Das
+    Paket bringt seit 0.7.0 mehr als einen Kurs mit („Erste Schritte“)."""
+    (kurs,) = [k for k in state.kurse.alle() if k.name == "HRV-Messung verstehen"]
+    return kurs
+
+
 def test_kursliste_und_dritter_reiter(page, state) -> None:
     liste = kurse_liste(page, state)
     inhalt = texte(liste)
@@ -83,7 +90,7 @@ def test_kursliste_und_dritter_reiter(page, state) -> None:
 
 
 def test_kurs_zeigt_kapitel_mit_status(page, state) -> None:
-    (kurs,) = state.kurse.alle()
+    kurs = hrv_kurs(state)
     ansicht = kurs_view(page, state, kurs)
     assert ansicht.route == f"/kurse/{kurs.id}"
     inhalt = texte(ansicht)
@@ -94,7 +101,7 @@ def test_kurs_zeigt_kapitel_mit_status(page, state) -> None:
 
 @pytest.mark.asyncio
 async def test_weiter_schliesst_ab_und_oeffnet_das_naechste(page, state) -> None:
-    (kurs,) = state.kurse.alle()
+    kurs = hrv_kurs(state)
     erstes, zweites = kurs.kapitel[0], kurs.kapitel[1]
     browser = ft.UrlLauncher()
     ansicht = kapitel_view(page, state, kurs, erstes, browser)
@@ -118,7 +125,7 @@ async def test_link_im_kapiteltext_oeffnet_nur_https(page, state) -> None:
     from trainingsapp.core.models import Media, MediaKind
     from trainingsapp.ui.components.links import NICHT_GEOEFFNET
 
-    (kurs,) = state.kurse.alle()
+    kurs = hrv_kurs(state)
     erstes = kurs.kapitel[0]
     erstes.media.append(Media(kind=MediaKind.VIDEO, uri="intent://scan/#Intent;end", title="x"))
     erstes.media.append(Media(kind=MediaKind.VIDEO, uri="https://example.org/v", title="y"))
@@ -154,7 +161,7 @@ async def test_link_im_kapiteltext_oeffnet_nur_https(page, state) -> None:
 
 @pytest.mark.asyncio
 async def test_freischalten_fragt_einmal_und_markiert_uebersprungen(page, state) -> None:
-    (kurs,) = state.kurse.alle()
+    kurs = hrv_kurs(state)
     messen = next(k for k in kurs.kapitel if k.bedingung.art == MESSUNG)
     # Bis dahin durchklicken
     for k in kurs.kapitel[: kurs.kapitel.index(messen)]:
@@ -183,7 +190,7 @@ async def test_freischalten_fragt_einmal_und_markiert_uebersprungen(page, state)
 
 
 def test_kapitel_mit_plan_legt_den_plan_an(page, state) -> None:
-    (kurs,) = state.kurse.alle()
+    kurs = hrv_kurs(state)
     atmen = next(k for k in kurs.kapitel if k.bedingung.art == TAGE)
     for k in kurs.kapitel[: kurs.kapitel.index(atmen)]:
         state.kurse.kapitel_erreichen(kurs, k, state.profil.id)
@@ -205,7 +212,7 @@ def test_kapitel_mit_plan_legt_den_plan_an(page, state) -> None:
 def test_bilder_im_kapiteltext_sind_links_bis_man_sie_einschaltet(page, state) -> None:
     """S2 (Ben, 20.10.2026): Ein Bild im Kapiteltext lüde beim Öffnen vom Server des
     Paketautors — darum Vorgabe aus: Es steht als Link, der erst auf Tipp öffnet."""
-    (kurs,) = state.kurse.alle()
+    kurs = hrv_kurs(state)
     erstes = kurs.kapitel[0]
     erstes.text = "Haltung: ![Rücken gerade](https://example.org/r.png)\n\nText"
 

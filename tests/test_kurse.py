@@ -164,7 +164,8 @@ def test_speichern_und_laden_mit_kapiteln(con) -> None:
     wieder = repo.laden(k.id)
     assert wieder is not None
     assert [c.id for c in wieder.kapitel] == [k.kapitel[0].id, k.kapitel[1].id]
-    assert len(repo.alle()) == 2  # plus der Kurs aus dem Standardpaket
+    # dazu die Kurse aus dem Standardpaket
+    assert len(repo.alle()) == 1 + len(seed_inhalt().kurse)
 
 
 def test_starten_legt_plaene_an_und_abschliessen_deaktiviert_sie(con, profil) -> None:
@@ -477,7 +478,9 @@ def test_import_legt_kurse_an_und_aktualisiert_nur_eigene_pakete(con, profil) ->
 
     # Entfernen nimmt den Kurs aus der Liste, Wieder installieren bringt ihn zurück
     pakete.entfernen(inhalt.paket.id)
-    assert kurses_liste(kurse) == ["HRV-Messung verstehen"]
+    assert "Einstieg" not in kurses_liste(kurse)
+    # es bleiben die Kurse des Standardpakets
+    assert set(kurses_liste(kurse)) == {k.name for k in seed_inhalt().kurse}
     zurueck = pakete.inhalt(inhalt.paket.id)
     assert zurueck is not None and [k.name for k in zurueck.kurse] == ["Einstieg"]
     v3 = pakete.vorschau(zurueck)
@@ -493,7 +496,8 @@ def kurses_liste(kurse: KursRepo) -> list[str]:
 
 def test_standardpaket_bringt_den_einfuehrungskurs_mit(con, profil) -> None:
     inhalt = seed_inhalt()
-    (kurs,) = inhalt.kurse
+    # das Paket bringt seit 0.7.0 mehrere Kurse mit („Erste Schritte“) — hier der zur HRV
+    (kurs,) = [k for k in inhalt.kurse if k.name == "HRV-Messung verstehen"]
     assert kurs.id == kurs_id(GRUNDAUSSTATTUNG, "hrv_einfuehrung")
     assert kurs.name == "HRV-Messung verstehen" and len(kurs.kapitel) == 7
     arten = [k.bedingung.art for k in kurs.kapitel]
@@ -503,13 +507,13 @@ def test_standardpaket_bringt_den_einfuehrungskurs_mit(con, profil) -> None:
     assert all(k.text.strip() for k in kurs.kapitel), "jedes Kapitel hat Text"
 
     repo = KursRepo(con)
-    assert [k.name for k in repo.alle()] == ["HRV-Messung verstehen"]
+    assert sorted(k.name for k in repo.alle()) == sorted(k.name for k in inhalt.kurse)
     da = repo.laden(kurs.id)
     assert da is not None and da.package_id == GRUNDAUSSTATTUNG
     assert repo.standard(kurs.id) == kurs_stand(kurs)
     # Ein zweiter Start ändert nichts
     assert seed_einspielen(con) == 0
-    assert len(repo.alle()) == 1
+    assert len(repo.alle()) == len(inhalt.kurse)
 
 
 def test_kapitel_eines_anderen_kurses_wird_nicht_uebernommen(con) -> None:

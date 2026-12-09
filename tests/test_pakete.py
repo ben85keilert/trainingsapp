@@ -756,7 +756,8 @@ def test_deaktivieren_versteckt_alles_und_haelt_die_daten(con) -> None:
     assert repo.suchen("Baum") == []
     assert "Qigong" not in repo.typen() and "Meridiane" not in repo.regionen()
     assert [i.exercise_id for i in plaene.laden(plan.id).items] == [seed_id("wadenheben")]
-    assert [k.package_id for k in kurse.alle()] == [GRUNDAUSSTATTUNG]  # nur der Standardkurs
+    # nur die Kurse des Standardpakets
+    assert {k.package_id for k in kurse.alle()} == {GRUNDAUSSTATTUNG}
     assert repo.laden(baum.id) is not None  # Daten da
     assert baum.id in {u.id for u in repo.alle(mit_geloeschten=True)}  # der Verlauf sieht alles
     assert [p.name for p, _ in pakete.alle()] == ["Standard", "Qigong"]  # bleibt in der Liste
@@ -766,7 +767,8 @@ def test_deaktivieren_versteckt_alles_und_haelt_die_daten(con) -> None:
     pakete.aktivieren(inhalt.paket.id)
     assert baum.id in {u.id for u in repo.alle()}
     assert [i.exercise_id for i in plaene.laden(plan.id).items] == [baum.id, seed_id("wadenheben")]
-    assert len(kurse.alle()) == 2
+    # der Kurs des Pakets ist wieder da — neben denen des Standardpakets
+    assert len([k for k in kurse.alle() if k.package_id != GRUNDAUSSTATTUNG]) == 1
     assert con.execute("SELECT SUM(revision) FROM exercise").fetchone()[0] == vorher
 
 

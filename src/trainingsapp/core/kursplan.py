@@ -49,6 +49,7 @@ Modul kennt kein flet und keine Datenbank; Laden und Speichern macht `data/kurse
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -73,6 +74,7 @@ from .kursbloecke import (
     Planwert,
     feld_schluessel,
     gegeben_zu,
+    takt_aus_antworten,
     wenn_grund,
     wenn_stand,
     wert_schluessel,
@@ -727,7 +729,22 @@ class _Lauf:
             for marke, eintrag in (kurs_stand or {}).items()
             if isinstance(eintrag, Mapping)
         }
-        self.bloecke = bloecke
+        #: die Bausteine, wie sie mit den Antworten gelten: Dauern des Takts, die eine
+        #: Skala-Frage bestimmt, sind eingesetzt (`Block.takt_aus`)
+        self.bloecke = [takt_aus_antworten(b, self.antworten) for b in bloecke]
+        #: Block-ID → je Angabe (Timer, Takt), in die eine Antwort eingesetzt wurde, das Zeichen
+        #: ihres Werts (`_wert_zeichen`). Es hängt an der ID der Zeile: Ändert die Person ihre
+        #: Antwort, ist es eine neue Zeile, und die Karte bietet sie wieder an
+        self.aus_antwort: dict[str, dict[str, str]] = {}
+        for neu, alt in zip(self.bloecke, bloecke, strict=True):
+            if neu is alt:
+                continue
+            zeichen = {}
+            if neu.timer != alt.timer:
+                zeichen[TIMER] = _wert_zeichen(neu.timer)
+            if neu.takt != alt.takt:
+                zeichen[TAKT] = _wert_zeichen(_takt_dict(neu.takt))
+            self.aus_antwort[neu.id] = zeichen
         self.werte = werte
         self.wahl = wahl
         self.namen = namen
@@ -754,6 +771,7 @@ class _Lauf:
         }
         #: Block-ID → die Auswahl, aus der ein ``plan_uebung`` seine Übung nimmt (`_fehlt`)
         self.aus = {b.id: b.aus for b in alle if b.art == PLAN_UEBUNG and b.aus}
+        self._alte_antworten_vergessen()
         self.zeilen: list[Aenderung] = []
         #: Marken von Bausteinen, deren Wahl noch fehlt
         self.offen: set[str] = set()
@@ -971,6 +989,32 @@ class _Lauf:
             None,
         )
 
+    def _zid(self, b: Block, zid: str, art: str) -> str:
+        """Die ID einer Zeile — mit dem Zeichen der Antworten, wenn sie den Wert bestimmen."""
+        zeichen = self.aus_antwort.get(b.id, {}).get(art)
+        return f"{zid}~{zeichen}" if zeichen else zid
+
+    def _alte_antworten_vergessen(self) -> None:
+        """Zeilen zu Timer und Takt, deren Wert aus früheren Antworten kam (oder noch ohne
+        Antwort galt), sind nicht mehr erledigt: Mit anderen Antworten ist es ein anderer Wert.
+        Ohne das stünde nach „Pause 2 s → 1 s“ die Zeile weiter als übernommen da."""
+        for block_id, zeichen in self.aus_antwort.items():
+            for eintrag in self.stand.values():
+                erledigt = eintrag.get("erledigt")
+                if not isinstance(erledigt, list):
+                    continue
+                eintrag["erledigt"] = [
+                    z
+                    for z in erledigt
+                    if not (
+                        str(z).startswith(block_id)
+                        and any(
+                            f"#{art}" in str(z) and not str(z).endswith(f"~{z_jetzt}")
+                            for art, z_jetzt in zeichen.items()
+                        )
+                    )
+                ]
+
     def _vergessen(self, block_id: str) -> None:
         """Nimmt die Zeilen eines Bausteins zu Ziel, Parametern, Timer, Takt, Weg … aus allem
         Erledigten (`_merken`) — was der Kurs an den Marken zuletzt gesetzt hat, bleibt."""
@@ -1173,7 +1217,7 @@ class _Lauf:
 
         def zeile(art: str, neu: Any, titel: str, unter: str, nur: Sequence[str] = ()) -> None:
             self._wert(
-                zid=f"{basis}#{art}{zusatz}",
+                zid=self._zid(b, f"{basis}#{art}{zusatz}", art),
                 b=b,
                 art=art,
                 marke=marke,
@@ -1200,10 +1244,13 @@ class _Lauf:
                 else f"{name}: nur abhaken"
             )
             zeile(FELDER, list(b.felder), titel, "aus dem Kurs")
+        eigen = self.aus_antwort.get(b.id, {})
         if b.timer:
-            zeile(TIMER, b.timer, f"Timer für {name}: {_timer_text(b.timer)}", "aus dem Kurs")
+            woher = "mit deinen Zeiten" if TIMER in eigen else "aus dem Kurs"
+            zeile(TIMER, b.timer, f"Timer für {name}: {_timer_text(b.timer)}", woher)
         if b.takt is not None:
-            zeile(TAKT, b.takt, f"Takt für {name}: {b.takt.kurztext()}", "aus dem Kurs")
+            woher = "mit deinen Zeiten" if TAKT in eigen else "aus dem Kurs"
+            zeile(TAKT, b.takt, f"Takt für {name}: {b.takt.kurztext()}", woher)
 
     def _ziel_aus_test(
         self, b: Block, item: PlanItem | None, marke: str, uebung: str, zid: str, braucht: str
@@ -1374,7 +1421,7 @@ class _Lauf:
 
         def am_plan(art: str, neu: Any, text: str, unter: str = "aus dem Kurs") -> None:
             self._wert(
-                zid=f"{b.id}#{art}",
+                zid=self._zid(b, f"{b.id}#{art}", art),
                 b=b,
                 art=art,
                 marke=DER_PLAN,
@@ -1799,9 +1846,41 @@ def _timer_kern(timer: Any) -> str | None:
     return json.dumps(profil.als_dict(), ensure_ascii=False, sort_keys=True)
 
 
+def _wert_zeichen(wert: Any) -> str:
+    """Ein kurzes, gleichbleibendes Zeichen für einen Wert (Timer, Takt) — für die ID einer
+    Zeile, deren Wert aus Antworten kommt.
+
+    >>> _wert_zeichen({"a": 1, "b": [2]}) == _wert_zeichen({"b": [2], "a": 1})
+    True
+    >>> len(_wert_zeichen(None)), _wert_zeichen({"a": 1}) == _wert_zeichen({"a": 2})
+    (8, False)
+    """
+    roh = json.dumps(wert, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha1(roh.encode(), usedforsecurity=False).hexdigest()[:8]
+
+
 def _timer_text(timer: Any) -> str:
+    """Der Timer in einer Zeile der Sammelkarte — mit dem Takt seiner Abschnitte, wenn sie
+    einen tragen: Sonst sähe man einer Zeile nicht an, dass sich nur der Takt ändert.
+
+    >>> takt = {"phasen": [{"name": "ein", "dauer_s": 4, "art": "ein"},
+    ...                    {"name": "aus", "dauer_s": 6, "art": "aus"}]}
+    >>> _timer_text({"abschnitte": [{"name": "mit Takt", "dauer_s": 180, "takt": takt},
+    ...                             {"name": "ohne Takt", "dauer_s": 420}]})
+    '3:00 mit Takt · 7:00 ohne Takt — Takt 4-6 · 6,0/min'
+    >>> _timer_text({"abschnitte": [{"name": "atmen", "dauer_s": 300}]}), _timer_text(None)
+    ('5:00 atmen', 'ein Timer')
+    """
     profil = TimerProfil.aus_dict(dict(timer)) if isinstance(timer, Mapping) else None
-    return profil.kurztext() if profil is not None else "ein Timer"
+    if profil is None:
+        return "ein Timer"
+    takte = [a for a in profil.alle_abschnitte() if a.takt is not None and not a.takt.leer]
+    if not takte:
+        return profil.kurztext()
+    if len(takte) == 1:
+        return f"{profil.kurztext()} — Takt {takte[0].takt.kurztext()}"  # type: ignore[union-attr]
+    je = "; ".join(f"{a.name}: {a.takt.kurztext()}" for a in takte)  # type: ignore[union-attr]
+    return f"{profil.kurztext()} — Takte {je}"
 
 
 def _timer_dauer(item: PlanItem) -> int:

@@ -64,7 +64,7 @@ from . import ablauf as ab
 from .beschreibung import einzeilig
 from .models import Media, medium_aus_dict, new_id
 from .steigern import Schritt, schritte_dict, schritte_lesen
-from .takt import AUS, Takt
+from .takt import AUS, MAX_DAUER_S, MIN_DAUER_S, Takt
 from .timer import TimerProfil, ohne_verweise
 
 TEXT: Final = "text"
@@ -409,6 +409,127 @@ def antwort_name(test_name: str, frage_id: str) -> str:
     return f"{test_name}.{FRAGE_VORSATZ}{frage_id}"
 
 
+@dataclass(frozen=True)
+class TaktAus:
+    """Die Dauer **einer Phase** eines Takts kommt aus der Antwort auf eine Skala-Frage des
+    Kurses (Ben, 9.12.2026: „Mach dass man im letzten Kapitel noch einmal alles einstellen
+    kann … Wo die Pause, wieviel ein, wieviel aus, wieviel Pause“). Die Antwort ist die Dauer
+    in Sekunden; 0 nimmt die Phase heraus. Eigene Wahl, kein Messwert.
+
+    >>> TaktAus.from_dict({"frage": "ein_s", "phase": "ein", "abschnitt": "mit Takt"}).to_dict()
+    {'frage': 'ein_s', 'phase': 'ein', 'abschnitt': 'mit Takt'}
+    >>> TaktAus.from_dict({"frage": "lauf.f:lang", "phase": "aus"}).to_dict()
+    {'frage': 'lauf.f:lang', 'phase': 'aus'}
+    >>> TaktAus.from_dict({"frage": "ein_s"}) is None, TaktAus.from_dict("kaputt") is None
+    (True, True)
+    """
+
+    #: wie in ``wenn``: die ``id`` einer Frage im Kapitel oder ``<test>.f:<frage>``
+    frage: str
+    #: der Name der Phase im Takt
+    phase: str
+    #: der Abschnitt des Timers (`Block.timer`), der den Takt trägt — leer: `Block.takt`
+    abschnitt: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        d = {"frage": self.frage, "phase": self.phase}
+        if self.abschnitt:
+            d["abschnitt"] = self.abschnitt
+        return d
+
+    @staticmethod
+    def from_dict(roh: Any) -> TaktAus | None:
+        if not isinstance(roh, Mapping):
+            return None
+        frage, phase = _marke(roh.get("frage")), str(roh.get("phase") or "").strip()
+        if not frage or not phase:
+            return None
+        return TaktAus(frage, phase, str(roh.get("abschnitt") or "").strip())
+
+
+def _phase_gesetzt(takt: Takt, phase: str, sekunden: float) -> Takt | None:
+    """``takt`` mit der Dauer ``sekunden`` in jeder Phase dieses Namens — 0 oder weniger
+    nimmt sie heraus. ``None``: Es bleibt keine Phase. Ändert sich nichts, kommt derselbe
+    Takt zurück; sonst ohne Namen, denn der beschriebe die alten Zeiten.
+
+    >>> from trainingsapp.core.takt import Phase
+    >>> t = Takt((Phase("ein", 4, "ein"), Phase("Pause", 2, "halten")), name="4 ein, 2 Pause")
+    >>> neu = _phase_gesetzt(t, "ein", 5); neu.phasen_text(), neu.name
+    ('5-2', '')
+    >>> _phase_gesetzt(t, "Pause", 0).phasen_text(), _phase_gesetzt(t, "ein", 4) is t
+    ('4', True)
+    >>> _phase_gesetzt(t, "fehlt", 9) is t, _phase_gesetzt(Takt((Phase("ein", 4),)), "ein", 0)
+    (True, None)
+    """
+    dauer = min(max(float(sekunden), MIN_DAUER_S), MAX_DAUER_S)
+    phasen = tuple(
+        replace(p, dauer_s=dauer) if p.name == phase else p
+        for p in takt.phasen
+        if p.name != phase or sekunden > 0
+    )
+    if phasen == takt.phasen:
+        return takt
+    return replace(takt, phasen=phasen, name="") if phasen else None
+
+
+def takt_aus_antworten(block: Block, antworten: Mapping[str, Gegeben]) -> Block:
+    """Der Baustein mit den Dauern aus den Antworten (`Block.takt_aus`) — derselbe Block, wenn
+    er keine solchen Angaben hat oder keine der Fragen beantwortet ist. Es zählt nur eine Zahl
+    (Skala); eine Angabe, deren Abschnitt oder Phase es nicht gibt, tut nichts.
+
+    >>> takt = {"name": "4 ein, 4 aus, 2 Pause", "phasen": [
+    ...     {"name": "ein", "dauer_s": 4, "art": "ein"},
+    ...     {"name": "aus", "dauer_s": 4, "art": "aus"},
+    ...     {"name": "Pause", "dauer_s": 2, "art": "halten"}]}
+    >>> b = Block.from_dict({"art": "plan_einstellen", "id": "b", "an": "m", "timer": {
+    ...     "name": "Uhr", "abschnitte": [{"name": "mit Takt", "dauer_s": 180, "takt": takt},
+    ...                                   {"name": "ohne Takt", "dauer_s": 420}]},
+    ...     "takt_aus": [{"frage": "ein_s", "abschnitt": "mit Takt", "phase": "ein"},
+    ...                  {"frage": "pause_s", "abschnitt": "mit Takt", "phase": "Pause"}]})
+    >>> def phasen(block):
+    ...     erster = TimerProfil.aus_dict(block.timer).abschnitte[0]
+    ...     return erster.takt.phasen_text() if erster.takt is not None else None
+    >>> takt_aus_antworten(b, {}) is b, phasen(b)
+    (True, '4-4-2')
+    >>> phasen(takt_aus_antworten(b, {"ein_s": Gegeben(6)}))
+    '6-4-2'
+    >>> phasen(takt_aus_antworten(b, {"ein_s": Gegeben(5), "pause_s": Gegeben(0)})), phasen(b)
+    ('5-4', '4-4-2')
+    >>> takt_aus_antworten(b, {"ein_s": Gegeben(text="lang")}) is b  # keine Zahl
+    True
+
+    Ohne ``abschnitt`` gilt die Angabe dem Takt des Bausteins selbst:
+
+    >>> c = Block.from_dict({"art": "plan_einstellen", "id": "c", "an": "m", "takt": takt,
+    ...                      "takt_aus": [{"frage": "ein_s", "phase": "ein"}]})
+    >>> takt_aus_antworten(c, {"ein_s": Gegeben(3)}).takt.phasen_text(), c.takt.phasen_text()
+    ('3-4-2', '4-4-2')
+    """
+    if not block.takt_aus:
+        return block
+    profil = TimerProfil.aus_dict(dict(block.timer)) if block.timer else None
+    takt, geaendert = block.takt, False
+    for angabe in block.takt_aus:
+        zahlen = [g.wert for g in gegeben_zu(angabe.frage, antworten) if g.text is None]
+        if not zahlen:
+            continue
+        if not angabe.abschnitt:
+            if takt is not None and not takt.leer:
+                neu = _phase_gesetzt(takt, angabe.phase, zahlen[0])
+                geaendert = geaendert or neu is not takt
+                takt = AUS if neu is None else neu
+            continue
+        for a in profil.alle_abschnitte() if profil is not None else []:
+            if a.name == angabe.abschnitt and a.takt is not None and not a.takt.leer:
+                neu = _phase_gesetzt(a.takt, angabe.phase, zahlen[0])
+                geaendert = geaendert or neu is not a.takt
+                a.takt = neu
+    if not geaendert:
+        return block
+    timer = profil.als_dict() if profil is not None else block.timer
+    return replace(block, timer=timer, takt=takt)
+
+
 def gegeben_zu(name: str, antworten: Mapping[str, Gegeben]) -> list[Gegeben]:
     """Die Antworten zu einem Namen aus einer Bedingung. Ein Test, der „die gewählte“ misst,
     hat je Übung eine (``<test>:<übung>.f:<frage>``) — die Bedingung nennt nur den Test.
@@ -560,6 +681,10 @@ class Block:
     timer: dict[str, Any] = field(default_factory=dict)
     #: Takt — ``None`` = keine Angabe, der leere Takt (`core.takt.AUS`) = ausdrücklich keiner
     takt: Takt | None = None
+    #: ``plan_uebung``, ``plan_einstellen``: Dauern einzelner Phasen des Takts **aus Antworten**
+    #: auf Skala-Fragen des Kurses (`TaktAus`, `takt_aus_antworten`) — ohne Antwort gilt, was
+    #: im Takt steht
+    takt_aus: list[TaktAus] = field(default_factory=list)
     #: ``plan_einstellen``: die Vorgabe des Übergangs im Workout, `HART` oder `WEICH` — leer =
     #: keine Angabe. Nur die Vorgabe: Umschalten kann die Person jederzeit
     uebergang: str = ""
@@ -726,6 +851,8 @@ class Block:
                 d["timer"] = dict(self.timer)
             if self.takt is not None:
                 d["takt"] = {} if self.takt.leer else self.takt.als_dict()
+            if self.takt_aus:
+                d["takt_aus"] = [t.to_dict() for t in self.takt_aus]
         if self.art == PLAN_EINSTELLEN:
             if self.uebergang:
                 d["uebergang"] = self.uebergang
@@ -936,6 +1063,9 @@ class Block:
             block.felder = [str(k) for k in felder] if isinstance(felder, list) else None
             block.timer = _timer_lesen(roh.get("timer"), block.id)
             block.takt = _takt_lesen(roh.get("takt"))
+            block.takt_aus = [
+                t for t in map(TaktAus.from_dict, _liste(roh.get("takt_aus"))) if t is not None
+            ]
         if art == PLAN_EINSTELLEN and not block.stellt_ein:
             return None
         if art == PLAN_WEG:
@@ -1546,6 +1676,7 @@ __all__ = [
     "Block",
     "Gegeben",
     "Planwert",
+    "TaktAus",
     "Vorgabe",
     "Wenn",
     "abnehmer",
@@ -1568,6 +1699,7 @@ __all__ = [
     "ist_vorgabe",
     "planwert",
     "planwert_vorgabe",
+    "takt_aus_antworten",
     "vorlage_anwenden",
     "wenn_grund",
     "wenn_stand",

@@ -623,6 +623,21 @@ Ziffern, `-`, `_`, nicht `ende` und nicht `g`; im Kurs eindeutig wie jede Block-
 | `plan_einstellen` | `an` (Marke; fehlt = der Plan selbst) und mindestens eine Angabe: an der Planübung `ziel` oder `ziel_aus` + `faktor`, `felder`, `timer`, `takt`, `steigern` (Formatversion 10, unten); am Plan `timer` (für alle Übungen) und `takt`; immer am Plan `uebergang` (`hart` oder `weich` — nur die Vorgabe, umschalten kann die Person jederzeit) und `pause_ohne_timer` (`true`/`false`) | „Timer für Käfer: 3 Runden …“ · „Übergang im Workout: weich“ |
 | `plan_weg` | `von`, `zu` (Marken; `zu` auch `ende`), `kante` — wie eine Kante im `ablauf` eines Plans, ohne `von` und `nach`: `ausloeser` (`frei`, `zeit`, `wdh`, `wdh_in_zeit`, `skala`), `n`, `sekunden`, `bis`, `pflicht`, `ausfuehren`, `wiederholen`, `text`, `inhalt`; fehlt sie, ist der Weg frei. Der erste Weg macht den Plan zum Workout | „Von Planke weiter zu Käfer nach 60 s — Pflicht“ |
 
+**Dauern aus Antworten** (`takt_aus`, Ben 9.12.2026: „Mach dass man im letzten Kapitel noch
+einmal alles einstellen kann … Wo die Pause, wieviel ein, wieviel aus, wieviel Pause“): An
+`plan_uebung` und `plan_einstellen` setzt `takt_aus = [{ frage, phase, abschnitt }]` die Dauer
+einer Phase aus der Antwort auf eine **Skala-Frage** des Kurses (`frage` wie in `wenn`: die `id`
+einer Frage im Kapitel oder `<test>.f:<frage>`). `abschnitt` nennt den Abschnitt des `timer`,
+dessen Takt gemeint ist; ohne ihn gilt die Angabe dem `takt` des Bausteins. Die Antwort ist die
+Dauer in Sekunden, **0 nimmt die Phase heraus**. Ohne Antwort gilt, was im Takt steht. In der
+Karte steht die Zeile dann „mit deinen Zeiten“; ändert die Person eine Antwort, bietet die Karte
+den Wert neu an (die ID der Zeile trägt ein Zeichen der Antworten, `core/kursplan.py`
+`_alte_antworten_vergessen`). Eigene Wahl, kein Messwert (Regel der Kursbedingungen). Ältere Apps
+überlesen das Feld und nehmen den Takt, wie er dasteht — keine neue Formatversion. `pruefen`
+meldet eine Frage, die es nicht gibt oder die keine Skala ist, und einen Abschnitt oder eine
+Phase, die es im Takt nicht gibt. Der Kurs-Editor zeigt das Feld nicht, behält es aber.
+Rechnung: `core/kursbloecke.takt_aus_antworten`.
+
 `ziel_aus` geht vor `ziel`: Das Ziel ist der Testwert × `faktor`, im Feld des Tests (bei Sätzen
 als ein Satz). `auswahl` und `test` ändern in einem Kursplan-Kurs nichts von selbst — sie
 liefern Wahl und Wert, auf die sich Bausteine beziehen.

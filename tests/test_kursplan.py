@@ -1152,3 +1152,70 @@ def test_variante_neben_dem_ziel_aus_dem_test() -> None:
     assert "auf Knien" in ziel.titel and ziel.titel.endswith("30 Wiederholungen")
     neu, _ = anwenden(plan, bloecke, WERTE, {}, alle_ids(zeilen), (), stand, NAMEN)
     assert neu.items[1].target == {"variant": "auf Knien", "reps": [30]}
+
+
+# ---------------------------------------------------------------------------
+# Dauern des Takts aus Antworten (`Block.takt_aus`, Ben 9.12.2026)
+# ---------------------------------------------------------------------------
+
+
+def test_takt_aus_antworten_setzt_die_sekunden_und_bietet_neue_antworten_wieder_an() -> None:
+    """Ben, 9.12.2026: „Mach dass man im letzten Kapitel noch einmal alles einstellen kann …
+    Wo die Pause, wieviel ein, wieviel aus, wieviel Pause“. Die Antworten auf Skala-Fragen
+    setzen die Dauern der Phasen im Takt eines Abschnitts; ändert die Person eine Antwort,
+    bietet die Karte die Uhr mit den neuen Zeiten wieder an. Pause 0 nimmt die Phase heraus."""
+    from trainingsapp.core.kursbloecke import Gegeben
+
+    takt = Takt(
+        (Phase("ein", 4, "ein"), Phase("aus", 4, "aus"), Phase("Pause", 2, "halten")),
+        name="4 ein, 4 aus, 2 Pause",
+    )
+    uhr = TimerProfil(
+        name="3 Minuten mit Takt, 7 ohne",
+        abschnitte=[Abschnitt("mit Takt", 180, takt=takt), Abschnitt("ohne Takt", 420)],
+    )
+    bloecke = bloecke_lesen(
+        [
+            {"art": "plan_uebung", "id": "a", "uebung": "planke"},
+            {
+                "art": "plan_einstellen",
+                "id": "b",
+                "an": "a",
+                "timer": uhr.als_dict(),
+                "takt_aus": [
+                    {"frage": "ein_s", "abschnitt": "mit Takt", "phase": "ein"},
+                    {"frage": "pause_s", "abschnitt": "mit Takt", "phase": "Pause"},
+                ],
+            },
+        ]
+    )
+
+    def takt_im_plan(plan: Plan) -> str:
+        eigen = TimerProfil.aus_dict(plan.items[0].timer["eigen"])
+        erster = eigen.abschnitte[0].takt
+        return erster.phasen_text() if erster is not None else "-"
+
+    def runde(plan: Plan, stand: dict, antworten: dict) -> tuple[Plan, dict, list[Aenderung]]:
+        zeilen = aenderungen(plan, bloecke, {}, {}, stand, NAMEN, antworten=antworten)
+        neu, stand = anwenden(
+            plan, bloecke, {}, {}, alle_ids(zeilen), (), stand, NAMEN, antworten=antworten
+        )
+        return neu, stand, zeilen
+
+    plan, stand, zeilen = runde(Plan(name="Atmen"), {}, {})
+    assert takt_im_plan(plan) == "4-4-2"
+    assert [z.unter for z in zeilen if "Timer" in z.titel] == ["aus dem Kurs"]
+
+    plan, stand, zeilen = runde(plan, stand, {"ein_s": Gegeben(5), "pause_s": Gegeben(1)})
+    (timer,) = [z for z in zeilen if "Timer" in z.titel]
+    assert timer.stand == NEU and timer.unter == "mit deinen Zeiten"
+    assert "Takt 5-4-1" in timer.titel and takt_im_plan(plan) == "5-4-1"
+
+    zeilen = aenderungen(
+        plan, bloecke, {}, {}, stand, NAMEN, antworten={"ein_s": Gegeben(5), "pause_s": Gegeben(1)}
+    )
+    assert [z.stand for z in zeilen if "Timer" in z.titel] == [UEBERNOMMEN]
+
+    plan, stand, zeilen = runde(plan, stand, {"ein_s": Gegeben(5), "pause_s": Gegeben(0)})
+    assert [z.stand for z in zeilen if "Timer" in z.titel] == [NEU]
+    assert takt_im_plan(plan) == "5-4"

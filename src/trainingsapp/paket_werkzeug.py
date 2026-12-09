@@ -1272,6 +1272,8 @@ def _kurs_pruefen(
             ziel_aus = _marke_roh(b.get("ziel_aus"))
             if ziel_aus and (text := _verweis_pruefen("ziel_aus", ziel_aus, TEST, s, je_id)):
                 probleme.append(text)
+        if s.art in (PLAN_UEBUNG, PLAN_EINSTELLEN) and "takt_aus" in b:
+            probleme.extend(_takt_aus_pruefen(b, je_id))
         if s.art == PLAN_WEG and "kante" in b:
             f_kante, h_kante = _kante_pruefen(b["kante"])
             probleme.extend(f_kante)
@@ -1398,6 +1400,91 @@ def _vorgabe_pruefen(
 
 #: Was der Lauf eines Tests misst — das kann nicht zur Ausführung gehören (nach der Art)
 _GEMESSEN = ("reps", "hold", "duration", "seconds", "scale")
+
+
+def _takt_aus_pruefen(b: Mapping[str, Any], je_id: Mapping[str, _Blockstelle]) -> list[str]:
+    """``takt_aus`` an einem Baustein (Ben, 9.12.2026, `docs/uebungspakete.md`, „Dauern aus
+    Antworten“): je Angabe eine Skala-Frage des Kurses, ein Abschnitt des Timers mit Takt (oder
+    der Takt des Bausteins) und eine Phase dieses Takts. Was nicht passt, täte nichts.
+
+    >>> takt = {"phasen": [{"name": "ein", "dauer_s": 4, "art": "ein"}]}
+    >>> b = {"timer": {"abschnitte": [{"name": "mit Takt", "dauer_s": 60, "takt": takt}]},
+    ...      "takt_aus": [{"frage": "s", "abschnitt": "mit Takt", "phase": "ein"},
+    ...                   {"frage": "w", "abschnitt": "mit Takt", "phase": "aus"},
+    ...                   {"frage": "fehlt", "abschnitt": "Pause", "phase": "ein"}, "kaputt"]}
+    >>> stelle = lambda roh: _Blockstelle(1, 1, "K", "frage", roh)
+    >>> je_id = {"s": stelle({"id": "s", "frage": {"art": "skala"}}),
+    ...          "w": stelle({"id": "w", "frage": {"art": "auswahl"}})}
+    >>> for x in _takt_aus_pruefen(b, je_id): print(x)
+    `takt_aus` 2: „w“ ist keine Skala-Frage — nur eine Zahl kann eine Dauer sein
+    `takt_aus` 2: Der Takt im Abschnitt „mit Takt“ hat keine Phase „aus“ (bekannt: ein)
+    `takt_aus` 3: Die Frage „fehlt“ gibt es im Kurs nicht
+    `takt_aus` 3: Der Timer hat keinen Abschnitt „Pause“ mit Takt (bekannt: mit Takt)
+    `takt_aus` 4: braucht `frage` und `phase`
+    """
+    angaben = b.get("takt_aus")
+    if not isinstance(angaben, list):
+        return ["`takt_aus` ist keine Liste — es fällt weg"]
+    roh_timer = b.get("timer")
+    timer: Mapping[str, Any] = roh_timer if isinstance(roh_timer, Mapping) else {}
+    takte: dict[str, Any] = {}
+    teile = [timer, *(x for x in (timer.get("teile") or []) if isinstance(x, Mapping))]
+    for teil in teile:
+        for a in teil.get("abschnitte") or []:
+            if isinstance(a, Mapping) and isinstance(a.get("takt"), Mapping) and a["takt"]:
+                takte.setdefault(str(a.get("name") or ""), a["takt"])
+    probleme: list[str] = []
+    for n, angabe in enumerate(angaben, start=1):
+        wo = f"`takt_aus` {n}"
+        if not isinstance(angabe, Mapping) or not angabe.get("frage") or not angabe.get("phase"):
+            probleme.append(f"{wo}: braucht `frage` und `phase`")
+            continue
+        name = _marke_roh(angabe.get("frage"))
+        block_id, _, rest = name.partition(".")
+        quelle = je_id.get(block_id)
+        if quelle is None:
+            probleme.append(f"{wo}: Die Frage „{name}“ gibt es im Kurs nicht")
+        else:
+            if rest.startswith("f:"):
+                fragen = quelle.roh.get("fragen")
+                frage = next(
+                    (
+                        f
+                        for f in (fragen if isinstance(fragen, list) else [])
+                        if isinstance(f, Mapping) and str(f.get("id")) == rest[2:]
+                    ),
+                    None,
+                )
+            else:
+                frage = quelle.roh.get("frage") if not rest else None
+            if not isinstance(frage, Mapping) or frage.get("art") != "skala":
+                probleme.append(
+                    f"{wo}: „{name}“ ist keine Skala-Frage — nur eine Zahl kann eine Dauer sein"
+                )
+        abschnitt = str(angabe.get("abschnitt") or "").strip()
+        if abschnitt:
+            takt = takte.get(abschnitt)
+            if takt is None:
+                bekannt = ", ".join(takte) or "keiner"
+                probleme.append(
+                    f"{wo}: Der Timer hat keinen Abschnitt „{abschnitt}“ mit Takt "
+                    f"(bekannt: {bekannt})"
+                )
+                continue
+            ort = f"Der Takt im Abschnitt „{abschnitt}“"
+        else:
+            takt = b.get("takt") if isinstance(b.get("takt"), Mapping) else None
+            if not takt:
+                probleme.append(f"{wo}: ohne `abschnitt` braucht der Baustein einen `takt`")
+                continue
+            ort = "Der Takt des Bausteins"
+        namen = [
+            str(ph.get("name") or "") for ph in takt.get("phasen") or [] if isinstance(ph, Mapping)
+        ]
+        phase = str(angabe.get("phase")).strip()
+        if phase not in namen:
+            probleme.append(f"{wo}: {ort} hat keine Phase „{phase}“ (bekannt: {', '.join(namen)})")
+    return probleme
 
 
 def _gestaltung_pruefen(block: Mapping[str, Any]) -> tuple[list[str], list[str]]:

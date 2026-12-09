@@ -13,7 +13,9 @@ paths:
 Ausgelagert aus `CLAUDE.md` (11.11.2026); dort steht je Absatz die Kurzfassung mit den festen Regeln.
 
 - **Uhr und Fokus beim Üben** (Ben, 8.11.2026 spät, Vertrag `docs/plan_uhr_fokus.md`, Stand §9):
-  Die Uhr-Zeile ist `Uhr ▾ · Zeit · Takt · ▶` (`components/uhr.py`); **▶ öffnet den Fokus**
+  Die Uhr-Zeile ist `Uhr ▾ · Zeit · Takt · ▶` (`components/uhr.py`; der Name der Uhr öffnet seit
+  9.12.2026 **gleich das Uhr-Blatt, kein Menü davor** — „Fokus öffnen, ohne zu starten“ und
+  „Bereitstellen“ stehen unten im Blatt und übernehmen erst die Wahl, §4.2); **▶ öffnet den Fokus**
   (`AppState.fokus_auto`, Vorgabe an, Schalter rechts in der Zeile von „Gemacht“, in der Einzelübung im Kopf über dem ▶), „Uhr aus“
   heißt **„Ohne Uhr“** (`core.timer.ohne_uhr`: Stoppuhr, die nicht zählt). Das ⏱ öffnet das
   **Uhr-Blatt** mit Geltung Für jetzt · In „Plan“ · Übung (`components/uhr_blatt.py`; Ben,

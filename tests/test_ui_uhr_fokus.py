@@ -162,18 +162,60 @@ def _plan(state, *uebungen: Exercise) -> Plan:
     return geladen
 
 
-async def test_uhr_zeile_menue_und_fokus_schalter(umgebung) -> None:
-    """F1: Uhr ▾ · Zeit · Takt · ▶ — kein „zählt“, kein ⧗ mehr in der Zeile; im Menü „Ohne Uhr“,
-    „Uhr einstellen …“ und „Bereitstellen“. Rechts neben „Gemacht“ der Fokus-Schalter (P145)."""
+async def test_uhr_zeile_oeffnet_das_blatt_und_fokus_schalter(umgebung) -> None:
+    """F1: Uhr ▾ · Zeit · Takt · ▶ — kein „zählt“, kein ⧗ mehr in der Zeile. Der Name der Uhr
+    öffnet gleich das Uhr-Blatt (Ben, 9.12.2026: „Diese Schnellauswahl ist überflüssig“) —
+    dort steht alles, was das Menü davor konnte: die Uhren, „Ohne Uhr“, „Fokus öffnen, ohne zu
+    starten“ und „Bereitstellen“. Rechts neben „Gemacht“ der Fokus-Schalter (P145)."""
+    from trainingsapp.core.timer import STOPPUHR
+    from trainingsapp.ui.components.uhr_blatt import BEREITSTELLEN, FOKUS_OEFFNEN, STELLEN
     from trainingsapp.ui.views.plan import plan_view
 
     state, _, _ = umgebung
     u = _seitstuetz(state)
     plan = _plan(state, u)
-    ansicht = plan_view(Seite(), state, plan)
+    seite = Seite()
+    ansicht = plan_view(seite, state, plan)
     texte = _texte(ansicht)
     for t in ("Ohne Uhr — nur Fokus", "Uhr einstellen …", "Bereitstellen für „Alle starten“"):
-        assert t in texte
+        assert t not in texte  # das Menü ist weg
+    knopf = next(x for x in _alle(ansicht) if getattr(x, "data", None) == "uhr_einstellen")
+    assert "Halten 10 s" in _texte(knopf)
+    knopf.on_click()
+    blatt = seite.dialoge[-1]
+    assert _uhr_ids(blatt) == [
+        STOPPUHR,
+        STELLEN,
+        "halten",
+        "seiten",
+        OHNE_UHR,
+        FOKUS_OEFFNEN,
+        BEREITSTELLEN,
+    ]
+    for t in ("Ohne Uhr — nur Fokus", "Fokus öffnen, ohne zu starten"):
+        assert t in _texte(blatt)
+    # „Bereitstellen“ nimmt die Uhr, die im Blatt gewählt ist — nicht die von vorher
+    zeile = _uhr_zeile(blatt, "seiten")
+    next(x for x in _alle(zeile) if isinstance(x, ft.IconButton)).on_click()
+    _uhr_zeile(blatt, BEREITSTELLEN).on_click()
+    await blatt.on_dismiss(None)
+    assert state.uhr_wahl[plan.items[0].id] == "seiten"
+    assert state.einheit is not None and not state.einheit.laeuft
+    assert state.einheit.timer.lauf.profil.id == "seiten"
+    state.einheit.timer.lauf.abbrechen()
+    # „Fokus öffnen, ohne zu starten“: in den Fokus der Übung, die Uhr steht
+    ansicht = plan_view(seite, state, plan)
+    next(x for x in _alle(ansicht) if getattr(x, "data", None) == "uhr_einstellen").on_click()
+    blatt = seite.dialoge[-1]
+    _uhr_zeile(blatt, FOKUS_OEFFNEN).on_click()
+    await blatt.on_dismiss(None)
+    assert seite.route == f"/plan/{plan.id}/timer/uebung/{u.id}/{plan.items[0].id}"
+    # das ⏱ am Block öffnet dasselbe Blatt — ohne die zwei Handlungen der Uhr-Zeile
+    from trainingsapp.ui.components.uhr_blatt import uhr_blatt
+
+    ohne = uhr_blatt(seite, state, uebung=u, plan=plan, item=plan.items[0])
+    assert FOKUS_OEFFNEN not in _uhr_ids(ohne) and BEREITSTELLEN not in _uhr_ids(ohne)
+    ansicht = plan_view(Seite(), state, plan)
     assert not any(
         isinstance(x, ft.Chip) and isinstance(x.label, ft.Text) and x.label.value == "zählt"
         for x in _alle(ansicht)

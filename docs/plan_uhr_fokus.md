@@ -61,7 +61,8 @@ gehen in die Karte auf):
   („Stoppuhr ▾“, „Seiten L·R·B ▾“).
 - **Menü ▾:** Stoppuhr · die Timer (Übung, Planübung, Plan; je mit Kurztext) · **Ohne Uhr —
   nur Fokus** · ─ · **Uhr einstellen …** (§4) · Bereitstellen für „Alle starten“. Die Wahl gilt
-  für jetzt (wie heute, P79).
+  für jetzt (wie heute, P79). **Seit 9.12.2026 gibt es das Menü nicht mehr** — ein Tipp auf den
+  Namen der Uhr öffnet gleich das Uhr-Blatt (§4.2).
 - **▶ öffnet den Fokus** mit allem Vorbelegten (Ausführung, Ziel, Takt) und startet die Uhr.
   Der Schalter „Fokus beim Start der Uhr öffnen“ bekommt die Vorgabe **an** (P145).
 - **Ohne Uhr** (F7): ▶ öffnet den Fokus ohne Zeit — Kurven, Takt, Bewegung, „Eintragen“,
@@ -144,6 +145,32 @@ und ‚Ohne Uhr‘ bei Für jetzt den Button, um den Timer einzustellen.“
 - Tests: `tests/test_ui_uhr_fokus.py`
   (`test_uhr_blatt_fuer_jetzt_ist_vorgabe_und_timer_stellen_steht_in_der_liste`). Gerätetest:
   Katalog §2.
+
+### 4.2 Ohne Menü: der Name der Uhr öffnet das Blatt (Ben, 9.12.2026) — gebaut
+
+Ben: „Bisher ist es so, dass wenn man auf Timer klickt ein Menü erscheint mit einer
+Schnellauswahl. Diese Schnellauswahl ist überflüssig. Springe bei Timerklick gleich in das
+Blatt, das kommt, wenn man auf ‚Uhr einstellen‘ klickt, und schau, dass alle Optionen von der
+Schnellauswahl von vorher auch vorhanden sind.“
+
+- **Uhr-Zeile:** Der Name der Uhr („Stoppuhr ▾“) ist ein Knopf (`components/uhr.py`,
+  `UHR_EINSTELLEN`) — ein Tipp öffnet das Uhr-Blatt, „Für jetzt“ vorbelegt (§4.1).
+- **Was das Menü konnte, steht im Blatt:** die Uhren (Stoppuhr, gestellte Zeit, Timer der
+  Planübung, der Übung und des Plans, „Ohne Uhr — nur Fokus“) standen dort schon; unten kommen
+  **„Fokus öffnen, ohne zu starten“** und **„Bereitstellen für ‚Alle starten‘“** dazu — nur,
+  wenn das Blatt aus der Uhr-Zeile kommt (`uhr_blatt(fokus_oeffnen=…, bereitstellen=…)`).
+- **Beide übernehmen erst die Wahl im Blatt** (nach der Geltung, wie „Übernehmen“) und handeln
+  dann: „Bereitstellen“ stellt die gewählte Uhr bereit, nicht die von vorher. Ist die Wahl in
+  der Geltung gesperrt, geschieht nichts (der Satz unter der Geltung sagt, warum).
+- **Ein Tipp mehr beim Umwählen:** Im Menü galt ein Tipp auf eine Uhr sofort für jetzt; im
+  Blatt braucht es danach „Übernehmen“.
+- **Nicht geändert:** Das ⏱ am Block und „Uhr“ in der Einzelübung öffnen das Blatt weiter ohne
+  die zwei Handlungen; das ⚙ im Fokus ebenso.
+
+Tests: `tests/test_ui_uhr_fokus.py` (`test_uhr_zeile_oeffnet_das_blatt_und_fokus_schalter`),
+`tests/test_ui_uhr.py` (`test_die_wahl_fuer_jetzt_aendert_keine_einstellung`). Web-Foto am
+9.12.2026 (412 px, Einzelübung „4-7-8-Atmung“): Das Blatt zeigt Liste, „Zeit zählt“, Takt und
+die zwei Handlungen ohne Rollen. Am Gerät nicht geprüft.
 
 ## 5. Einstellungen → Timer → „Alle Timer“ (F5)
 

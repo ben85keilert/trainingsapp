@@ -4,7 +4,9 @@ Eine Darstellung (P103, Ben 8.11.2026 — die „Knöpfe“ neben „Gemacht“ 
 kann alles):
 
 - **Zeile** (Skizzen A1–A4): links als Text, was startet — die Stoppuhr oder ein Timer der
-  Übung, ▾ wählt um —, daneben die Zeit, rechts „Bereitstellen“ und ein einziger ▶. So liest
+  Übung; ein Tipp darauf öffnet das Uhr-Blatt (Ben, 9.12.2026: das Menü mit der Schnellauswahl
+  davor ist weg — umwählen, „Fokus öffnen, ohne zu starten“ und „Bereitstellen“ stehen im
+  Blatt, `components/uhr_blatt.py`) —, daneben die Zeit und ein einziger ▶. So liest
   sich ▶ nie als „Timer starten“, wenn die Stoppuhr gemeint ist. Sie steht als **erste Zeile
   der Karte „Eintragen“**, vor Wiederholungen und Zeit (Ben, 27.10.2026: die Stoppuhr zählt
   als Zeit, also unter die Einstellungen zu dem, was gesammelt wird); ohne Mengen allein unter
@@ -14,7 +16,7 @@ Läuft die Uhr dieser Übung, zeigt die Karte die Zeit und **dieselben Knöpfe w
 und die Timer-Seite** (`docs/plan_uhren.md` §2): **Pause · Weiter** („Pause pausiert und
 beendet nicht“), **Nächster** (Abschnitt), **Fertig** (trägt ein, wie die Übung zählt) und
 **Abbrechen** — ohne Rückfrage, trägt nichts ein; dazu der Takt-Knopf für jetzt und ⤢ Fokus.
-Die Wahl im ▾ gilt für diese Sitzung der
+Die Wahl „Für jetzt“ im Uhr-Blatt gilt für diese Sitzung der
 App und ändert keine Einstellung (Ben: „wenn im Übungsfeld ein anderer Timer ausgewählt
 wurde, ändert sich keine Einstellung“); gespeichert wird nur in Übung bzw. Planübung.
 Ob die Uhr überhaupt dasteht, sagt `core.uebung_timer.uhr_an`.
@@ -71,6 +73,8 @@ from trainingsapp.ui.components.zeit_stellen import zeit_blatt
 
 #: Eckenradius wie die Knöpfe im Plan
 ECKEN = ft.RoundedRectangleBorder(radius=14)
+#: Kennung des Knopfs mit dem Namen der Uhr in der Uhr-Zeile (``data``) — öffnet das Uhr-Blatt
+UHR_EINSTELLEN = "uhr_einstellen"
 
 
 @dataclass
@@ -308,8 +312,11 @@ def uhr_teile(
     if e is not None and e.timer is not None:
         return UhrTeile(zeile=_laufend(page, state, e, fokus=timer_oeffnen))
     key = schluessel(uebung, item)
-    #: „zählt“ — für jetzt, sonst wie die Übung (P79 D2)
-    zaehlt = state.uhr_zaehlt.get(key, zeit_zaehlt_fuer(uebung, item))
+
+    def zaehlt() -> bool:
+        """„zählt“ — für jetzt, sonst wie die Übung (P79 D2). Erst beim Start gelesen: Das
+        Uhr-Blatt stellt es um und stellt gleich danach bereit."""
+        return bool(state.uhr_zaehlt.get(key, zeit_zaehlt_fuer(uebung, item)))
 
     def melden(text: str) -> None:
         with contextlib.suppress(Exception):
@@ -318,7 +325,7 @@ def uhr_teile(
     def kontext(profil: TimerProfil | None = None) -> UebungKontext:
         wahl = uebung_lauf.gewaehlte_ausfuehrung(state, uebung, item)
         # „Ohne Uhr“: keine Zeit ins Tagebuch (P146)
-        eintragen = zaehlt and not (profil is not None and profil.ohne_uhr)
+        eintragen = zaehlt() and not (profil is not None and profil.ohne_uhr)
         return uebung_lauf.kontext_fuer(
             uebung,
             plan,
@@ -437,75 +444,48 @@ def uhr_teile(
             )
         )
 
-    def waehlen(p: TimerProfil) -> Callable[[], None]:
-        def handler() -> None:
-            state.uhr_wahl[key] = p.id  # nur für diese Sitzung
-            state.neu_zeichnen()
-
-        return handler
-
     def blatt_oeffnen() -> None:
-        """„Uhr einstellen …“ — das Uhr-Blatt mit Geltung (§4, Skizze F3)."""
+        """Ein Tipp auf den Namen der Uhr: das Uhr-Blatt mit Geltung (§4, Skizze F3) — ohne
+        Menü davor (Ben, 9.12.2026). Was das Menü noch konnte, steht im Blatt: die Uhren in
+        der Liste, „Fokus öffnen, ohne zu starten“ und „Bereitstellen“ unten."""
         from trainingsapp.ui.components.uhr_blatt import uhr_blatt
 
-        page.show_dialog(uhr_blatt(page, state, uebung=uebung, plan=plan, item=item, basis=basis))
-
-    def menue_eintrag(p: TimerProfil) -> ft.PopupMenuItem:
-        titel = "Ohne Uhr — nur Fokus" if p.ohne_uhr else p.anzeigename
-        unter = "Kurven, Takt, Eintragen · keine Zeit" if p.ohne_uhr else p.kurztext()
-        return ft.PopupMenuItem(
-            icon=_symbol(p),
-            checked=p.id == profil.id,
-            content=ft.Column(
-                spacing=0,
-                tight=True,
-                controls=[
-                    ft.Text(titel, weight=ft.FontWeight.W_600),
-                    ft.Text(unter, size=12, opacity=0.7),
-                ],
-            ),
-            on_click=waehlen(p),
+        page.show_dialog(
+            uhr_blatt(
+                page,
+                state,
+                uebung=uebung,
+                plan=plan,
+                item=item,
+                basis=basis,
+                fokus_oeffnen=timer_oeffnen,
+                # die Uhr, die nach „Übernehmen“ gilt — nicht die beim Aufbau der Zeile
+                bereitstellen=lambda: bereitstellen(gesetzt(state, uebung, plan, item))(),
+            )
         )
 
-    menue = ft.PopupMenuButton(
-        tooltip="Uhr wählen — Stoppuhr, Timer oder ohne Uhr",
-        content=ft.Container(
-            padding=ft.Padding.only(left=10, right=6, top=6, bottom=6),
-            border_radius=20,
-            border=ft.Border.all(1, ft.Colors.OUTLINE),
-            # Der Name kürzt sich mit „…“, der Pfeil bleibt — das Menü füllt den Platz links
-            # der Zeit; seit „zählt“ und ⧗ ins Blatt bzw. Menü zogen (P148), passt er
-            content=ft.Row(
-                spacing=6,
-                controls=[
-                    ft.Text(
-                        "Ohne Uhr" if profil.ohne_uhr else profil.anzeigename,
-                        weight=ft.FontWeight.W_600,
-                        max_lines=1,
-                        overflow=ft.TextOverflow.ELLIPSIS,
-                        expand=True,
-                    ),
-                    ft.Icon(ft.Icons.ARROW_DROP_DOWN, size=20),
-                ],
-            ),
+    wahl_knopf = ft.Container(
+        data=UHR_EINSTELLEN,
+        tooltip="Uhr einstellen — Stoppuhr, Timer oder ohne Uhr",
+        padding=ft.Padding.only(left=10, right=6, top=6, bottom=6),
+        border_radius=20,
+        border=ft.Border.all(1, ft.Colors.OUTLINE),
+        on_click=blatt_oeffnen,
+        # Der Name kürzt sich mit „…“, der Pfeil bleibt — der Knopf füllt den Platz links
+        # der Zeit; seit „zählt“ und ⧗ ins Blatt zogen (P148), passt er
+        content=ft.Row(
+            spacing=6,
+            controls=[
+                ft.Text(
+                    "Ohne Uhr" if profil.ohne_uhr else profil.anzeigename,
+                    weight=ft.FontWeight.W_600,
+                    max_lines=1,
+                    overflow=ft.TextOverflow.ELLIPSIS,
+                    expand=True,
+                ),
+                ft.Icon(ft.Icons.ARROW_DROP_DOWN, size=20),
+            ],
         ),
-        items=[
-            *(menue_eintrag(p) for p in angebot(uebung, plan, item, state.uhr_einmal.get(key))),
-            ft.PopupMenuItem(),  # Trennlinie
-            ft.PopupMenuItem(
-                icon=ft.Icons.TUNE, content=ft.Text("Uhr einstellen …"), on_click=blatt_oeffnen
-            ),
-            ft.PopupMenuItem(
-                icon=ft.Icons.CENTER_FOCUS_STRONG,
-                content=ft.Text("Fokus öffnen, ohne zu starten"),
-                on_click=timer_oeffnen,
-            ),
-            ft.PopupMenuItem(
-                icon=ft.Icons.HOURGLASS_TOP,
-                content=ft.Text("Bereitstellen für „Alle starten“"),
-                on_click=bereitstellen(profil),
-            ),
-        ],
     )
     zeit = (
         "—" if profil.ohne_uhr else "0:00" if profil.ist_stoppuhr else dauer_text(profil.gesamt_s())
@@ -518,7 +498,7 @@ def uhr_teile(
             spacing=4,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
             controls=[
-                ft.Container(content=menue, expand=True, alignment=ft.Alignment.CENTER_LEFT),
+                ft.Container(content=wahl_knopf, expand=True, alignment=ft.Alignment.CENTER_LEFT),
                 ft.TextButton(
                     content=ft.Text(zeit, size=20, weight=ft.FontWeight.W_500),
                     tooltip="Zeit stellen",
@@ -726,6 +706,7 @@ def _kopie(p: TimerProfil) -> TimerProfil:
 
 
 __all__ = [
+    "UHR_EINSTELLEN",
     "ZAEHLT_ALS_ZEIT",
     "ZAEHLT_HIER",
     "ZAEHLT_HIER_NICHT",

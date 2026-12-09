@@ -270,13 +270,9 @@ def test_leiste_zaehlt_fuer_jetzt_und_zeit_antippen(page, state) -> None:
     teile = uhr_teile(page, state, uebung=uebung, plan=None, item=None, timer_oeffnen=lambda: None)
     # „zählt“ steht seit P148 im Uhr-Blatt (Geltung „Für jetzt“) — nicht mehr in der Zeile
     assert not any(isinstance(x, ft.Chip) for x in _alle(teile.zeile))
-    menue = next(x for x in _alle(teile.zeile) if isinstance(x, ft.PopupMenuButton))
-    einstellen = next(
-        x
-        for x in menue.items
-        if isinstance(x.content, ft.Text) and x.content.value == "Uhr einstellen …"
-    )
-    _klick(einstellen)
+    # ein Tipp auf den Namen der Uhr öffnet das Blatt — ohne Menü davor (Ben, 9.12.2026)
+    assert not any(isinstance(x, ft.PopupMenuButton) for x in _alle(teile.zeile))
+    _klick(next(x for x in _alle(teile.zeile) if getattr(x, "data", None) == "uhr_einstellen"))
     blatt = page.dialoge[-1]
     geltung = next(x for x in _alle(blatt) if isinstance(x, ft.SegmentedButton))
     geltung.selected = [JETZT]

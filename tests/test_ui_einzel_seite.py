@@ -128,9 +128,9 @@ def test_bereiche_von_oben_nach_unten(page, state) -> None:
     fest = spalte.controls[-2]
     assert isinstance(liste, ft.ListView) and fest.visible
     assert es.KOPF in _bereiche(fest) and es.KOPF not in _bereiche(liste)
-    assert any(
-        isinstance(x, ft.PopupMenuButton) and "Uhr wählen" in (x.tooltip or "") for x in _alle(fest)
-    )
+    # der Name der Uhr: ein Knopf, der das Uhr-Blatt öffnet (kein Menü mehr, Ben 9.12.2026)
+    assert any(getattr(x, "data", None) == "uhr_einstellen" for x in _alle(fest))
+    assert not any(getattr(x, "data", None) == "uhr_einstellen" for x in _alle(liste))
     assert not any(isinstance(x, ft.PopupMenuButton) for x in _alle(liste))
     # „Heute geleistet“ steht unter der Eingabe und den Knöpfen zum Abhaken
     texte = _texte(liste)

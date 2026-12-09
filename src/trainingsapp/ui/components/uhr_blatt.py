@@ -9,7 +9,7 @@ Timer (je ✎), der Timer des Plans, eine Vorlage als Kopie, „Ohne Uhr — nur
 geht in der Übung im Plan nicht wirklich. Das muss schnell möglich sein“). Dazu „Zeit zählt“
 (P148, mit Geltung) und der Takt (eigenes Blatt). „Übernehmen“ schreibt, Schließen verwirft.
 
-Geöffnet vom ⏱ am Block, aus „Uhr einstellen …“ im Menü der Uhr-Zeile und aus dem Fokus —
+Geöffnet vom ⏱ am Block, vom Namen der Uhr in der Uhr-Zeile und aus dem Fokus —
 seit dem 10.11.2026 (`docs/plan_timer_zuordnen.md` §2, Skizze Z1) auch aus der **Timer-Zeile**
 in „Im Plan einstellen“ und im Uhrenplan: **ein Blatt, drei Geltungen, überall**. Dort heißt
 die erste Zeile „Wie die Übung“ (die Planübung folgt wieder), und „Für jetzt“ gibt es nur,
@@ -25,6 +25,13 @@ die **andere Planübungen dieses Plans** festhalten („in diesem Plan · bei Pl
 `core.uebung_timer.timer_im_plan`): gewählt wird zugeordnet, nicht kopiert — ein „nur
 hier“-Timer kommt dafür in die Bibliothek, beide Planübungen verweisen darauf.
 Gerechnet wird nichts — welche Uhr gilt, sagen `core.uebung_timer.timer_fuer`/`uhr_an`.
+
+Ben, 9.12.2026: **Der Name der Uhr in der Uhr-Zeile öffnet gleich dieses Blatt** — das Menü
+mit der Schnellauswahl davor ist weg („Diese Schnellauswahl ist überflüssig … schau, dass alle
+Optionen von der Schnellauswahl von vorher auch vorhanden sind“). Die Uhren standen hier schon;
+dazu kommen aus der Uhr-Zeile unten **„Fokus öffnen, ohne zu starten“** und **„Bereitstellen
+für ‚Alle starten‘“** (``fokus_oeffnen``, ``bereitstellen``). Beide übernehmen erst, was im
+Blatt gewählt ist, und handeln dann — sonst stellte „Bereitstellen“ die alte Uhr bereit.
 """
 
 from __future__ import annotations
@@ -59,6 +66,9 @@ WIE_UEBUNG = "__wie_die_uebung__"
 #: Die Zeile „Timer stellen …“ unter „Für jetzt“, solange keine Zeit gestellt ist — keine Wahl,
 #: ein Knopf: Er öffnet die Räder (`components/zeit_stellen.py`)
 STELLEN = "__timer_stellen__"
+#: Die zwei Handlungen aus der Uhr-Zeile unten im Blatt (``data`` ihrer Zeilen)
+FOKUS_OEFFNEN = "__fokus_oeffnen__"
+BEREITSTELLEN = "__bereitstellen__"
 
 #: Der Satz unter der Geltung
 TIPPS = {
@@ -87,6 +97,8 @@ def uhr_blatt(
     wahl_setzen: Callable[[TimerWahl], None] | None = None,
     danach: Callable[[], Any] | None = None,
     neuer_timer_im_editor: Callable[[str], Any] | None = None,
+    fokus_oeffnen: Callable[[], Any] | None = None,
+    bereitstellen: Callable[[], Any] | None = None,
 ) -> ft.BottomSheet:
     """Das Blatt — ``basis``: die Route der Ansicht darunter (für den Editor).
 
@@ -96,7 +108,9 @@ def uhr_blatt(
     Wahl der Planübung selbst — „In Plan“ schreibt dann dorthin statt in die Datenbank.
     ``danach``: was nach „Übernehmen“ neu zeichnet (Vorgabe `state.neu_zeichnen`);
     ``neuer_timer_im_editor(geltung)``: „+ Neuer Timer“ im Editor — der Ort legt ihn an und
-    klappt seinen Editor auf (die Stifte der Liste gibt es dort nicht: ✎ steht in der Zeile)."""
+    klappt seinen Editor auf (die Stifte der Liste gibt es dort nicht: ✎ steht in der Zeile).
+    ``fokus_oeffnen``/``bereitstellen``: die zwei Handlungen aus der Uhr-Zeile — stehen unten
+    im Blatt, übernehmen die Wahl und laufen nach dem Schließen (nur, wo sie mitgegeben sind)."""
     from trainingsapp.ui.components.uhr import gesetzt, schluessel
     from trainingsapp.ui.timer_bibliothek import in_die_bibliothek, stellen_von
 
@@ -331,7 +345,9 @@ def uhr_blatt(
 
         return handler
 
-    def uebernehmen(_e: Any = None) -> None:
+    def uebernehmen(_e: Any = None, dann: Callable[[], Any] | None = None) -> None:
+        """Schreiben nach der Geltung und schließen — ``dann`` läuft danach (eine Handlung
+        aus der Uhr-Zeile: Fokus öffnen, Bereitstellen)."""
         g, wahl, zaehlt = stand["geltung"], stand["wahl"], bool(stand["zaehlt"])
         if gesperrt(wahl):
             return
@@ -418,7 +434,29 @@ def uhr_blatt(
             state.uhr_wahl.pop(key, None)
             state.uhr_zaehlt.pop(key, None)
         nachher.danach(danach or state.neu_zeichnen)
+        if dann is not None:
+            nachher.danach(dann)
         schliessen(blatt)
+
+    def handlung(icon: Any, text: str, dann: Callable[[], Any], kennung: str) -> ft.Control:
+        """Eine Handlung aus der Uhr-Zeile als Zeile im Blatt: übernimmt die Wahl, dann sie."""
+        return ft.Container(
+            border_radius=12,
+            padding=ft.Padding.only(left=4, right=8, top=2, bottom=2),
+            data=("uhr", kennung),
+            tooltip=f"{text} — mit der Uhr, die hier gewählt ist",
+            on_click=lambda _e=None: uebernehmen(dann=dann),
+            content=ft.Row(
+                spacing=4,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Container(
+                        width=48, height=40, alignment=ft.Alignment.CENTER, content=ft.Icon(icon)
+                    ),
+                    ft.Text(text, weight=ft.FontWeight.W_600, expand=True),
+                ],
+            ),
+        )
 
     def zaehlt_gesetzt(e: Any) -> None:
         stand["zaehlt"] = bool(e.control.value)
@@ -621,6 +659,32 @@ def uhr_blatt(
                     ),
                 ]
             ),
+            # Aus der Uhr-Zeile (bis 9.12.2026 in ihrem Menü): handeln mit der gewählten Uhr
+            *([ft.Divider(height=1)] if fokus_oeffnen or bereitstellen else []),
+            *(
+                [
+                    handlung(
+                        ft.Icons.CENTER_FOCUS_STRONG,
+                        "Fokus öffnen, ohne zu starten",
+                        fokus_oeffnen,
+                        FOKUS_OEFFNEN,
+                    )
+                ]
+                if fokus_oeffnen is not None
+                else []
+            ),
+            *(
+                [
+                    handlung(
+                        ft.Icons.HOURGLASS_TOP,
+                        "Bereitstellen für „Alle starten“",
+                        bereitstellen,
+                        BEREITSTELLEN,
+                    )
+                ]
+                if bereitstellen is not None
+                else []
+            ),
         ]
 
     zeichnen()
@@ -648,4 +712,13 @@ def uhr_blatt(
     return blatt
 
 
-__all__ = ["JETZT", "PLAN", "TIPPS", "UEBUNG", "WIE_UEBUNG", "uhr_blatt"]
+__all__ = [
+    "BEREITSTELLEN",
+    "FOKUS_OEFFNEN",
+    "JETZT",
+    "PLAN",
+    "TIPPS",
+    "UEBUNG",
+    "WIE_UEBUNG",
+    "uhr_blatt",
+]

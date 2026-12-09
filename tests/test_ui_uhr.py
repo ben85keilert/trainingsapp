@@ -79,13 +79,9 @@ def _wahl(c, werte: set[str]):
     )
 
 
-def _uhr_menue(c):
-    return next(
-        x
-        for x in _alle(c)
-        if isinstance(x, ft.PopupMenuButton)
-        and x.tooltip == "Uhr wählen — Stoppuhr, Timer oder ohne Uhr"
-    )
+def _uhr_knopf(c):
+    """Der Name der Uhr in der Uhr-Zeile — ein Tipp öffnet das Uhr-Blatt."""
+    return next(x for x in _alle(c) if getattr(x, "data", None) == "uhr_einstellen")
 
 
 def _wandsitz(state, **mehr) -> Exercise:
@@ -193,19 +189,28 @@ def test_uhr_aus_heisst_ohne_uhr(umgebung) -> None:
     assert play.tooltip == "Fokus öffnen — ohne Uhr"
 
 
-def test_die_wahl_im_menue_aendert_keine_einstellung(umgebung) -> None:
+def test_die_wahl_fuer_jetzt_aendert_keine_einstellung(umgebung) -> None:
     """Ben: „wenn im Übungsfeld ein anderer Timer ausgewählt wurde, ändert sich keine
-    Einstellung“ — die Wahl gilt für die Sitzung, Übung und Planübung bleiben."""
-    from trainingsapp.core.timer import Abschnitt, TimerProfil
+    Einstellung“ — die Wahl gilt für die Sitzung, Übung und Planübung bleiben. Seit 9.12.2026
+    ohne Menü: Der Name der Uhr öffnet gleich das Uhr-Blatt, „Für jetzt“ ist vorbelegt."""
+    from trainingsapp.core.timer import STOPPUHR, Abschnitt, TimerProfil
 
     state, _, _ = umgebung
     halten = TimerProfil(id="h", name="Halten", abschnitte=[Abschnitt("Halten", 60)])
     uebung = _wandsitz(state, timer=[halten.als_dict()])
-    ansicht = _ansicht(state, uebung)
+    seite = Seite()
+    ansicht = plan_view(seite, state, einzel_plan(uebung), einzel=True)
     assert "Halten" in _texte(ansicht)  # ohne Wahl: der Timer der Übung
-    stoppuhr = next(i for i in _uhr_menue(ansicht).items if "Stoppuhr" in _texte(i))
-    stoppuhr.on_click()
-    assert "Stoppuhr" in _texte(_uhr_menue(_ansicht(state, uebung)).content)
+    assert not any(
+        isinstance(x, ft.PopupMenuButton) and "Uhr" in (x.tooltip or "") for x in _alle(ansicht)
+    )
+    _uhr_knopf(ansicht).on_click()
+    blatt = seite.dialoge[-1]
+    assert isinstance(blatt, ft.BottomSheet) and f"Uhr · {uebung.name}" in _texte(blatt)
+    zeile = next(x for x in _alle(blatt) if getattr(x, "data", None) == ("uhr", STOPPUHR))
+    next(x for x in _alle(zeile) if isinstance(x, ft.IconButton)).on_click()
+    _knopf(blatt, "Übernehmen").on_click()
+    assert "Stoppuhr" in _texte(_uhr_knopf(_ansicht(state, uebung)))
     assert state.uebungen.laden(uebung.id).timer == [halten.als_dict()]
 
 

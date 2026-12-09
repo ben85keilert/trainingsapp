@@ -4,7 +4,8 @@
 Eine Komponente für den Timer der Übung (`views/uebung_timer.py`) und das Workout
 (`views/workout.py`): große Zeit (in der Überzeit „−0:23“), Stand, Balken der Abschnitte,
 Takt-Animation mit Tempo-Regler, Bild der Bewegung (Bildfolge im Takt), die **Wertekacheln**
-(HF und je gewählter Kurve eine, nebeneinander in einer Zeile — `Fokus.werte_zeile`), die
+(HF und je gewählter Kurve eine, nebeneinander in einer Zeile — `Fokus.werte_zeile`; ab
+`KACHELN_ENG_AB` Kacheln in der engen Form, damit die Zeile nicht umbricht), die
 **Kurven-Einblendung** (Live-Reihen der letzten `KURVEN_FENSTER_S` Sekunden — HF, RR, RMSSD,
 SDNN, Atemfrequenz, RSA; nur Anzeige, `ui.state.FOKUS_KURVEN`), Zählstand des Sensors, Sätze.
 Die Ebenen Takt · Bewegung · Video · HF · Kurve stellt ein Menü um, gemerkt je Gerät.
@@ -216,30 +217,69 @@ def letzter_wert(punkte: Sequence[tuple[float, float]] | None) -> str:
     return f"{punkte[-1][1]:.0f}" if punkte else "—"
 
 
-def wertekachel(
-    titel: str, wert: ft.Text, einheit: str, unten: ft.Text, *, sichtbar: bool = True
-) -> ft.Container:
-    """Eine Kachel der Wertezeile: Titel, große Zahl mit Einheit, eine Zeile darunter."""
-    return ft.Container(
-        padding=ft.Padding.symmetric(horizontal=10, vertical=8),
-        border_radius=12,
-        bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
-        visible=sichtbar,
-        content=ft.Column(
-            spacing=0,
-            tight=True,
-            controls=[
-                ft.Text(titel, size=11, weight=ft.FontWeight.BOLD, opacity=0.6),
-                ft.Row(
-                    spacing=4,
-                    tight=True,
-                    vertical_alignment=ft.CrossAxisAlignment.END,
-                    controls=[wert, ft.Text(einheit, size=12, opacity=0.65)],
-                ),
-                unten,
-            ],
-        ),
-    )
+#: Ab so vielen Kacheln steht die Wertezeile in der **engen** Form (Ben, 9.12.2026: „Es wäre
+#: gut, wenn die Kacheln nicht in zwei Zeilen umbrechen, sondern in eine Zeile passen“) — bis
+#: dahin passen sie weit nebeneinander (Web-Foto bei 412 px)
+KACHELN_ENG_AB = 4
+#: Kurze Titel für die enge Form — nur, wo der Titel breiter ist als die Zahl
+KACHEL_KURZ = {"atemfrequenz": "Atem"}
+
+
+class Wertekachel:
+    """Eine Kachel der Wertezeile, einmal gebaut — in zwei Formen (`stellen`):
+
+    - **weit:** Titel, große Zahl mit der Einheit daneben, darunter die Lage (bei der HF der
+      Bereich, sonst das Fenster der Rechnung);
+    - **eng:** kurzer Titel, kleinere Zahl, darunter nur die Einheit — so passen sechs
+      Kacheln in eine Zeile. Die Lage der HF steht dann unter der Zeile (`Fokus.hf_lage`).
+    """
+
+    def __init__(self, titel: str, einheit: str, *, kurz: str = "", lage: str = "") -> None:
+        self.titel, self.kurz, self.einheit = titel, kurz or titel, einheit
+        #: Die Unterzeile der weiten Form
+        self.lage = lage
+        self.eng = False
+        self.titel_text = ft.Text(titel, weight=ft.FontWeight.BOLD, opacity=0.6)
+        self.wert = ft.Text("—", weight=ft.FontWeight.W_600)
+        self.einheit_text = ft.Text(einheit, size=12, opacity=0.65)
+        self.unten = ft.Text(lage, opacity=0.65)
+        self.control = ft.Container(
+            border_radius=12,
+            bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
+            content=ft.Column(
+                spacing=0,
+                tight=True,
+                controls=[
+                    self.titel_text,
+                    ft.Row(
+                        spacing=4,
+                        tight=True,
+                        vertical_alignment=ft.CrossAxisAlignment.END,
+                        controls=[self.wert, self.einheit_text],
+                    ),
+                    self.unten,
+                ],
+            ),
+        )
+        self.stellen(False)
+
+    def stellen(self, eng: bool) -> None:
+        """Die Form umstellen — nur Eigenschaften, kein neues Control."""
+        self.eng = eng
+        self.titel_text.value = self.kurz if eng else self.titel
+        self.titel_text.size = 10 if eng else 11
+        self.wert.size = 24 if eng else 28
+        self.einheit_text.visible = not eng
+        self.unten.value = self.einheit if eng else self.lage
+        self.unten.size = 10 if eng else 11
+        self.control.padding = ft.Padding.symmetric(
+            horizontal=8 if eng else 10, vertical=6 if eng else 8
+        )
+
+    def lage_setzen(self, text: str) -> None:
+        self.lage = text
+        if not self.eng:
+            self.unten.value = text
 
 
 class Fokus:
@@ -310,36 +350,43 @@ class Fokus:
         self.ereignis_platz = ft.Column(spacing=6, tight=True, visible=False)
         self._material: Any = None
         self._bei_schon: set[str] = set()
-        self.hf_wert = ft.Text("—", size=28, weight=ft.FontWeight.W_600)
-        self.hf_unten = ft.Text("kein Gurt", size=11, opacity=0.65)
-        self.hf_karte = wertekachel("HF", self.hf_wert, "bpm", self.hf_unten)
+        self.hf_kachel = Wertekachel("HF", "bpm", lage="kein Gurt")
+        self.hf_wert = self.hf_kachel.wert
+        self.hf_karte = self.hf_kachel.control
+        #: Die Lage der HF („HF · Bereich 1 · 16 % · 0:12“) unter der Zeile — nur in der engen
+        #: Form, in der weiten steht sie in der Kachel
+        self.hf_lage = ft.Text(
+            "", size=11, opacity=0.65, text_align=ft.TextAlign.CENTER, visible=False
+        )
         #: Je weiterer Reihe der Kurven-Einblendung eine Kachel mit ihrem letzten Wert (Ben,
         #: 9.12.2026: „Im Moment wird nur HF numerisch groß angezeigt … Mache, dass alle
         #: Kurven die laufen in einer Zeile nebeneinander angezeigt werden, auf RR, RMSSD
         #: usw.“; die Antwort auf P93). Einmal gebaut, sichtbar nur für gewählte Reihen mit
         #: Gurt (`_kacheln_anwenden`); die Zahl zieht `_kurven_nachziehen` nach
-        self.kurven_werte: dict[str, ft.Text] = {}
-        self.kurven_kacheln: dict[str, ft.Container] = {}
+        self.kurven_kacheln: dict[str, Wertekachel] = {}
         for k in FOKUS_KURVEN:
             if k == "hf":
                 continue
             titel, einheit, _spanne = kurven_einheit(k)
-            self.kurven_werte[k] = ft.Text("—", size=28, weight=ft.FontWeight.W_600)
-            self.kurven_kacheln[k] = wertekachel(
-                titel,
-                self.kurven_werte[k],
-                einheit,
-                ft.Text(kurven_fenster(k), size=11, opacity=0.65),
-                sichtbar=False,
+            self.kurven_kacheln[k] = Wertekachel(
+                titel, einheit, kurz=KACHEL_KURZ.get(k, ""), lage=kurven_fenster(k)
             )
-        #: HF und die Kurven nebeneinander; was nicht in die Breite passt, bricht um
+            self.kurven_kacheln[k].control.visible = False
+        #: HF und die Kurven nebeneinander. Umbrechen bleibt als Netz für schmale Geräte und
+        #: vierstellige Werte — die enge Form soll es nicht brauchen
         self.werte_zeile = ft.Row(
             wrap=True,
             spacing=6,
             run_spacing=6,
             alignment=ft.MainAxisAlignment.CENTER,
             vertical_alignment=ft.CrossAxisAlignment.START,
-            controls=[self.hf_karte, *self.kurven_kacheln.values()],
+            controls=[self.hf_karte, *(k.control for k in self.kurven_kacheln.values())],
+        )
+        self.werte_block = ft.Column(
+            spacing=4,
+            tight=True,
+            horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+            controls=[self.werte_zeile, self.hf_lage],
         )
         #: Die Kurven-Einblendung: Auswahl der Reihen und je Reihe ein Streifen
         self.kurven_platz = ft.Column(spacing=6, tight=True)
@@ -400,16 +447,24 @@ class Fokus:
     def _kacheln_anwenden(self, mit_gurt: bool | None = None) -> None:
         """Welche Kacheln der Wertezeile stehen: HF mit der Ebene „HF“ (wie bisher, auch ohne
         Gurt), jede weitere gewählte Reihe mit der Ebene „Kurve“ — aber erst, wenn ein Gurt
-        Werte liefert (ohne ihn stünde nur eine Reihe Striche da)."""
+        Werte liefert (ohne ihn stünde nur eine Reihe Striche da). Und in welcher Form
+        (`Wertekachel`): weit bis drei, eng ab `KACHELN_ENG_AB`."""
         if mit_gurt is None:
             mit_gurt = self._live() is not None
         self.hf_karte.visible = FOKUS_HF in self.ebenen
         laufen = FOKUS_KURVE in self.ebenen and mit_gurt
         for k, kachel in self.kurven_kacheln.items():
-            kachel.visible = laufen and k in self.kurven
-        self.werte_zeile.visible = bool(self.hf_karte.visible) or any(
-            kachel.visible for kachel in self.kurven_kacheln.values()
-        )
+            kachel.control.visible = laufen and k in self.kurven
+        kacheln = [self.hf_kachel, *self.kurven_kacheln.values()]
+        sichtbar = sum(1 for kachel in kacheln if kachel.control.visible)
+        # Ab vier Kacheln eng: so bleibt es eine Zeile; die Lage der HF rückt darunter
+        eng = sichtbar >= KACHELN_ENG_AB
+        for kachel in kacheln:
+            kachel.stellen(eng)
+        self.hf_lage.value = f"HF · {self.hf_kachel.lage}"
+        self.hf_lage.visible = eng and bool(self.hf_karte.visible)
+        self.werte_zeile.spacing = 4 if eng else 6
+        self.werte_block.visible = sichtbar > 0
 
     def _ebene_umschalten(self, name: str) -> Callable[[Any], None]:
         def handler(_e: Any = None) -> None:
@@ -748,7 +803,7 @@ class Fokus:
             self.ereignis_platz,
             self.tempo_platz,
             self.video_zeile,
-            self.werte_zeile,
+            self.werte_block,
             self.kurven_karte,
             *([karte(*zaehl, abstand=4, padding=10)] if zaehl else []),
         ]
@@ -838,11 +893,16 @@ class Fokus:
         hf = getattr(kennzahlen, "hf_bpm", None) if kennzahlen is not None else None
         self.hf_wert.value = str(hf) if hf is not None else "—"
         if hf is None:
-            self.hf_unten.value = "verbindet …" if paar is not None else "kein Gurt"
+            self._hf_lage_setzen("verbindet …" if paar is not None else "kein Gurt")
             self._zone_zuletzt = None
             return
-        self.hf_unten.value = self._zonen_text(float(hf))
+        self._hf_lage_setzen(self._zonen_text(float(hf)))
         self._ton_pruefen(float(hf))
+
+    def _hf_lage_setzen(self, text: str) -> None:
+        """Die Zeile zur HF — in der Kachel (weit) oder unter der Zeile (eng)."""
+        self.hf_kachel.lage_setzen(text)
+        self.hf_lage.value = f"HF · {text}"
 
     def _zonen_text(self, hf: float) -> str:
         """„Zone 3 · 72 % · 1:40“ — die Zone (Einstellungen → Herzfrequenz), der Anteil der
@@ -913,10 +973,10 @@ class Fokus:
                 self._streifen(k, punkte, jetzt_s) for k, punkte in reihen.items()
             ]
         # Die Kacheln zeigen denselben letzten Wert wie die Streifen
-        for k, wert in self.kurven_werte.items():
-            wert.value = letzter_wert(reihen.get(k))
+        for k, kachel in self.kurven_kacheln.items():
+            kachel.wert.value = letzter_wert(reihen.get(k))
         self._kacheln_anwenden(paar is not None)
-        for teil in (self.kurven_platz, self.werte_zeile):
+        for teil in (self.kurven_platz, self.werte_block):
             with contextlib.suppress(Exception):  # vor dem ersten Anzeigen
                 teil.update()
 
@@ -1014,8 +1074,10 @@ def _seit_dem_schritt(ereignisse: Sequence[Any]) -> Sequence[Any]:
 
 
 __all__ = [
+    "KACHELN_ENG_AB",
     "KURVEN_FENSTER_S",
     "Fokus",
+    "Wertekachel",
     "abbrechen_knopf",
     "balken",
     "kurven_einheit",
@@ -1023,5 +1085,4 @@ __all__ = [
     "kurven_reihen",
     "letzter_wert",
     "steuerzeile",
-    "wertekachel",
 ]

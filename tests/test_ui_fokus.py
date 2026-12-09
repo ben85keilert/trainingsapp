@@ -208,6 +208,26 @@ async def test_fokus_chips_hf_und_bildfolge_im_takt(umgebung) -> None:
     rr_chip.on_select(SimpleNamespace(control=rr_chip))
     assert [_texte(k)[0] for k in zeile.controls if k.visible] == ["HF", "RMSSD"]
     rr_chip.on_select(SimpleNamespace(control=rr_chip))
+    # Ab vier Kacheln die enge Form, damit die Zeile nicht umbricht (Ben, 9.12.2026: „in eine
+    # Zeile passen“): kleinere Zahl, die Einheit darunter statt daneben, kurzer Titel — und
+    # die Lage der HF (Bereich, hier „Gurt“) steht unter der Zeile statt in der Kachel
+    hf_kachel, rr_kachel = zeile.controls[0], zeile.controls[1]
+    zahl = next(x for x in _alle(rr_kachel) if isinstance(x, ft.Text) and x.size == 28)
+    lage = next(x for x in _alle(fokus) if isinstance(x, ft.Text) and x.value == "Gurt")
+    assert lage in list(_alle(hf_kachel))
+    for chip in chips[3:5]:  # SDNN, Atemfrequenz
+        chip.on_select(SimpleNamespace(control=chip))
+    eng = [k for k in zeile.controls if k.visible]
+    assert [_texte(k)[0] for k in eng] == ["HF", "RR", "RMSSD", "SDNN", "Atem"]
+    assert zahl.size == 24 and _texte(rr_kachel)[-1] == "ms"
+    assert _texte(hf_kachel)[-1] == "bpm"
+    assert "Gurt" not in _texte(fokus)
+    unter = next(x for x in _alle(fokus) if isinstance(x, ft.Text) and x.value == "HF · Gurt")
+    assert unter.visible and unter not in list(_alle(hf_kachel))
+    for chip in chips[3:5]:
+        chip.on_select(SimpleNamespace(control=chip))
+    assert zahl.size == 28 and _texte(rr_kachel)[-1] == "letzter Schlag"
+    assert _texte(hf_kachel)[-1] == "Gurt" and not unter.visible
     # Die eigene Bildfolge: ein Streifen aus 4 Bildern, im Takt vor und zurück
     streifen = [
         x
@@ -225,7 +245,7 @@ async def test_fokus_chips_hf_und_bildfolge_im_takt(umgebung) -> None:
     assert [_texte(k)[0] for k in zeile.controls if k.visible] == ["RR", "RMSSD"]
     kurve = next(i for i in ebenen.items if _ebene_text(i) == "Kurve")
     kurve.content.on_click(None)
-    assert zeile.visible is False
+    assert not [k for k in zeile.controls if k.visible]
     state.einheit.timer.lauf.abbrechen()
     await _sekunden(state, uhr, gurt, 2)
 

@@ -195,8 +195,59 @@ def wortliste_lesen(datei: Path) -> list[str]:
     return begriffe
 
 
+def _block_texte(wo: str, block: dict[str, Any]) -> list[tuple[str, str]]:
+    """``(Wo, Text)`` der Texte eines Kursblocks: Überschrift, Text, Kurzziel, Antworten mit
+    ihren Hinweisen, Fragen am Lauf, Titel und Beschriftung eines Mediums.
+
+    >>> b = {"id": "t", "art": "test", "titel": "Atmen", "kurzziel": "Langsam.", "fragen": [
+    ...     {"text": "Wie war es?", "antworten": ["leicht", "schwer"]}]}
+    >>> [(w, t) for w, t in _block_texte("K", b) if t]
+    [('K, Block „t“, Titel', 'Atmen'), ('K, Block „t“, Kurzziel', 'Langsam.'), \
+('K, Block „t“, Frage', 'Wie war es?'), ('K, Block „t“, Antwort', 'leicht'), \
+('K, Block „t“, Antwort', 'schwer')]
+    """
+    ort = f"{wo}, Block „{block.get('id') or block.get('art') or '?'}“"
+    texte = [
+        (f"{ort}, Titel", str(block.get("titel") or "")),
+        (f"{ort}, Text", str(block.get("text") or "")),
+        (f"{ort}, Kurzziel", str(block.get("kurzziel") or "")),
+    ]
+
+    def antworten(liste: Any) -> None:
+        for a in liste if isinstance(liste, list) else []:
+            if isinstance(a, dict):
+                texte.append((f"{ort}, Antwort", str(a.get("text") or "")))
+                texte.append((f"{ort}, Hinweis", str(a.get("hinweis") or "")))
+            else:
+                texte.append((f"{ort}, Antwort", str(a or "")))
+
+    antworten(block.get("antworten"))
+    frage = block.get("frage")
+    if isinstance(frage, dict):
+        antworten(frage.get("antworten"))
+    fragen = block.get("fragen")
+    for f in fragen if isinstance(fragen, list) else []:
+        if isinstance(f, dict):
+            texte.append((f"{ort}, Frage", str(f.get("text") or "")))
+            antworten(f.get("antworten"))
+    medien = block.get("medien")
+    for m in [block.get("medium"), *(medien if isinstance(medien, list) else [])]:
+        if isinstance(m, dict):
+            texte.append((f"{ort}, Medium", str(m.get("title") or "")))
+            texte.append((f"{ort}, Medium", str(m.get("text") or "")))
+    return texte
+
+
 def _texte(roh: dict[str, Any]) -> list[tuple[str, str]]:
-    """``(Wo, Text)`` aller Texte eines Pakets, die jemand liest: Kopf, Übungen, Kurse."""
+    """``(Wo, Text)`` aller Texte eines Pakets, die jemand liest: Kopf, Übungen, Kurse — in den
+    Kapiteln auch die Blöcke (seit 9.12.2026; bis dahin sah die Wortliste nur Titel und den
+    alten Kapiteltext, „Normwert“ in einem Block blieb ohne Treffer).
+
+    >>> roh = {"kurse": [{"name": "K", "kapitel": [{"titel": "Eins", "bloecke": [
+    ...     {"id": "b", "art": "text", "text": "Das ist ein Normwert."}]}]}]}
+    >>> [(w, t) for w, t in _texte(roh) if "Normwert" in t]
+    [('Kurs „K“, Kapitel „Eins“, Block „b“, Text', 'Das ist ein Normwert.')]
+    """
     texte: list[tuple[str, str]] = []
     kopf = roh.get("paket") or {}
     if isinstance(kopf, dict):
@@ -225,6 +276,10 @@ def _texte(roh: dict[str, Any]) -> list[tuple[str, str]]:
                 titel = kap.get("titel", kap.get("key", "?"))
                 texte.append((f"{wo}, Kapitel „{titel}“, Titel", str(kap.get("titel") or "")))
                 texte.append((f"{wo}, Kapitel „{titel}“, Text", str(kap.get("text") or "")))
+                bloecke = kap.get("bloecke")
+                for b in bloecke if isinstance(bloecke, list) else []:
+                    if isinstance(b, dict):
+                        texte.extend(_block_texte(f"{wo}, Kapitel „{titel}“", b))
     return texte
 
 

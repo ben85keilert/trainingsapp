@@ -85,6 +85,9 @@ dev = [
     # Nur fürs Werkzeug `trainingsapp-paket uebernehmen` (Export der App zurück ins TOML,
     # Kommentare und Reihenfolge bleiben) — die App liest TOML mit tomllib, schreibt nie.
     "tomlkit>=0.13",
+    # Voller Lauf lokal auf mehreren Kernen: `uv run pytest -n 4` (Ben, 9.12.2026: rund 7 statt
+    # 22 Minuten). Ohne `-n` seriell wie bisher — die CI ruft es so auf.
+    "pytest-xdist>=3.8.0",
 ]
 # flet-cli liefert den `flet`-Befehl, flet-desktop den Desktop-Client für
 # `flet run`. Eigene Gruppe statt Teil von `dev`, weil `ci` die Gruppe `dev`

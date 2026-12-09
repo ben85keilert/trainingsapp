@@ -564,6 +564,10 @@ async def test_zielbereich_zeile_stumm_und_ton_darunter(daten) -> None:
         state.hf_zielton.zuletzt = -1e9
         _knopf(ansicht, "Ton stumm").on_click()  # hebt es auf — der Ton ist gleich wieder da
         assert state.hf_stumm is None
+        # Der Ton kommt mit der nächsten Herzfrequenz des Simulators, nicht mit dem Klick —
+        # erst aufholen lassen wie oben (9.12.2026: mit 8 Workern unter pytest-xdist kam er
+        # sonst zu spät)
+        await _aufholen(lauf)
         await _aufgaben(seite)
         assert len(ton.gespielt) == 2
     finally:

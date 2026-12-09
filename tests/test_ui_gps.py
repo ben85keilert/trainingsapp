@@ -79,11 +79,13 @@ async def test_kein_test_waehrend_eines_trainings(state) -> None:
 
 
 async def test_akkutest_laeuft_durch_und_berichtet(state) -> None:
-    quelle = GpsSimulator(beschleunigung=2000, rauschen_m=2.0)
+    # 200-fach: 5 ms echte Zeit je Ortung im Takt 1 s. Bei 2000-fach waren es 0,5 ms, unter
+    # Last (9.12.2026, 8 Worker unter pytest-xdist) kamen statt ~120 nur 20 Ortungen an
+    quelle = GpsSimulator(beschleunigung=200, rauschen_m=2.0)
     state.ble_transport = Transport(quelle)
     lauf = GpsTestLauf(state, quelle, "akku", [(1.0, 120.0), (10.0, 120.0), (None, 120.0)])
     lauf.starten()
-    await lauf._aufgabe  # ≈ 0,2 s echte Zeit
+    await lauf._aufgabe  # ≈ 2 s echte Zeit
     assert lauf.fertig and lauf.von_selbst_fertig
     assert [ph.name for ph in lauf.phasen] == ["GPS 1 s", "GPS 10 s", "ohne GPS"]
     assert len(lauf.phasen[0].punkte) > 3 * len(lauf.phasen[1].punkte) > 0

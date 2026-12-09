@@ -30,7 +30,7 @@ uv sync --extra desktop                # Entwicklungsumgebung (desktop = bleak f
 
 uv run flet run src/trainingsapp/ui/app.py    # Desktop-Vorschau der Oberfläche
 uv run flet run --android src/trainingsapp/ui/app.py   # Vorschau auf dem Handy (Flet-App aus dem Play Store, gleiches WLAN, QR-Code)
-uv run pytest                                  # alle Tests
+uv run pytest -n 4                             # alle Tests, auf 4 Kernen (~7 statt ~22 min)
 uv run pytest tests/test_messlauf.py           # eine Datei
 uv run pytest tests/test_messlauf.py::test_name -q   # ein einzelner Test
 uv run pytest --doctest-modules src/trainingsapp/core src/trainingsapp/devices   # Doctests (laufen in CI)
@@ -51,7 +51,11 @@ uv run python scripts/pruefe_flet_beispiele.py   # Flet-Skripte des Lernpfads oh
 - **Nach einem Push nach hrv-core auch dort nachsehen** (`gh run list -R ben85keilert/hrv-core`)
   bis grün (Ben, 10.11.2026): Die App nimmt hrv-core über `hrv-core.ref`, darum fällt Rotes
   dort hier nie auf — die CI von hrv-core war vom 5. bis 10.11. wegen eines Doctests rot.
-- **Voller Lauf lokal** (`uv run pytest`): vor einem Release-Tag und nach breiten Änderungen —
+- **Voller Lauf lokal** (`uv run pytest -n 4`, pytest-xdist; Ben 9.12.2026: rund 7 statt 22
+  Minuten; ohne `-n` seriell wie in der CI). Mit `-n auto` (8 Kerne) ist er kaum schneller und
+  lässt dem Rechner nichts übrig. Unter Last wackelten drei Tests mit Uhr, die sind seitdem
+  robust; scheitert ein Test nur parallel, zuerst allein laufen lassen: vor einem Release-Tag
+  und nach breiten Änderungen —
   Migrationen, Modelle in `core/`, Routing und App-Hülle, Flet-Version, `hrv-core.ref`.
 - Tests ersetzen weder die Durchsicht sicherheitsrelevanter Änderungen vor einem Release noch
   die Gerätetests (`docs/offene_fragen.md`, Abschnitt 2).

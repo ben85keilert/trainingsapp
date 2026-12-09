@@ -887,16 +887,22 @@ async def test_live_notiz_eingefroren_und_jetzt(daten) -> None:
     while lauf.aufnahme_dauer_s() < 30:
         await asyncio.sleep(0.01)
 
+    # Die Notiz friert die Live-Achse ein (`lauf.jetzt_s`, umgerechnet auf die Wanduhr der
+    # Aufnahme), nicht die Zeit des letzten Schlags (`aufnahme_dauer_s`) — die hinkt unter
+    # Last hinterher (9.12.2026: mit 8 Workern unter pytest-xdist 2,8 s, über der Toleranz von
+    # 2 s). Darum dieselbe Uhr wie die Notiz, vor und nach dem Tipp abgelesen
+    versatz = lauf.notiz_zeitbezug().wand_versatz or 0.0
+    vor_dem_tipp = lauf.jetzt_s() - versatz
     _knopf(ansicht, "Notiz").on_click()
+    eingefroren_bei = lauf.jetzt_s() - versatz
     assert "eingefroren" in _baum_texte(ansicht)
-    eingefroren_bei = lauf.aufnahme_dauer_s()
     while lauf.aufnahme_dauer_s() < eingefroren_bei + 20:
         await asyncio.sleep(0.01)
     feld.value = "Liegestütz"
     feld.on_submit(None)
     _, e = lauf.aufnahme.ereignisse
     # Der Zeitpunkt ist der von „+ Notiz", nicht der des Speicherns
-    assert e["t_wall_s"] == pytest.approx(eingefroren_bei, abs=2.0)
+    assert vor_dem_tipp - 0.01 <= e["t_wall_s"] <= eingefroren_bei + 0.01
 
     # Zweite Notiz: mitlaufen lassen, dann „Jetzt"
     _knopf(ansicht, "Notiz").on_click()

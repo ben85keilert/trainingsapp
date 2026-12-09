@@ -10,8 +10,11 @@ damit Bauen und Anwenden dasselbe Bild zeigen:
   (`components/videospieler.py`) bringt Zeitleiste und Vollbild mit, ✕ macht die Karte wieder
   zum Bild. Er entsteht erst mit dem Tipp — bis dahin ist die Karte ein Bild.
 - **Bild**: steht **ganz** im Kapitel, hochkant wie quer — die Fläche nimmt sein Format an
-  (`core.titelbild.bildformat`, Ben 7.12.2026); nur ein gesetzter Ausschnitt beschneidet es
-  (4:3). Der Tipp öffnet es groß mit Zoom (``…/paketmedium/…``).
+  (`core.titelbild.bildformat`, Ben 7.12.2026) und die volle Breite, höchstens aber die Höhe,
+  die auf den Bildschirm passt (`core.titelbild.bild_hoechstbreite`, Ben 9.12.2026); nur ein
+  gesetzter Ausschnitt beschneidet es (4:3). Groß mit Zoom (``…/paketmedium/…``) öffnet es
+  erst der **Doppeltipp** — ein einzelner Tipp tut nichts, wer durch das Kapitel wischt,
+  landet nicht in der großen Ansicht.
 - **Ton**: eine schmale Karte mit ▶, Regler und Zeit (`components/tonspieler.py`).
 - **PDF, Link, Link auf ein Video**: die Titelkarte; der Tipp tut, was die Zeile tat
   (`components/medienliste.oeffner`).
@@ -329,6 +332,43 @@ def _breite(page: Any, einzug: float) -> float:
     return max(200.0, min(breite or BREITE, 640.0) - einzug)
 
 
+def bild_am_bildschirm(
+    page: Any, halter: ft.Control, medium: Media, format_: float, gross: Callable[..., Any] | None
+) -> ft.Control:
+    """Die Fläche eines **Bildes**, an den Bildschirm angepasst (Ben, 9.12.2026: „in voller
+    Breite/Höhe dargestellt … angepasst an den Screen des Telefons … wer sie größer will, muss
+    doppelklicken“):
+
+    - Sie nimmt die volle Breite — wäre sie dabei höher als der Platz auf dem Bildschirm, gibt
+      die Höhe das Maß vor und sie steht schmaler in der Mitte. Das rechnet das Layout: ein
+      Rahmen mit der höchsten Breite (`core.titelbild.bild_hoechstbreite`) um die Fläche, die
+      ihr Format selbst hält; wo weniger Platz ist, gilt der Platz. Die Breite der Seite
+      braucht es dafür nicht (sie ist beim Aufbau nicht verlässlich), nur ihre Höhe — fehlt
+      die, bleibt es bei der vollen Breite.
+    - Der **Doppeltipp** (am Rechner der Doppelklick) öffnet es groß; ein einzelner Tipp tut
+      nichts."""
+    oben: ft.Control = halter
+    if gross is not None:
+        oben = ft.GestureDetector(
+            content=halter,
+            on_double_tap=gross,
+            mouse_cursor=ft.MouseCursor.ZOOM_IN,
+            tooltip="Doppeltipp: groß ansehen",
+            data=("medienkarte_doppeltipp", medium.uri),
+        )
+    hoehe = 0.0
+    with contextlib.suppress(Exception):
+        hoehe = float(page.height or 0)
+    breite = tb.bild_hoechstbreite(format_, hoehe)
+    if breite is None:
+        return oben
+    return ft.Container(
+        alignment=ft.Alignment.CENTER,
+        content=ft.Container(width=breite, content=oben),
+        data=("medienkarte_rahmen", medium.uri),
+    )
+
+
 def anhalten(state: Any) -> None:
     """Hält an, was gerade in einer Medienkarte spielt (vor dem Start eines anderen)."""
     aktiv = getattr(state, "medienkarte_aktiv", None)
@@ -501,15 +541,17 @@ def medienkarte(
         mit_knopf=False,
         ecke="" if ist_paketmedium(medium) else satz.split(" · ")[-1],
     )
+    if tipp is None:
+        halter.opacity = 0.6
+    if ist_bild(medium) and pfad is not None:
+        # ein Bild steht ganz da: Die Fläche nimmt sein Format an, hochkant wie quer, und passt
+        # auf den Bildschirm; groß öffnet es erst der Doppeltipp
+        halter.aspect_ratio = bildformat_von(titelbild_pfad(state, medium), medium)[0]
+        return karte(bild_am_bildschirm(page, halter, medium, halter.aspect_ratio, tipp))
     if tipp is not None:
         halter.on_click = tipp
         halter.ink = True
-    else:
-        halter.opacity = 0.6
-    if ist_bild(medium) and pfad is not None:
-        # ein Bild steht ganz da: Die Fläche nimmt sein Format an, hochkant wie quer
-        halter.aspect_ratio = bildformat_von(titelbild_pfad(state, medium), medium)[0]
-    elif not (ist_paketmedium(medium) and medium.kind == MediaKind.VIDEO):
+    if not (ist_paketmedium(medium) and medium.kind == MediaKind.VIDEO):
         # PDF, Link: eine flachere Titelkarte — sie zeigt nur Schrift
         halter.aspect_ratio = FLACH if titelbild_pfad(state, medium) is None else FORMAT
     if pfad is None and ist_paketmedium(medium):
@@ -519,6 +561,7 @@ def medienkarte(
 
 __all__ = [
     "anhalten",
+    "bild_am_bildschirm",
     "bildformat_von",
     "eckdaten_von",
     "flaeche",

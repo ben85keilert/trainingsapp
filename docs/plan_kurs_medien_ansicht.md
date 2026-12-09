@@ -13,7 +13,8 @@ erkennen, was Audio-Video-Bild ist. … Mache weitere Vorschläge, wie man Kursg
 Starten.“
 
 **Stand: gebaut in Version 0.3.105 (27.11.2026) — was gilt, steht in §10.** Bens Antworten in §9.
-Ein **Bild** steht seit dem 7.12.2026 ganz in der Karte, hochkant wie quer (§14).
+Ein **Bild** steht seit dem 7.12.2026 ganz in der Karte, hochkant wie quer (§14); seit dem
+9.12.2026 passt es auch in der Höhe auf den Bildschirm, und groß öffnet es der Doppeltipp (§15).
 
 Gesucht im Katalog: `frontbild`, `titelbild`, `vorschaubild`, `thumbnail`, `medienvorschau`,
 `eingebettet` — kein Treffer zur Sache (nur P44, P175 am Wort). Gelesen: P225, P227, P229,
@@ -246,7 +247,7 @@ ist gut.“
   oben links, Dauer unten rechts. Ein Tipp setzt den Spieler in die Karte
   (`components/videospieler.py`, mit Zeitleiste und Vollbild), ✕ macht sie wieder zum Bild.
   **Es spielt immer nur eines** (`AppState.medienkarte_aktiv`).
-- Bild: im Kapitel (4:3, beschnitten — **seit 7.12.2026 ganz, in seinem Format, §14**), Tipp öffnet groß. Ton: schmale Karte mit ▶ und Regler;
+- Bild: im Kapitel (4:3, beschnitten — **seit 7.12.2026 ganz, in seinem Format, §14**), Tipp öffnet groß (**seit 9.12.2026 der Doppeltipp, §15**). Ton: schmale Karte mit ▶ und Regler;
   sie hält an, wenn sie aus dem Bild geht. PDF und Link: flache Titelkarte, der Tipp tut, was
   die Zeile tat (`medienliste.oeffner`). Fehlt die Datei, steht das da.
 - **K0 entfiel:** Ein Spieler in einer scrollenden Ansicht läuft schon in „Verkleinern“ und im
@@ -463,7 +464,7 @@ von beiden nur die Mitte.
   bleibt, wo eine gesetzt ist. Die Miniatur der Editor-Zeile füllt weiter (16:9). Videos, PDF
   und Links sind unverändert.
 - **Der Tipp öffnet das Bild weiter groß** (Zoom) — er kostet nichts und hilft bei Bildern
-  mit kleiner Schrift.
+  mit kleiner Schrift. **Seit 9.12.2026 der Doppeltipp (§15).**
 - Die **Vorschau im Blatt „Titelbild“** hat bei einem Bild das Format der Karte (höchstens
   quadratisch, damit das Blatt bedienbar bleibt); mit Ausschnitt 4:3 statt bisher 16:9 — sie
   zeigte bei Bildern einen anderen Ausschnitt als die Karte.
@@ -471,3 +472,48 @@ von beiden nur die Mitte.
   unlesbar, Miniatur, Video; Vorschau im Blatt); Web-Foto der Kapitel 1–4 von „Erste
   Schritte“ bei 412 px — Streifen (864 × 152) und Blätter (864 × 1066) stehen ganz da.
   **Nicht am Gerät gesehen**; ein Bild jenseits von 1:2 nur im Test, nicht auf einem Foto.
+
+## 15. Ein Bild passt auf den Bildschirm; groß erst mit Doppeltipp (Ben, 9.12.2026)
+
+„Passe die Bilder für die Kurse in der App an. Wenn möglich sollen die Bilder als Ganzes
+dargestellt werden, und wer sie größer will, muss doppelklicken. … In den Kursen sollen die
+Bilder in voller Breite/Höhe dargestellt werden, angepasst an den Screen des Telefons.“
+
+Gesucht im Katalog (`grep -n "^| P" docs/offene_fragen.md | grep -i "doppeltipp\|doppelklick\|
+bildschirmhöhe\|ganzes bild"`): kein Treffer zur Sache. Gelesen: §14, `components/medienkarte.py`,
+`core/titelbild.py`, `components/medienliste.oeffner`; Flets Dart-Seite zu Breite, Höhe und
+Seitenverhältnis (`flet-1.0.5/lib/src/controls/base_controls.dart`: `SizedBox` innen,
+`AspectRatio` außen) und zum Doppeltipp (`gesture_detector.dart`).
+
+- **Befund** (Web-Foto 412 × 860, Stand §14): Die Fläche nahm die volle Breite und das Format
+  des Bildes — ein hohes Bild (1:2: 380 × 760) war damit höher als der Platz zwischen
+  Titelleiste und „Weiter“ (rund 730), im breiten Fenster jedes Hochkantbild (864 × 1066 bei
+  1000 px Breite: 968 × 1194). Ein einzelner Tipp öffnete die große Ansicht — auch der, der
+  beim Lesen nur das Kapitel anfassen wollte.
+- **Angepasst an den Bildschirm** (`core.titelbild.bild_hoechstbreite`,
+  `medienkarte.bild_am_bildschirm`): Ein Bild nimmt die volle Breite; wäre es dabei höher als
+  die Höhe der Seite ohne `BILD_DRUMHERUM` (200: Titelleiste, „Weiter“, Leisten des Geräts,
+  Luft), gibt die Höhe das Maß vor und die Fläche steht schmaler in der Mitte — nie niedriger
+  als `BILD_MINDESTHOEHE` (200). Das Layout rechnet: ein Rahmen mit der höchsten Breite
+  (Höhe × Format) um die Fläche, die ihr Format selbst hält; wo weniger Platz ist, gilt der
+  Platz. Die Breite der Seite braucht es dafür nicht. Kennt die App die Höhe der Seite nicht,
+  bleibt es bei der vollen Breite (§14). Die Grenzen 1:2 bis 8:1 aus §14 gelten weiter.
+- **Die Höhe wird beim Aufbau gelesen**, nicht beim Drehen oder Ziehen des Fensters — das
+  Kapitel steht am Handy hochkant (`ui/ausrichtung.py`); am Rechner stimmt es nach dem
+  nächsten Öffnen des Kapitels.
+- **Groß öffnet der Doppeltipp** (am Rechner der Doppelklick; `ft.GestureDetector` um die
+  Fläche): Ein einzelner Tipp auf ein Bild tut nichts. Gilt für jedes Bild in der Karte, auch
+  mit gesetztem Ausschnitt — eine Geste für alle. Den Hinweis „Doppeltipp: groß ansehen“ zeigt
+  der Tooltip (Zeiger darüber, am Handy langes Drücken); auf dem Bild steht nichts. Video, Ton,
+  PDF und Link: unverändert der einfache Tipp.
+- **„Gesehen“** hakt bei einem Bild weiter erst ab, wenn es groß offen ist (`beim_oeffnen`) —
+  also jetzt mit dem Doppeltipp. Offen, ob ein Bild, das ganz im Lauf steht, schon so als
+  gesehen gelten soll (nicht geändert).
+- Geprüft: `tests/test_ui_medienkarte.py` (Doppeltipp öffnet und meldet, kein Tipp an der
+  Fläche, Link behält den Tipp; Rahmen bei bekannter Höhe für sehr hoch, hoch, Streifen,
+  niedriges Fenster; ohne Höhe kein Rahmen; Video ohne Rahmen), Doctest
+  `core.titelbild.bild_hoechstbreite`. Web-Fotos „Erste Schritte“, Kapitel 2: 412 × 860 (Tipp
+  tut nichts, Doppelklick öffnet groß), 412 × 600 (das Blatt 864 × 1066 steht 324 × 400 mittig,
+  ganz zwischen Titelleiste und „Weiter“), 1000 × 700 (Streifen in voller Breite, das Blatt
+  405 × 500 mittig). **Nicht am Gerät gesehen** (T169): Doppeltipp mit dem Finger, auch mitten
+  im Wischen; ob `BILD_DRUMHERUM` zu den Leisten des Geräts passt.

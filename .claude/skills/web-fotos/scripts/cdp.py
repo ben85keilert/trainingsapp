@@ -8,6 +8,7 @@ Aufruf: ``python cdp.py <cdp-port> <befehl> [werte] [<befehl> …]`` — mehrere
                       sonst die alte Sitzung wieder auf).
 - ``klick <x> <y>``   Mauszeiger hin, drücken, loslassen, Zeiger an den Rand (kein Hover).
 - ``lang <x> <y>``    gedrückt halten (0,9 s).
+- ``doppelklick <x> <y>``  zweimal kurz hintereinander (ein Bild im Kurs groß öffnen).
 - ``ziehen <x1> <y1> <x2> <y2>``
 - ``rollen <dy>``     Mausrad in der Bildmitte; ``rollen_bei <dy> <y>`` an der Höhe y.
 - ``tippen <text>``   Text ins Feld mit Fokus (vorher anklicken).
@@ -60,6 +61,15 @@ async def main(port: str, args: list[str]) -> None:
             await maus("mouseMoved", 2, 2)
             await asyncio.sleep(1.5)
 
+        async def doppelt(x: int, y: int) -> None:
+            await maus("mouseMoved", x, y)
+            for zahl in (1, 2):  # Flutter nimmt zwei Tipps im Abstand von 40 bis 300 ms
+                await maus("mousePressed", x, y, button="left", buttons=1, clickCount=zahl)
+                await maus("mouseReleased", x, y, button="left", buttons=0, clickCount=zahl)
+                await asyncio.sleep(0.12)
+            await maus("mouseMoved", 2, 2)
+            await asyncio.sleep(1.5)
+
         i = 0
         while i < len(args):
             was = args[i]
@@ -78,6 +88,9 @@ async def main(port: str, args: list[str]) -> None:
                 i += 2
             elif was in ("klick", "lang"):
                 await druecken(int(args[i + 1]), int(args[i + 2]), 0.9 if was == "lang" else 0.0)
+                i += 3
+            elif was == "doppelklick":
+                await doppelt(int(args[i + 1]), int(args[i + 2]))
                 i += 3
             elif was == "ziehen":
                 x1, y1, x2, y2 = (int(v) for v in args[i + 1 : i + 5])

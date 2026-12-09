@@ -34,6 +34,12 @@ BILD_FORMAT: Final = 4 / 3
 #: bleibt antippbar). Darüber hinaus steht es mit Rand in der Fläche, weiter ganz
 BILD_HOCH: Final = 1 / 2
 BILD_FLACH: Final = 8.0
+#: Was im Kapitel über und unter einem Bild auf dem Bildschirm steht — Titelleiste, die
+#: Knopfzeile „Weiter“, die Leisten des Geräts und etwas Luft. So viel bleibt frei, wenn ein
+#: Bild in der Höhe an den Bildschirm angepasst wird (`bild_hoechstbreite`)
+BILD_DRUMHERUM: Final = 200.0
+#: … und so hoch darf es immer werden, auch in einem niedrigen Fenster
+BILD_MINDESTHOEHE: Final = 200.0
 
 #: Das Wort für die Art eines Stücks — auf dem Etikett der Karte in Großbuchstaben
 WORTE: Final[dict[MediaKind, str]] = {
@@ -188,12 +194,34 @@ def bildformat(masse: tuple[int, int] | None, lage: object = None) -> tuple[floa
     return min(max(masse[0] / masse[1], BILD_HOCH), BILD_FLACH), True
 
 
+def bild_hoechstbreite(format_: float, bildschirmhoehe: float | None) -> float | None:
+    """Wie breit die Fläche eines Bildes höchstens wird, damit es **ganz auf den Bildschirm
+    passt** (Ben, 9.12.2026: „in voller Breite/Höhe dargestellt … angepasst an den Screen des
+    Telefons“): Ein Bild nimmt die volle Breite — es sei denn, es würde dabei höher als der
+    Platz zwischen Titelleiste und Knopfzeile (`BILD_DRUMHERUM`); dann gibt die Höhe das Maß
+    vor und die Fläche wird schmaler. ``format_``: Breite : Höhe der Fläche (`bildformat`).
+    ``None``: Die Höhe des Bildschirms ist nicht bekannt — das Bild nimmt die volle Breite.
+
+    >>> bild_hoechstbreite(0.5, 860), bild_hoechstbreite(864 / 1486, 860) > 380
+    (330.0, True)
+    >>> bild_hoechstbreite(4.0, 860), bild_hoechstbreite(0.5, 300)  # flach; niedriges Fenster
+    (2640.0, 100.0)
+    >>> bild_hoechstbreite(0.5, None), bild_hoechstbreite(0.5, 0), bild_hoechstbreite(0, 860)
+    (None, None, None)
+    """
+    if not bildschirmhoehe or bildschirmhoehe <= 0 or format_ <= 0:
+        return None
+    return max(BILD_MINDESTHOEHE, bildschirmhoehe - BILD_DRUMHERUM) * format_
+
+
 __all__ = [
     "AUTO",
     "BILD",
+    "BILD_DRUMHERUM",
     "BILD_FLACH",
     "BILD_FORMAT",
     "BILD_HOCH",
+    "BILD_MINDESTHOEHE",
     "NUR_TEXT",
     "TEXT",
     "WORTE",
@@ -201,6 +229,7 @@ __all__ = [
     "art_wort",
     "aufschrift",
     "auto_name",
+    "bild_hoechstbreite",
     "bildformat",
     "dauer_kurz",
     "eckdaten",

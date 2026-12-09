@@ -27,7 +27,7 @@ Alle Skripte liegen in `.claude/skills/web-fotos/scripts/`. Arbeitsordner ist ei
    Halte-Verbindung nicht da — nicht fotografieren, neu starten.
 3. **Fotografieren und klicken** — mehrere Befehle in einem Aufruf:
    `uv run python .claude/skills/web-fotos/scripts/cdp.py <cdp-port> klick 360 810 foto $W/1.png`
-   Befehle: `nav`, `frisch`, `klick`, `lang`, `ziehen`, `rollen`, `rollen_bei`, `tippen`,
+   Befehle: `nav`, `frisch`, `klick`, `doppelklick`, `lang`, `ziehen`, `rollen`, `rollen_bei`, `tippen`,
    `warten`, `foto`, `foto_still`, `js` (Kopf von `cdp.py`). **Das Foto mit Read ansehen**, dann erst den
    nächsten Klick setzen: Fotokoordinaten sind Klickkoordinaten, und sie verschieben sich mit
    jedem Layout. **Immer mit `timeout 100` davor** (`timeout 100 uv run python …/cdp.py …`):

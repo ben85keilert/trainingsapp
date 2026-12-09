@@ -332,7 +332,9 @@ def test_bild_steht_ganz_in_der_karte_hochkant_wie_quer(page, state) -> None:
         flaeche = teil(karte, "medienkarte_bild")
         assert flaeche.image.fit == ft.BoxFit.CONTAIN and flaeche.scale is None
         assert "BILD" not in texte(karte)
-        assert halter.on_click is not None  # der Tipp öffnet es weiter groß
+        # ein einzelner Tipp tut nichts — groß öffnet erst der Doppeltipp (Ben, 9.12.2026)
+        assert halter.on_click is None
+        assert teil(karte, "medienkarte_doppeltipp").on_double_tap is not None
 
     # ein gesetzter Ausschnitt gilt wie bisher: 4:3, das Bild füllt die Fläche
     schnitt = bilddatei(state, "e", 600, 800, titelbild_lage=(2.0, 0.0, -1.0))
@@ -355,6 +357,87 @@ def test_bild_steht_ganz_in_der_karte_hochkant_wie_quer(page, state) -> None:
     karte = mk.medienkarte(page, state, film)
     assert teil(karte, "medienkarte_halter").aspect_ratio == 16 / 9
     assert teil(karte, "medienkarte_bild").image.fit == ft.BoxFit.COVER
+
+
+def rahmen_in(karte) -> list:
+    """Die Rahmen, die ein Bild in der Höhe an den Bildschirm anpassen."""
+    return [
+        x
+        for x in alle(karte)
+        if isinstance(getattr(x, "data", None), tuple) and x.data[0] == "medienkarte_rahmen"
+    ]
+
+
+def test_bild_oeffnet_erst_der_doppeltipp_gross(page, state) -> None:
+    """Ben, 9.12.2026: „wer sie größer will, muss doppelklicken“ — der Doppeltipp geht in die
+    große Ansicht und meldet „geöffnet“; die Fläche selbst hat keinen Tipp mehr. PDF und Link
+    öffnet weiter der einfache Tipp."""
+    import asyncio
+
+    gesehen: list[int] = []
+    bild = bilddatei(state, "a", 800, 600, title="Reiter")
+    karte = mk.medienkarte(page, state, bild, beim_oeffnen=lambda: gesehen.append(1))
+    halter = teil(karte, "medienkarte_halter")
+    assert halter.on_click is None and not halter.ink
+    fang = teil(karte, "medienkarte_doppeltipp")
+    assert fang.content is halter and "Doppeltipp" in fang.tooltip
+    asyncio.run(fang.on_double_tap(None))
+    assert gesehen == [1] and page.route.startswith("/kurse/k/c/paketmedium/")
+
+    # auch mit gesetztem Ausschnitt: eine Geste für jedes Bild
+    schnitt = bilddatei(state, "b", 600, 800, titelbild_lage=(2.0, 0.0, -1.0))
+    karte = mk.medienkarte(page, state, schnitt)
+    assert teil(karte, "medienkarte_halter").on_click is None
+    assert teil(karte, "medienkarte_doppeltipp").on_double_tap is not None
+
+    link = Media(uri="https://example.org/seite", title="Übersicht")
+    karte = mk.medienkarte(page, state, link)
+    assert teil(karte, "medienkarte_halter").on_click is not None
+    assert not [x for x in alle(karte) if isinstance(x, ft.GestureDetector)]
+
+
+def test_bild_passt_in_der_hoehe_auf_den_bildschirm(page, state) -> None:
+    """Ben, 9.12.2026: „in voller Breite/Höhe dargestellt … angepasst an den Screen des
+    Telefons“ — um die Fläche steht ein Rahmen mit der Breite, bei der das Bild gerade noch
+    ganz auf den Bildschirm passt; ist weniger Platz, gilt der Platz (volle Breite). Die Fläche
+    hält ihr Format selbst, das Bild steht mittig."""
+    from trainingsapp.core import titelbild as tb
+
+    page.height = 860
+    platz = 860 - tb.BILD_DRUMHERUM
+    for zeichen, (breite, hoehe), erwartet in (
+        ("a", (824, 2136), platz * 0.5),  # sehr hoch: schmaler als die Seite (412)
+        ("b", (864, 1486), platz * 864 / 1486),  # hoch: mehr als die Seite hergibt — volle Breite
+        ("c", (824, 180), platz * 824 / 180),  # ein Streifen: volle Breite
+    ):
+        karte = mk.medienkarte(page, state, bilddatei(state, zeichen, breite, hoehe))
+        rahmen = teil(karte, "medienkarte_rahmen")
+        assert rahmen.alignment == ft.Alignment.CENTER and rahmen.width is None
+        assert rahmen.content.width == pytest.approx(erwartet)
+        assert rahmen.content.height is None  # die Höhe folgt aus Breite und Format
+        halter = teil(rahmen, "medienkarte_halter")
+        assert halter.width is None and halter.height is None
+    assert teil(karte, "medienkarte_halter").aspect_ratio == pytest.approx(824 / 180)
+
+    # ein niedriges Fenster: nie niedriger als die Mindesthöhe
+    page.height = 300
+    karte = mk.medienkarte(page, state, bilddatei(state, "d", 600, 1200))
+    assert teil(karte, "medienkarte_rahmen").content.width == pytest.approx(
+        tb.BILD_MINDESTHOEHE * 0.5
+    )
+
+    # die Höhe der Seite ist nicht bekannt: kein Rahmen — volle Breite wie bisher
+    for unbekannt in (None, 0):
+        page.height = unbekannt
+        bild = bilddatei(state, "e", 600, 1200)
+        karte = mk.medienkarte(page, state, bild)
+        assert not rahmen_in(karte)
+        assert teil(karte, "medienkarte_halter").aspect_ratio == pytest.approx(0.5)
+
+    # Video, PDF und Link bekommen keinen Rahmen
+    page.height = 860
+    film = datei(state, "0", "mp4", MediaKind.VIDEO)
+    assert not rahmen_in(mk.medienkarte(page, state, film))
 
 
 def test_titelbild_blatt_zeigt_ein_bild_im_format_der_karte(page, state) -> None:

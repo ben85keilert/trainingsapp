@@ -235,5 +235,5 @@ def test_der_plan_behaelt_seinen_block(page, state) -> None:
     ansicht = plan_view(page, state, geladen)
     assert _bereiche(ansicht) == [] and ansicht.appbar.title.value == "Beine"
     texte = _texte(ansicht)
-    # Im Block steht „Heute geleistet“ weiter über „Eintragen“
-    assert texte.index("Heute noch nichts eingetragen") < texte.index("EINTRAGEN")
+    # Auch im Block steht „Heute geleistet“ unter „Eintragen“ (Ben, 14.12.2026)
+    assert texte.index("EINTRAGEN") < texte.index("Heute noch nichts eingetragen")

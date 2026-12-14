@@ -2,14 +2,9 @@
 
 Jede Übung ist ein Block mit beschrifteten Knöpfen; die Zeile selbst reagiert
 nicht auf Tippen, das war auf dem Handy zu unsicher. Von oben nach unten
-(Ben, 14.10.2026: „Betone das Geleistete oben mehr … trenne die geleistete
-Anzeige und die Eingabemöglichkeiten besser ab“):
+(„Heute geleistet“ stand bis 14.12.2026 als Erstes im Block — Ben, 14.10.2026: „Betone das
+Geleistete oben mehr“; seitdem **unten**, wie in der Einzelübung, siehe letzter Punkt):
 
-- **Heute geleistet** — eine eigene Fläche, je Parameter groß der Wert
-  (gebündelt wie in der Tagesansicht, je Ausprägung eine Gruppe), darunter die
-  Notizen. Antippen (oder „Bearbeiten“) zeigt **alle** Einträge der Übung von
-  heute in einem Blatt von unten: Werte und Notizen auf einmal korrigieren, einzeln
-  löschen (`views/leistungen.py`, Ben 17.10.2026; Blatt statt Seite 18.10.).
 - die Knöpfe „Gemacht“ (abhaken) und, wenn ein Ziel gesetzt ist, „Wie geplant“.
   Ohne Parameter bleibt es dabei — nur abhaken.
 - Einstellungen und Werte sehen verschieden aus (Ben, 21.10.2026, Skizze C1 in
@@ -45,6 +40,13 @@ Anzeige und die Eingabemöglichkeiten besser ab“):
 
 Das frühere „Mehr …“ (volles Formular) ist darin aufgegangen (Ben, 14.10.2026):
 Notiz → „Notiz“, Ja/Nein und Freitext → herholen, Korrigieren → Tafel.
+
+Als Letztes im Block steht **Heute geleistet** (Ben, 14.12.2026: „gemachte Leistungen der Übung
+werden ohne Plan unten angezeigt, mit Plan oben. Vereinheitliche das, die Leistungen sollen
+unten angezeigt sein“) — eine eigene Fläche, je Eintrag eine Zeile, der jüngste zuerst, darunter
+die Notizen. Antippen (oder „Bearbeiten“) zeigt **alle** Einträge der Übung von heute in einem
+Blatt von unten: Werte und Notizen auf einmal korrigieren, einzeln löschen
+(`views/leistungen.py`, Ben 17.10.2026; Blatt statt Seite 18.10.).
 
 Bearbeiten (Stift in der Leiste): einstellen, entfernen, hinzufügen,
 umbenennen, löschen — und umordnen: am Griff ziehen oder mit den Pfeilen um
@@ -2534,7 +2536,6 @@ def plan_view(
             ]
             if varianten_an(item):
                 knoepfe.append(etikett_knopf(item, st))
-            inhalt.append(geleistet_tafel(uebung, item, st))
             # Ganz rechts in der Zeile von Gemacht · Notiz · Variante: ob ▶ in den Fokus wechselt
             # (Ben, 8.11.2026 — derselbe Schalter wie in den Einstellungen, P145)
             rechts = [fokus_schalter()] if t.uhr.zeile is not None else []
@@ -2550,6 +2551,10 @@ def plan_view(
             )
             oben = [z for z in (t.uhr.zeile, t.zaehl) if z is not None]
             inhalt.extend(eingabe_bereich(item, uebung, st, oben))
+            # „Heute geleistet“ unter der Eingabe, wie in der Einzelübung (Ben, 14.12.2026:
+            # „Vereinheitliche das, die Leistungen sollen unten angezeigt sein“) — die Eingabe
+            # bleibt stehen, während man Satz um Satz sammelt
+            inhalt.append(geleistet_tafel(uebung, item, st))
 
         return ft.Container(
             padding=ft.Padding.only(left=14, right=10, top=12, bottom=12),

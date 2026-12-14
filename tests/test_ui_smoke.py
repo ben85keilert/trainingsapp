@@ -703,7 +703,7 @@ def _block(ansicht, name: str):
     return next(b for b in liste.controls if name in _texte(b))
 
 
-def test_planblock_geleistet_oben_zahlentastatur_und_saetze(page, beinachse) -> None:
+def test_planblock_geleistet_unten_zahlentastatur_und_saetze(page, beinachse) -> None:
     """Eine Karte „Eintragen“, je Menge eine Zeile (P70 = E2),
     nur Zahlenfelder, Sätze × Wert; die Skala steht in der Ausführung (P71)."""
     from trainingsapp.ui.views.plan import plan_view
@@ -711,7 +711,8 @@ def test_planblock_geleistet_oben_zahlentastatur_und_saetze(page, beinachse) -> 
     state, plan, _item, u = beinachse
     block = _block(plan_view(page, state, plan), "Beinachsentraining")
     texte = _texte(block)
-    assert "Heute noch nichts eingetragen" in texte and "EINTRAGEN" in texte
+    # „Heute geleistet“ steht unter der Eingabe, wie in der Einzelübung (Ben, 14.12.2026)
+    assert texte.index("EINTRAGEN") < texte.index("Heute noch nichts eingetragen")
     assert {"Wdh.", "Haltezeit", "Stabilität", "AUSFÜHRUNG"} <= set(texte)
     felder = [c for c in _alle(block) if isinstance(c, ft.TextField)]
     assert felder and all(

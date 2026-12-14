@@ -59,6 +59,8 @@ from trainingsapp.core.timer_eintrag import ZEITFELDER
 from trainingsapp.core.uebung_timer import (
     profile_zur_wahl,
     takt_der_uebung,
+    takt_quelle,
+    takt_stand,
     timer_fuer,
     uhr_an,
     zeit_zaehlt_fuer,
@@ -363,6 +365,9 @@ def uhr_teile(
         klein=True,
         uebung=uebung,
         item=item,
+        # Mehrere Abschnitte: Der Knopf zeigt, was der Timer je Abschnitt vorgibt (P245)
+        profil=gesetzt(state, uebung, plan, item),
+        einstellen=lambda: blatt_oeffnen(),
     )
 
     def starten(profil: TimerProfil) -> Callable[[], None]:
@@ -493,40 +498,86 @@ def uhr_teile(
     zeit = (
         "—" if profil.ohne_uhr else "0:00" if profil.ist_stoppuhr else dauer_text(profil.gesamt_s())
     )
+    # Welcher Takt mit dieser Uhr läuft, steht unter der Zeile (Ben, 14.12.2026, P245: „Es
+    # muss ersichtlich sein, wie der Takt eingestellt ist“) — nichts, wenn keiner im Spiel ist
+    vorgabe = takt_der_uebung(uebung, item, plan)
+    stand_takt = takt_stand(
+        profil, state.uhr_takt.get(key), vorgabe, takt_quelle(uebung, item, plan)
+    )
+    takt_sagen = (
+        not stand_takt.still
+        or key in state.uhr_takt
+        or (stand_takt.je_abschnitt and vorgabe is not None)
+    )
     zeile = ft.Container(
         padding=ft.Padding.only(left=6, right=4, top=6, bottom=6),
         border_radius=16,
         bgcolor=ft.Colors.with_opacity(0.08, ft.Colors.ON_SURFACE),
-        content=ft.Row(
-            spacing=4,
-            vertical_alignment=ft.CrossAxisAlignment.CENTER,
-            controls=[
-                ft.Container(content=wahl_knopf, expand=True, alignment=ft.Alignment.CENTER_LEFT),
-                ft.TextButton(
-                    content=ft.Text(zeit, size=20, weight=ft.FontWeight.W_500),
-                    tooltip="Zeit stellen",
-                    style=ft.ButtonStyle(padding=ft.Padding.symmetric(horizontal=4)),
-                    on_click=zeit_stellen,
-                ),
-                takt_wahl,
-                ft.IconButton(
-                    ft.Icons.PLAY_ARROW,
-                    tooltip=(
-                        "Fokus öffnen — ohne Uhr"
-                        if profil.ohne_uhr
-                        else f"{profil.anzeigename} starten"
-                        + (" — im Fokus" if state.fokus_auto() else "")
+        content=_mit_takt_zeile(
+            stand_takt.kurz() if takt_sagen else "",
+            ft.Row(
+                spacing=4,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Container(
+                        content=wahl_knopf, expand=True, alignment=ft.Alignment.CENTER_LEFT
                     ),
-                    icon_size=28,
-                    padding=ft.Padding.all(6),
-                    size_constraints=ft.BoxConstraints(min_width=44, min_height=44),
-                    style=ft.ButtonStyle(bgcolor=ft.Colors.PRIMARY, color=ft.Colors.ON_PRIMARY),
-                    on_click=starten(profil),
-                ),
-            ],
+                    ft.TextButton(
+                        content=ft.Text(zeit, size=20, weight=ft.FontWeight.W_500),
+                        tooltip="Zeit stellen",
+                        style=ft.ButtonStyle(padding=ft.Padding.symmetric(horizontal=4)),
+                        on_click=zeit_stellen,
+                    ),
+                    takt_wahl,
+                    ft.IconButton(
+                        ft.Icons.PLAY_ARROW,
+                        tooltip=(
+                            "Fokus öffnen — ohne Uhr"
+                            if profil.ohne_uhr
+                            else f"{profil.anzeigename} starten"
+                            + (" — im Fokus" if state.fokus_auto() else "")
+                        ),
+                        icon_size=28,
+                        padding=ft.Padding.all(6),
+                        size_constraints=ft.BoxConstraints(min_width=44, min_height=44),
+                        style=ft.ButtonStyle(bgcolor=ft.Colors.PRIMARY, color=ft.Colors.ON_PRIMARY),
+                        on_click=starten(profil),
+                    ),
+                ],
+            ),
         ),
     )
     return UhrTeile(zeile=zeile, starten=starten(profil))
+
+
+#: Kennung der Zeile „Takt: …“ unter der Uhr-Zeile (Tests)
+TAKT_STAND = "uhr:takt_stand"
+
+
+def _mit_takt_zeile(text: str, zeile: ft.Control) -> ft.Control:
+    """Die Uhr-Zeile, darunter klein, welcher Takt gilt (`core.uebung_timer.TaktStand.kurz`) —
+    ohne Text nur die Zeile."""
+    if not text:
+        return zeile
+    return ft.Column(
+        spacing=2,
+        tight=True,
+        horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+        controls=[
+            zeile,
+            ft.Container(
+                padding=ft.Padding.only(left=10, right=6, bottom=2),
+                content=ft.Text(
+                    text,
+                    size=11,
+                    opacity=0.75,
+                    max_lines=2,
+                    overflow=ft.TextOverflow.ELLIPSIS,
+                    data=TAKT_STAND,
+                ),
+            ),
+        ],
+    )
 
 
 def _laufend(
@@ -709,6 +760,7 @@ def _kopie(p: TimerProfil) -> TimerProfil:
 
 
 __all__ = [
+    "TAKT_STAND",
     "UHR_EINSTELLEN",
     "ZAEHLT_ALS_ZEIT",
     "ZAEHLT_HIER",

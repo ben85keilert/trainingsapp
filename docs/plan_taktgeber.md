@@ -23,6 +23,11 @@ die Uhr läuft. Er hängt an drei Orten, die denselben Kern nutzen:
 | **Timer-Abschnitt** (`Abschnitt.takt`) | ein Takt je Abschnitt eines Timer-Profils („3 min Atmen 4-6“, dann Pause ohne Takt) | in diesem Abschnitt; überschreibt die Vorgabe der Übung |
 | **Uhr, für jetzt** (`AppState.uhr_takt`) | der Takt-Knopf neben der Uhr: Vorlage oder eigene Phasen, Tempo mit Regler | diese Sitzung, wie „zählt“ und der Einmal-Timer (P79) |
 
+**Seit 14.12.2026 (P245, §12):** Hat der Timer **mehrere Abschnitte**, gilt je Abschnitt nur
+sein eigener Takt — ein Abschnitt ohne Takt ist still. Der Takt der Übung, der Planübung, des
+Plans, eines Kurs-Laufs und die Wahl „für jetzt“ gelten bei der **Stoppuhr** und bei Timern
+mit **einem Abschnitt** (auch in mehreren Runden). Die Tabelle oben beschreibt diesen Fall.
+
 Die Anzeige ist eine **Animation nach Phasenzahl** (Kreis, Welle, Pendel, Balken) mit Farbe je
 Phase, Restsekunden und Klang am Phasenwechsel. **Der Takt zählt** auf Wunsch: Jede volle Runde
 ist eine Wiederholung — ein Zähler mit Phasen, auch ohne Sensor und ohne Stoppuhr-Zeit. In der
@@ -331,3 +336,65 @@ dort („die Planübung folgt der Übung“), und der Timer-Knopf der Übungssei
 **Nicht gebaut:** der Takt im Plan-Ablauf (dort läuft auch der Sensor noch nicht, A19); das
 Takt-Blatt aus „Im Plan einstellen“ kennt „In diesen Plan“ und „In die Bibliothek“, nicht
 „Für jetzt“ (das gehört an die Uhr).
+
+## 12. Takt bei mehreren Abschnitten (Ben, 14.12.2026, P245)
+
+**Anlass.** Ein Timer mit zwei Abschnitten, einer mit Takt, einer ohne: Der Abschnitt ohne
+Takt erbte den Takt der Übung, und eine Wahl am Takt-Knopf neben ▶ („für jetzt“) übersteuerte
+beide Abschnitte. Nachgestellt im Kern vor der Änderung (`TimerLauf.takt_aktuell`).
+
+**Entscheidung** (Ben: „Die Abschnitte einer Übung sind vor allem für den Takt, deswegen müssen
+diese unterschiedlich sein dürfen oder gar nicht, also A. Auch Kurse und co, haben bei Bedarf
+einen eigenen Takt mitgegeben. Es muss ersichtlich sein, wie der Takt eingestellt ist. Sowohl
+in einer einzelnen laufenden Übung, also auch in Kursen, Plänen und co.“):
+
+| Uhr | Welcher Takt läuft |
+|---|---|
+| Stoppuhr, Timer mit **einem** Abschnitt (auch in Runden) | wie bisher: für jetzt > Abschnitt > Planübung > Plan > Übung; im Kurs-Lauf der Takt des Laufs |
+| Timer mit **mehreren** Abschnitten (`TimerProfil.mehrere_abschnitte`: mehr als einer in `alle_abschnitte()`, Teile mitgezählt, Runden nicht) | je Abschnitt **nur** sein eigener Takt; ohne = still. „Für jetzt“ (auch „kein Takt“), Planübung, Plan, Übung und der Takt eines Kurs-Laufs gelten dort nicht |
+
+**Kern.** Eine Stelle: `core.takt.takt_im_abschnitt(mehrere, wahl, abschnitt, uebung)` —
+`TimerLauf.takt_aktuell` ruft sie, damit folgen Üben, Workout, Kurs-Lauf, Zeitleiste
+(`timer/takt`), Ticker und `TaktVerfolger` von selbst. `zaehlender_takt` („Takt zählt“) und
+`core.kurstest.fuehrt_ein_takt`/`takt_runden` rechnen mit derselben Funktion. Gespeichertes
+ändert sich nicht: `AppState.uhr_takt`, `PlanItem.takt`, `Exercise.takt` bleiben liegen und
+gelten wieder, sobald eine Uhr mit einem Abschnitt läuft.
+
+**Ersichtlich.** `core.uebung_timer.takt_stand(profil, wahl, vorgabe, quelle)` rechnet die
+Übersicht (`TaktStand`: ein Takt mit Herkunft — für jetzt · aus dem Timer · in diesem Plan ·
+für alle im Plan · der Übung · aus dem Kurs — oder je Abschnitt), `takt_quelle` die Herkunft.
+
+- **Uhr-Zeile** (`components/uhr.py`): darunter klein „Takt: Atmung 4-6 · der Übung“, „kein
+  Takt · für jetzt“, „Takt je Abschnitt · mit Takt: Atmung 4-6 · ohne Takt: —“ oder „kein
+  Takt · der Timer hat in keinem Abschnitt einen“ (wenn die Übung einen hätte). Nichts, wo
+  kein Takt im Spiel ist.
+- **Takt-Knopf** (`components/takt_blatt.takt_knopf(profil=)`): bei mehreren Abschnitten
+  öffnet er statt des Takt-Blatts die **Übersicht** `takt_abschnitte_blatt` (je Abschnitt Name,
+  Dauer, Takt oder „ohne Takt“; „Uhr einstellen …“ führt zum Uhr-Blatt) — gesetzt wird dort
+  nichts. Der Takt eines Abschnitts wird im Timer-Editor geändert.
+- **Seite „Timer · Übung“** (`views/uebung_timer.takt_zeile_vorher`): dieselbe Rechnung mit
+  der gewählten Uhr. **Uhr-Blatt**: Die Zeile „Takt“ nennt, wo er gilt.
+- **Fokus** (`components/fokus.takt_teil`, für Übung, Workout und Kurs-Lauf): Die Zeile unter
+  der Zeit endet mit „Takt <Name>“; in einem Timer mit Takt-Abschnitten im stillen Abschnitt
+  mit „ohne Takt“.
+- **Kurs-Lauf** (`views/kurs_testlauf._takt_karte`): vor dem Start „Takt läuft mit“ oder „Takt
+  je Abschnitt“ mit einer Zeile je Abschnitt; keine Karte, wenn nichts läuft. **Kurs-Editor**
+  (`core.kursbau.Kurssicht.takt_text`): Ein Takt am Lauf mit einer Uhr aus mehreren Abschnitten
+  bekommt den Zusatz „läuft nicht: Der Timer hat mehrere Abschnitte, dort gilt nur der Takt
+  des Abschnitts.“
+- **Reiter „Uhren“ im Plan** (`views/plan_uhren.py`): Zeile und Karte rechnen mit der Uhr der
+  Planübung („Takt je Abschnitt“ statt des Takts der Übung).
+
+**Für Pakete und Kurse heißt das:** Soll ein Timer mit mehreren Abschnitten einen Takt haben,
+steht er an den Abschnitten (`timer.abschnitte[].takt`; aus Antworten: `takt_aus` mit
+`abschnitt`). Ein `takt` an Planübung, Plan oder Lauf neben so einem Timer läuft nicht — der
+Behelf `takt = {}` an der Planübung, um den Takt der Übung in einem Abschnitt ohne Takt
+abzuschalten, ist nicht mehr nötig.
+
+**Nicht gebaut:** ein Hinweis in „Im Plan einstellen“, „Übung bearbeiten“ und auf der
+Übungsseite, wenn dort ein Takt neben einem Timer mit mehreren Abschnitten steht; eine Meldung
+von `trainingsapp-paket pruefen` für diesen Fall; den Takt eines Abschnitts „für jetzt“ ändern
+(nur über den Timer-Editor). Tests: `tests/test_ui_takt_abschnitte.py`, dazu
+`tests/test_takt.py`, `tests/test_takt_messung.py`, `tests/test_kurstest.py`,
+`tests/test_ui_kurs_test.py`, `tests/test_ui_takt2.py` und die Doctests in `core/takt.py`,
+`core/timer.py`, `core/uebung_timer.py`, `core/kurstest.py`, `core/kursbau.py`. Gerätetest T174.

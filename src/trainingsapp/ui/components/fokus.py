@@ -284,6 +284,26 @@ class Wertekachel:
             self.unten.value = text
 
 
+def takt_teil(lauf: Any, nummer: int) -> list[str]:
+    """Welcher Takt gerade läuft, für die Zeile unter der Zeit (Ben, 14.12.2026, P245: „Es muss
+    ersichtlich sein, wie der Takt eingestellt ist“): „Takt <Name>“ — in einem Timer mit
+    mehreren Abschnitten, von denen einer einen Takt hat, im stillen Abschnitt „ohne Takt“.
+    Sonst nichts: Wo kein Takt im Spiel ist, bleibt die Zeile, wie sie war."""
+    takt = None
+    with contextlib.suppress(Exception):
+        takt = lauf.takt_aktuell(nummer)
+    if takt is not None and not takt.leer:
+        return [f"Takt {takt.anzeigename}"]
+    profil = getattr(lauf, "profil", None)
+    if (
+        profil is not None
+        and profil.mehrere_abschnitte
+        and any(a.takt is not None and not a.takt.leer for a in profil.alle_abschnitte())
+    ):
+        return ["ohne Takt"]
+    return []
+
+
 class Fokus:
     """Die Trainingsansicht einer laufenden Uhr — Controls einmal, Werte je Tick."""
 
@@ -860,6 +880,7 @@ class Fokus:
         if stand.nummer in zaehlend:
             teile.append(f"Satz {zaehlend.index(stand.nummer) + 1} von {len(zaehlend)}")
         teile.append("zählt" if stand.zaehlt else "zählt nicht")
+        teile.extend(takt_teil(lauf, stand.nummer))
         if lauf.begonnen and not stand.laeuft and not stand.fertig:
             teile.append("angehalten")
         self.stand_text.value = " · ".join(teile)

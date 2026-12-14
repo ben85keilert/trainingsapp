@@ -821,6 +821,14 @@ INTERVALL = TimerProfil(
 )
 HALTEN = TimerProfil(id="halten", name="Halten", abschnitte=[Abschnitt("Halten", 45)])
 KNIEBEUGE = VORLAGEN["kniebeuge_2_1_2"]  # eine Runde dauert 5 s; beim Üben zählt er
+#: Derselbe Timer mit dem Takt am Abschnitt „Los“ — bei mehreren Abschnitten gilt nur der
+#: Takt des Abschnitts, der des Laufs liefe dort nicht (Ben, 14.12.2026, P245)
+INTERVALL_TAKT = TimerProfil(
+    id="intervall",
+    name="Intervall",
+    abschnitte=[Abschnitt("Los", 20, takt=KNIEBEUGE), Abschnitt("Pause", 10, zaehlt=False)],
+    runden=2,
+)
 
 
 def _uebung(name: str, *felder: str, **mehr) -> Exercise:
@@ -869,8 +877,7 @@ async def test_gestalteter_test_oeffnet_sich_bereit_und_zeigt_wie_er_laeuft(umge
         kaefer,
         feld="reps",
         text="Mach dich vorher 5 Minuten warm.",
-        timer=INTERVALL.als_dict(),
-        takt=KNIEBEUGE,
+        timer=INTERVALL_TAKT.als_dict(),
         ziel={"side": "links"},
         felder=["weight"],
     )
@@ -899,8 +906,12 @@ async def test_gestalteter_test_oeffnet_sich_bereit_und_zeigt_wie_er_laeuft(umge
     # der Timer steht schon groß im Kopf — die Karte nennt seine Abschnitte
     assert _daten(bereit, "test_timer").value == "Abschnitte"
     assert _daten(bereit, "test_abschnitte").value == "0:20 Los · 0:10 Pause · 2 Runden"
-    assert "Takt läuft mit" in texte
-    assert _daten(bereit, "test_takt").value == "12,0/min · 2 s ab, 1 s halten, 2 s auf"
+    # mehrere Abschnitte: je Abschnitt, welcher Takt dort läuft — oder dass er still ist
+    assert "Takt je Abschnitt" in texte and "Takt läuft mit" not in texte
+    assert [x.value for x in _alle(bereit) if getattr(x, "data", None) == "test_takt"] == [
+        "Los: 12,0/min · 2 s ab, 1 s halten, 2 s auf",
+        "Pause: ohne Takt",
+    ]
     # das Gewicht ist frei: mit „+“ gewählt — die Wahl überlebt den Neuaufbau der Ansicht
     await klick(_symbolknopf(bereit, "Gewicht mehr"))
     bereit = _ansicht(u, kurs, kapitel, block, kaefer)
@@ -913,7 +924,9 @@ async def test_gestalteter_test_oeffnet_sich_bereit_und_zeigt_wie_er_laeuft(umge
     assert e is not None and e.laeuft and stand.phase == LAEUFT
     assert e.timer.lauf.profil.name == "Intervall" and stand.timer is not None
     assert not e.ende_mit_timer  # ist der Timer durch, wartet das Ergebnis
-    assert e.timer.lauf.takt_uebung == KNIEBEUGE and e.teil("zaehlen") is None
+    # der Takt kommt aus dem Abschnitt „Los“; er führt nur, gezählt wird im Lauf nicht
+    assert e.timer.lauf.takt_uebung is None and e.timer.lauf.takt_aktuell(0) == KNIEBEUGE
+    assert e.timer.lauf.takt_aktuell(1) is None and e.teil("zaehlen") is None
     assert stand.vorgabe is None and stand.ausfuehrung == {"side": "links", "weight": 6}
     assert stand.ausfuehrung_text == "links · 6 kg"
     # Solange er läuft, führt die Karte zum Test
@@ -1233,8 +1246,7 @@ async def test_vorgabe_mit_timer_und_takt_der_timer_kann_eher_durch_sein(umgebun
         _uebung("Käfer", "reps"),
         feld="reps",
         vorgabe=Vorgabe(SKALA, 7),
-        timer=INTERVALL.als_dict(),
-        takt=KNIEBEUGE,
+        timer=INTERVALL_TAKT.als_dict(),
     )
     await _starten(u, kurs, kapitel)
     bereit = _ansicht(u, kurs, kapitel, block, kaefer)

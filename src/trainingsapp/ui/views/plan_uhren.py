@@ -32,6 +32,7 @@ from trainingsapp.core.timer import dauer_text
 from trainingsapp.core.uebung_timer import (
     TimerWahl,
     takt_der_uebung,
+    takt_stand,
     timer_fuer,
     uhr_an,
     zeit_zaehlt_fuer,
@@ -98,8 +99,12 @@ def _zeile_text(uebung: Exercise, item: PlanItem, plan: Plan) -> str:
         teile = [profil.name if profil is not None else "Stoppuhr"]
         if profil is not None and not profil.ist_stoppuhr:
             teile[0] = f"{profil.name} · {dauer_text(profil.gesamt_s())}"
-        takt = takt_der_uebung(uebung, item, plan)
-        teile.append(f"Takt {takt.anzeigename}" if takt is not None else "kein Takt")
+        # Mit der Uhr gerechnet: bei mehreren Abschnitten gilt nur, was der Timer sagt (P245)
+        stand = takt_stand(profil, None, takt_der_uebung(uebung, item, plan))
+        if stand.je_abschnitt:
+            teile.append("kein Takt" if stand.still else "Takt je Abschnitt")
+        else:
+            teile.append(f"Takt {stand.takt.anzeigename}" if stand.takt else "kein Takt")
         teile.append("zählt" if zeit_zaehlt_fuer(uebung, item) else "zählt nicht")
     b = item.bedingung
     teile.append(f"weiter: {b.kurztext()}" if not b.leer else "weiter: abhaken")
@@ -444,7 +449,16 @@ def plan_uhren_view(page: Any, state: AppState, plan: Plan, basis: str) -> ft.Vi
                 vertical_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[
                     ft.Icon(TAKT_SYMBOL, size=18, opacity=0.8),
-                    ft.Text(takt_zeile_text(takt), expand=True, size=13),
+                    ft.Text(
+                        # Der Timer hat mehrere Abschnitte: Der Takt der Planübung läuft
+                        # dort nicht — die Zeile sagt, was stattdessen gilt (P245)
+                        takt_stand(profil, None, takt).kurz()
+                        if profil is not None and profil.mehrere_abschnitte
+                        else takt_zeile_text(takt),
+                        expand=True,
+                        size=13,
+                        data=("uhren_takt", item.id),
+                    ),
                     nur_hier(takt_zurueck) if item.takt is not None else wie_die_uebung(),
                     ft.IconButton(
                         ft.Icons.EDIT_OUTLINED,

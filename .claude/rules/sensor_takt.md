@@ -111,3 +111,12 @@ Ausgelagert aus `CLAUDE.md` (11.11.2026); dort steht je Absatz die Kurzfassung m
   keiner), aufgelöst nur in `core.zaehlen.wirksame_wahl` und `core.uebung_timer.takt_der_uebung`
   (Uhr für jetzt > Abschnitt > Planübung > Übung) — „Im Plan einstellen“ hat Karte und Takt-Zeile
   mit ↺, den Knopf „Wdh. zählen“ nur mit Wiederholungsfeld; Paketfeld je Planübung.
+  **Mehrere Abschnitte** (Ben, 14.12.2026, P245, `docs/plan_taktgeber.md` §12): Hat der Timer
+  mehr als einen Abschnitt (`TimerProfil.mehrere_abschnitte`; Runden zählen nicht), gilt je
+  Abschnitt **nur sein eigener Takt** — „für jetzt“, Planübung, Plan, Übung und der Takt eines
+  Kurs-Laufs gelten bei Stoppuhr und einem Abschnitt. Gerechnet an einer Stelle
+  (`core.takt.takt_im_abschnitt`, von `TimerLauf.takt_aktuell`, `zaehlender_takt`,
+  `core.kurstest`); wer einen Takt **anzeigt**, rechnet mit der Uhr
+  (`core.uebung_timer.takt_stand` → `TaktStand.kurz()`), nie nur `takt_der_uebung`. Der
+  Takt-Knopf bekommt das Profil (`takt_knopf(profil=)`) und zeigt dann die Übersicht je
+  Abschnitt statt des Takt-Blatts.

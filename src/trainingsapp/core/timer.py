@@ -71,7 +71,7 @@ from hrv_core.ausschnitte import FARBEN
 
 from .klang import KLAENGE
 from .models import new_id
-from .takt import Lage, Takt, TaktLauf, takt_waehlen
+from .takt import Lage, Takt, TaktLauf, takt_im_abschnitt
 
 #: Längster Abschnitt (s) — 99:59, mehr passt nicht in mm:ss
 MAX_ABSCHNITT_S: Final[int] = 99 * 60 + 59
@@ -179,8 +179,9 @@ class Abschnitt:
     #: Zählt seine Zeit als Übungszeit (Haltezeit, Zeit)? Vorgabe ja — die App
     #: rät nicht aus dem Namen, umschalten geht je Abschnitt (Ben, 17.10.2026)
     zaehlt: bool = True
-    #: Ein Takt für diesen Abschnitt (`docs/plan_taktgeber.md`): Phasen, die hier laufen —
-    #: überschreibt die Vorgabe der Übung; ``None`` = wie die Übung
+    #: Ein Takt für diesen Abschnitt (`docs/plan_taktgeber.md`): Phasen, die hier laufen.
+    #: ``None``: in einem Timer mit **mehreren Abschnitten** kein Takt (Ben, 14.12.2026,
+    #: `core.takt.takt_im_abschnitt`); ist er der einzige Abschnitt, wie die Übung
     takt: Takt | None = None
     #: Die Ausführung dieser Runde (Ben, 8.11.2026, `docs/plan_uhr_fokus.md` §3): Ausprägungen
     #: der Übung — Variante, Gewicht, Winkel, Seite — als Feld → Wert; leer = wie im Block
@@ -337,6 +338,23 @@ class TimerProfil:
     def alle_abschnitte(self) -> list[Abschnitt]:
         """Jeder Abschnitt einmal (ohne Runden) — für Listen und Editor."""
         return [a for t in self.alle_teile() for a in t.abschnitte]
+
+    @property
+    def mehrere_abschnitte(self) -> bool:
+        """Mehr als ein Abschnitt (Runden zählen nicht) — dann gilt je Abschnitt nur sein
+        eigener Takt (`core.takt.takt_im_abschnitt`, Ben 14.12.2026).
+
+        >>> stoppuhr().mehrere_abschnitte, einmal_timer(90).mehrere_abschnitte
+        (False, False)
+        >>> TimerProfil(abschnitte=[Abschnitt("A", 5)], runden=3).mehrere_abschnitte
+        False
+        >>> TimerProfil(abschnitte=[Abschnitt("A", 5), Abschnitt("Pause", 5)]).mehrere_abschnitte
+        True
+        >>> TimerProfil(abschnitte=[Abschnitt("A", 5)],
+        ...             teile=[Teil([Abschnitt("B", 5)])]).mehrere_abschnitte
+        True
+        """
+        return len(self.alle_abschnitte()) > 1
 
     def folge(self) -> list[tuple[int, int, int, Abschnitt]]:
         """Der ganze Ablauf, ausgerollt: je Abschnitt (Teil, Runde, Index im Teil, Abschnitt).
@@ -1565,26 +1583,48 @@ class TimerLauf:
     # -- Takt ------------------------------------------------------------------
 
     def takt_aktuell(self, nummer: int | None = None) -> Takt | None:
-        """Der Takt, der im Abschnitt ``nummer`` (Vorgabe: dem laufenden) gilt — Uhr für
-        jetzt > Abschnitt > Übung > keiner (`core.takt.takt_waehlen`).
+        """Der Takt, der im Abschnitt ``nummer`` (Vorgabe: dem laufenden) gilt
+        (`core.takt.takt_im_abschnitt`): Bei **mehreren Abschnitten** nur der des Abschnitts —
+        ohne ist er still, die Wahl für jetzt und der Takt der Übung gelten dort nicht (Ben,
+        14.12.2026). Bei Stoppuhr oder einem Abschnitt: Uhr für jetzt > Abschnitt > Übung.
 
         >>> from trainingsapp.core.takt import AUS, Phase
         >>> t = [0.0]
         >>> takt = Takt((Phase("ein", 4, "ein"), Phase("aus", 6, "aus")), name="4-6")
+        >>> metronom = Takt((Phase("Schlag", 1),), name="Metronom")
         >>> p = TimerProfil(abschnitte=[Abschnitt("Atmen", 60, takt=takt), Abschnitt("Pause", 30)])
         >>> lauf = TimerLauf(p, uhr=lambda: t[0])
         >>> lauf.takt_aktuell(0).name, lauf.takt_aktuell(1)
         ('4-6', None)
-        >>> lauf.takt_uebung = Takt((Phase("Schlag", 1),), name="Metronom")
-        >>> lauf.takt_aktuell(1).name, lauf.takt_aktuell(0).name
-        ('Metronom', '4-6')
+        >>> lauf.takt_uebung = metronom; lauf.takt_aktuell(0).name, lauf.takt_aktuell(1)
+        ('4-6', None)
+        >>> lauf.takt_jetzt = metronom; lauf.takt_aktuell(0).name, lauf.takt_aktuell(1)
+        ('4-6', None)
+        >>> lauf.takt_jetzt = AUS; lauf.takt_aktuell(0).name
+        '4-6'
+
+        Ein Abschnitt (auch in Runden) und die Stoppuhr: die Zeile bestimmt.
+
+        >>> lauf = TimerLauf(TimerProfil(abschnitte=[Abschnitt("Atmen", 60)], runden=3),
+        ...                  uhr=lambda: t[0])
+        >>> lauf.takt_aktuell(0) is None
+        True
+        >>> lauf.takt_uebung = takt; lauf.takt_aktuell(0).name
+        '4-6'
+        >>> lauf.takt_jetzt = metronom; lauf.takt_aktuell(0).name
+        'Metronom'
         >>> lauf.takt_jetzt = AUS; lauf.takt_aktuell(0) is None
         True
         """
         if nummer is None:
             nummer = self.stand().nummer
         a = self.abschnitt(nummer)
-        return takt_waehlen(self.takt_jetzt, a.takt if a is not None else None, self.takt_uebung)
+        return takt_im_abschnitt(
+            self.profil.mehrere_abschnitte,
+            self.takt_jetzt,
+            a.takt if a is not None else None,
+            self.takt_uebung,
+        )
 
     def takt_lage(self) -> Lage | None:
         """Die Lage im Takt des laufenden Abschnitts — aus der Zeit im Abschnitt (Stoppuhr: die

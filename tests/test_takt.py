@@ -343,14 +343,28 @@ def test_lage_aus_der_uhr_haelt_mit_an_und_folgt_dem_abschnitt() -> None:
     uhr.t += 10  # 36 s: Atmen, Runde 2 des Timers — der Takt beginnt von vorn
     l_ = lauf.takt_lage()
     assert (l_.phase.name, l_.runde, l_.t_runde_s) == ("ein", 1, 1.0)
-    # Die Vorgabe der Übung gilt in der Pause, für jetzt geht vor, AUS schaltet ab
+    # Mehrere Abschnitte (Ben, 14.12.2026, P245): In der Pause läuft nichts — weder die
+    # Vorgabe der Übung noch ein Takt „für jetzt“; im Abschnitt mit Takt bleibt seiner, auch
+    # gegen „für jetzt“ und gegen AUS
     lauf.takt_uebung = VORLAGEN["metronom_1"]
     uhr.t = 1112 + 15  # 27 s gelaufen (100 s angehalten): die Pause der ersten Runde
-    assert lauf.takt_aktuell().name == "Metronom 1 s"
+    assert lauf.takt_aktuell() is None and lauf.takt_lage() is None
     lauf.takt_jetzt = VORLAGEN["gleich_5_5"]
-    assert lauf.takt_lage().dauer_s == 5.0
+    assert lauf.takt_aktuell() is None
+    assert lauf.takt_aktuell(0).name == takt.name
     lauf.takt_jetzt = AUS
-    assert lauf.takt_lage() is None
+    assert lauf.takt_aktuell(0).name == takt.name and lauf.takt_lage() is None
+    # Ein Abschnitt (auch in Runden): die Vorgabe der Übung gilt, für jetzt geht vor, AUS
+    # schaltet ab
+    einer = TimerLauf(TimerProfil(abschnitte=[Abschnitt("Atmen", 25)], runden=2), uhr=uhr)
+    einer.takt_uebung = VORLAGEN["metronom_1"]
+    einer.start()
+    uhr.t += 3
+    assert einer.takt_aktuell().name == "Metronom 1 s"
+    einer.takt_jetzt = VORLAGEN["gleich_5_5"]
+    assert einer.takt_lage().dauer_s == 5.0
+    einer.takt_jetzt = AUS
+    assert einer.takt_lage() is None
     # Die Stoppuhr: Zeit seit dem Start
     s = TimerLauf(stoppuhr(), uhr=uhr)
     s.takt_uebung = takt

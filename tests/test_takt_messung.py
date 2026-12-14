@@ -315,12 +315,14 @@ def test_zaehlender_takt_vorlagen_und_schalter() -> None:
 
 
 def _zaehl_einheit(a: Aufbau, takt: Takt, *, sensor: bool) -> tuple[Einheitslauf, ZaehlBaustein]:
+    # Der Takt steht am Abschnitt „Satz“: Bei mehreren Abschnitten gilt nur der des
+    # Abschnitts, die Pause ist still (Ben, 14.12.2026, P245)
     lauf = TimerLauf(
         TimerProfil(
-            abschnitte=[Abschnitt("Satz", 16), Abschnitt("Pause", 5, zaehlt=False)], runden=2
+            abschnitte=[Abschnitt("Satz", 16, takt=takt), Abschnitt("Pause", 5, zaehlt=False)],
+            runden=2,
         )
     )
-    lauf.takt_uebung = takt
     if sensor:
         z = ZaehlBaustein(a.lauf, KONTEXT, feld="reps", takt_zaehlt=True)
     else:

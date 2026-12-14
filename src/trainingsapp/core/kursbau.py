@@ -1203,6 +1203,12 @@ def wenn_was(w: Wenn) -> str:
     return "jede Antwort"
 
 
+#: Zeile im Kurs-Editor, wenn ein Lauf einen Takt und eine Uhr mit mehreren Abschnitten hat
+TAKT_GILT_NICHT = (
+    "läuft nicht: Der Timer hat mehrere Abschnitte, dort gilt nur der Takt des Abschnitts."
+)
+
+
 @dataclass(slots=True)
 class Kurssicht:
     """Der Kurs, wie er im Formular eines Kapitels gerade steht: die gespeicherten Kapitel,
@@ -1772,7 +1778,28 @@ class Kurssicht:
         'Atmen: Atmung 4-6 · 4-6 · 6,0/min'
         >>> s.takt_text(Block(TEST, uebung="k", wie_uebung=["takt"])), s.takt_text(Block(TEST))
         ('Käfer hat gerade keinen Takt — dann läuft der Test ohne.', '')
+
+        Hat die Uhr des Laufs **mehrere Abschnitte**, läuft dort nur der Takt jedes Abschnitts
+        (`core.takt.takt_im_abschnitt`, Ben 14.12.2026) — die Zeile sagt es, statt einen Takt
+        zu nennen, der nie zu hören wäre:
+
+        >>> from trainingsapp.core.timer import Abschnitt, TimerProfil
+        >>> zwei = TimerProfil(abschnitte=[Abschnitt("Los", 20), Abschnitt("Pause", 10)])
+        >>> text = s.takt_text(Block(TEST, uebung="k", takt=VORLAGEN["atmung_4_6"],
+        ...                          timer=zwei.als_dict()))
+        >>> text == f"Atmung 4-6 · 4-6 · 6,0/min — {TAKT_GILT_NICHT}", TAKT_GILT_NICHT[:12]
+        (True, 'läuft nicht:')
         """
+        text = self._takt_text(block)
+        if not text or Laufwahl.aus(block).takt_art not in (EIGEN, WIE):
+            return text
+        if takt_fuer(block, self._eine(block)) is None:
+            return text
+        if uhr_fuer(block, self._eine(block)).mehrere_abschnitte:
+            return f"{text} — {TAKT_GILT_NICHT}"
+        return text
+
+    def _takt_text(self, block: Block) -> str:
         wahl = Laufwahl.aus(block)
         if wahl.takt_art == EIGEN and wahl.takt is not None:
             return _takt_zeile(wahl.takt)

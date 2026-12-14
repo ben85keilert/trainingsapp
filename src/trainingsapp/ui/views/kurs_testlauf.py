@@ -138,7 +138,7 @@ from trainingsapp.core.timer import (
     stoppuhr,
 )
 from trainingsapp.core.timer_eintrag import eingaben, gelaufene_zeiten
-from trainingsapp.core.uebung_timer import zeit_werte
+from trainingsapp.core.uebung_timer import QUELLE_KURS, TaktStand, takt_stand, zeit_werte
 from trainingsapp.core.zaehlen import QUELLE_TAKT, quelle_name
 from trainingsapp.devices.base import Verbindung
 from trainingsapp.devices.einheit import Einheitslauf
@@ -904,12 +904,30 @@ def _timer_karte(profil: TimerProfil, *, im_kopf: bool) -> ft.Control:
     )
 
 
-def _takt_karte(takt: Takt) -> ft.Control:
-    """Vor dem Start: Ein Takt läuft mit (Skizze F2) — er führt, gezählt wird damit nicht."""
+def _takt_karte(stand: TaktStand) -> ft.Control:
+    """Vor dem Start: Ein Takt läuft mit (Skizze F2) — er führt, gezählt wird damit nicht.
+    Hat die Uhr mehrere Abschnitte, steht je Abschnitt, welcher Takt dort läuft oder dass er
+    still ist (Ben, 14.12.2026, P245: Dort gilt nur der Takt des Abschnitts)."""
+    if stand.je_abschnitt:
+        zeilen: list[ft.Control] = [
+            ft.Text(
+                f"{name or 'Abschnitt'}: "
+                + (kurstest.takt_text(t) if t is not None else "ohne Takt"),
+                size=12,
+                opacity=0.65,
+                data="test_takt",
+            )
+            for name, t in stand.zeilen
+        ]
+        titel = "Takt je Abschnitt"
+    else:
+        assert stand.takt is not None
+        zeilen = [ft.Text(kurstest.takt_text(stand.takt), size=12, opacity=0.65, data="test_takt")]
+        titel = "Takt läuft mit"
     return _mit_symbol(
         ft.Icons.GRAPHIC_EQ,
-        ft.Text("Takt läuft mit", size=15, weight=ft.FontWeight.W_600),
-        ft.Text(kurstest.takt_text(takt), size=12, opacity=0.65, data="test_takt"),
+        ft.Text(titel, size=15, weight=ft.FontWeight.W_600),
+        *zeilen,
         ft.Text("Er führt nur — gezählt wird damit nicht.", size=12, opacity=0.65),
     )
 
@@ -1004,6 +1022,8 @@ def kurs_test_view(
     timer = None if profil.ist_stoppuhr else profil
     v = stand.vorgabe if stand is not None else kurstest.vorgabe_fuer(block, profil)
     takt = stand.takt if stand is not None else kurstest.takt_fuer(block, uebung)
+    #: Welcher Takt mit dieser Uhr läuft — bei mehreren Abschnitten nur ihre eigenen (P245)
+    takt_vorher = takt_stand(profil, None, takt, QUELLE_KURS)
     aus = kurstest.ausfuehrung_fuer(block, uebung)
     #: Wird aus dem Wert ein Ziel im Plan? Dann ist es ein Test — sonst „nur ausprobieren“
     #: (Ben, 23.11.2026, `docs/plan_kurs_uebungen.md` §10.1): derselbe Lauf, andere Worte
@@ -1282,7 +1302,7 @@ def kurs_test_view(
                 *fragen_karten(True, _antworten(state, block, uebung)),
                 *([] if aus.leer else [ausfuehrung_karte()]),
                 *([_timer_karte(timer, im_kopf=v is None)] if timer is not None else []),
-                *([_takt_karte(takt)] if takt is not None else []),
+                *([] if takt_vorher.still else [_takt_karte(takt_vorher)]),
                 *([skala] if skala is not None else []),
                 *(
                     [
@@ -1433,7 +1453,10 @@ def kurs_test_view(
             fokus.stand_text.value = f"{zeile} · angehalten" if steht else zeile
             if mit_takt:
                 lage = lauf.takt_lage()
-                genannt = (lauf.takt_effektiv() if lage else None) or s.takt
+                # ohne Lage (vor dem Start, angehalten am Rand): der Takt des Laufs — außer
+                # die Uhr hat mehrere Abschnitte, dort gilt er nicht (P245)
+                ersatz = None if s.profil.mehrere_abschnitte else s.takt
+                genannt = (lauf.takt_effektiv() if lage else None) or ersatz
                 takt_zeile.value = kurstest.takt_text(genannt) if genannt is not None else ""
 
         def auffrischen() -> None:

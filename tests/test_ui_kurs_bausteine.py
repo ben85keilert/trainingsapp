@@ -19,7 +19,7 @@ import pytest
 ft = pytest.importorskip("flet")
 
 from trainingsapp.core import ablauf as ab  # noqa: E402
-from trainingsapp.core import kurstest  # noqa: E402
+from trainingsapp.core import kursbau, kurstest  # noqa: E402
 from trainingsapp.core.eigenes_paket import noetige_uebungen  # noqa: E402
 from trainingsapp.core.kursbau import (  # noqa: E402
     AB,
@@ -1566,7 +1566,10 @@ def test_test_gestalten_timer_takt_ausfuehrung_speichern_wieder_oeffnen(page, st
     assert _lauf(dialog)[1] == STANDARD
     _takt_uebernehmen(page)
     assert _lauf(dialog)[1] == EIGENE_ANGABE
-    assert _zeile(dialog, "test_takt") == "Kniebeuge 2-1-2 · 2-1-2 · 12,0/min"
+    # die Uhr hat mehrere Abschnitte: Der Takt des Laufs läuft dort nicht (P245)
+    assert _zeile(dialog, "test_takt") == (
+        f"Kniebeuge 2-1-2 · 2-1-2 · 12,0/min — {kursbau.TAKT_GILT_NICHT}"
+    )
     assert _kopf_hinweis(dialog) == ("Käfer · mit Takt · Timer „3 × 30 s“")
 
     # -- Ausführung: je Parameter vorgegeben oder frei --------------------------------------
@@ -1647,7 +1650,9 @@ def test_test_gestalten_timer_takt_ausfuehrung_speichern_wieder_oeffnen(page, st
     dialog = _test_oeffnen(page, ansicht)
     assert _lauf(dialog) == (EIGENE_ANGABE,) * 3
     assert _zeile(dialog, "test_uhr") == "0:30 Belastung · 0:15 Pause · gesamt 0:45"
-    assert _zeile(dialog, "test_takt") == "Kniebeuge 2-1-2 · 2-1-2 · 12,0/min"
+    assert _zeile(dialog, "test_takt") == (
+        f"Kniebeuge 2-1-2 · 2-1-2 · 12,0/min — {kursbau.TAKT_GILT_NICHT}"
+    )
     assert _zeile(dialog, "test_ausfuehrung") == "vorgegeben: links — wählt die Person: Variante"
     assert _daten(dialog, "block_text").value == "Mach dich vorher 5 Minuten warm."
     assert _daten(dialog, "block_kurzziel").value == "Langsam ab, zügig auf."
@@ -1748,7 +1753,9 @@ def test_wie_die_uebung_und_timer_loest_die_vorgabe_zeit_ab(page, state) -> None
     _waehlen(dialog, "test_takt", WIE)
     _waehlen(dialog, "test_ausfuehrung", WIE)
     assert _lauf(dialog) == (WIE,) * 3
-    assert _zeile(dialog, "test_takt") == "Käfer: Kniebeuge 2-1-2 · 2-1-2 · 12,0/min"
+    assert _zeile(dialog, "test_takt") == (
+        f"Käfer: Kniebeuge 2-1-2 · 2-1-2 · 12,0/min — {kursbau.TAKT_GILT_NICHT}"
+    )
     assert _zeile(dialog, "test_ausfuehrung") == "wählt die Person: Variante, Seite, Gewicht"
     assert _kopf_hinweis(dialog) == ("Käfer · mit Takt · Timer der Übung")
     _daten(dialog, "block_uebernehmen").on_click()

@@ -179,7 +179,12 @@ async def umgebung(tmp_path, monkeypatch):
 def _kniebeuge(state) -> Exercise:
     profil = TimerProfil(
         name="Sätze",
-        abschnitte=[Abschnitt("Satz", 16), Abschnitt("Pause", 5, zaehlt=False)],
+        # Der Takt steht am Satz: Bei mehreren Abschnitten gilt nur der des Abschnitts, der
+        # Takt der Übung liefe hier nicht (Ben, 14.12.2026, P245)
+        abschnitte=[
+            Abschnitt("Satz", 16, takt=VORLAGEN["kniebeuge_2_1_2"]),
+            Abschnitt("Pause", 5, zaehlt=False),
+        ],
         runden=2,
     )
     uebung = Exercise(

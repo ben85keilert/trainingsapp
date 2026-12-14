@@ -494,7 +494,7 @@ def takt_zaehlen_anbringen(
         return None
     lauf = timer.lauf
     if not zaehlender_takt(
-        lauf.takt_jetzt, [a.takt for a in lauf.profil.abschnitte], lauf.takt_uebung
+        lauf.takt_jetzt, [a.takt for a in lauf.profil.alle_abschnitte()], lauf.takt_uebung
     ):
         return None
     z = e.teil("zaehlen")

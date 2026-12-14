@@ -638,6 +638,14 @@ meldet eine Frage, die es nicht gibt oder die keine Skala ist, und einen Abschni
 Phase, die es im Takt nicht gibt. Der Kurs-Editor zeigt das Feld nicht, behält es aber.
 Rechnung: `core/kursbloecke.takt_aus_antworten`.
 
+**Takt und Timer mit mehreren Abschnitten** (Ben, 14.12.2026, `docs/plan_taktgeber.md` §12):
+Hat ein `timer` mehr als einen Abschnitt, läuft je Abschnitt nur der Takt, der **am Abschnitt**
+steht (`abschnitte[].takt`); ein Abschnitt ohne Takt ist still. Ein `takt` an Übung, Planübung,
+Plan oder Lauf gilt bei der Stoppuhr und bei Timern mit einem Abschnitt — neben einem Timer mit
+mehreren Abschnitten läuft er nicht. Der Behelf `takt = {}` an der Planübung, um in einem
+Abschnitt ohne Takt den Takt der Übung abzuschalten, ist damit unnötig. `pruefen` meldet den
+Fall noch nicht.
+
 `ziel_aus` geht vor `ziel`: Das Ziel ist der Testwert × `faktor`, im Feld des Tests (bei Sätzen
 als ein Satz). `auswahl` und `test` ändern in einem Kursplan-Kurs nichts von selbst — sie
 liefern Wahl und Wert, auf die sich Bausteine beziehen.

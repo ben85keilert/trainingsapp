@@ -177,12 +177,21 @@ def test_der_takt_beendet_nie_etwas_und_seine_runden_sind_ein_vorschlag() -> Non
 
 
 def test_takt_runden_aus_der_uhr_je_zaehlendem_abschnitt() -> None:
-    # zweimal 20 s „Los“ = je 4 Runden; in den Pausen läuft er, zählt aber nicht mit
-    assert kurstest.takt_runden(INTERVALL, KNIEBEUGE, 60.0) == 8
-    assert kurstest.takt_runden(INTERVALL, KNIEBEUGE, 34.9) == 4  # die angefangene zählt nicht
-    assert kurstest.takt_runden(INTERVALL, KNIEBEUGE, 35.0) == 5
+    # Mehrere Abschnitte: Es gilt nur der Takt des Abschnitts (Ben, 14.12.2026, P245) — der
+    # Takt des Tests läuft dort nicht, auch nicht in „Los“
+    assert kurstest.takt_runden(INTERVALL, KNIEBEUGE, 60.0) == 0
+    assert kurstest.fuehrt_ein_takt(INTERVALL, KNIEBEUGE) is False
+    # zweimal 20 s „Los“ mit eigenem Takt = je 4 Runden; die Pause ist still
+    mit = replace(
+        INTERVALL,
+        abschnitte=[Abschnitt("Los", 20, takt=KNIEBEUGE), Abschnitt("Pause", 10, zaehlt=False)],
+    )
+    assert kurstest.fuehrt_ein_takt(mit, None) is True
+    assert kurstest.takt_runden(mit, None, 60.0) == 8
+    assert kurstest.takt_runden(mit, None, 34.9) == 4  # die angefangene zählt nicht
+    assert kurstest.takt_runden(mit, None, 35.0) == 5
     assert kurstest.takt_runden(INTERVALL, None, 60.0) == 0
-    # ein Abschnitt mit eigenem Takt behält ihn (Abschnitt > Test)
+    # ein einzelner Abschnitt mit eigenem Takt behält ihn (Abschnitt > Test)
     eigen = replace(
         INTERVALL, abschnitte=[Abschnitt("Los", 20, takt=VORLAGEN["metronom_1"])], runden=1
     )

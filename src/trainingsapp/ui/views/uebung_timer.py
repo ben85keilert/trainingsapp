@@ -41,12 +41,15 @@ from trainingsapp.core.standards import mit_plan_spec
 from trainingsapp.core.takt import Takt
 from trainingsapp.core.timer import TimerProfil, dauer_text, einmal_timer, stoppuhr
 from trainingsapp.core.uebung_timer import (
+    QUELLEN,
     TimerWahl,
     ausfuehrung_text,
     ausfuehrungsfelder,
     profile_der_uebung,
     profile_zur_wahl,
     takt_der_uebung,
+    takt_quelle,
+    takt_stand,
     timer_fuer,
     zeit_zaehlt_fuer,
 )
@@ -708,18 +711,27 @@ def uebung_timer_view(
         )
 
     def takt_zeile_vorher() -> ft.Control:
-        """Welcher Takt beim Start gilt (für jetzt > Planübung > Übung) und der Knopf zum
-        Blatt."""
-        gewaehlt = state.uhr_takt.get(key)
-        takt = gewaehlt if gewaehlt is not None else takt_der_uebung(uebung, item, plan)
-        an = takt is not None and not takt.leer
-        text = (
-            f"Takt: {takt.anzeigename} · {takt.kurztext()}"
-            if takt is not None and not takt.leer
-            else "Kein Takt"
+        """Welcher Takt beim Start gilt und der Knopf zum Blatt — mit der gewählten Uhr
+        gerechnet (`core.uebung_timer.takt_stand`): bei Stoppuhr oder einem Abschnitt für
+        jetzt > Abschnitt > Planübung > Plan > Übung, bei mehreren Abschnitten je Abschnitt
+        nur sein eigener (Ben, 14.12.2026, P245)."""
+        stand_takt = takt_stand(
+            profil,
+            state.uhr_takt.get(key),
+            takt_der_uebung(uebung, item, plan),
+            takt_quelle(uebung, item, plan),
         )
-        if gewaehlt is not None:
-            text += " · für jetzt"
+        an = not stand_takt.still
+        t = stand_takt.takt
+        woher = QUELLEN.get(stand_takt.quelle, "")
+        if stand_takt.je_abschnitt:
+            text = stand_takt.kurz()
+        elif t is None:
+            text = "Kein Takt"
+        else:
+            text = f"Takt: {t.anzeigename} · {t.kurztext()}"
+        if woher and not stand_takt.je_abschnitt:
+            text += f" · {woher}"
         return ft.Row(
             spacing=4,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -735,6 +747,7 @@ def uebung_timer_view(
                     klein=True,
                     uebung=uebung,
                     item=item,
+                    profil=profil,
                 ),
             ],
         )

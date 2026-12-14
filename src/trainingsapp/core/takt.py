@@ -548,19 +548,26 @@ VORLAGEN: Final[dict[str, Takt]] = {
 def zaehlender_takt(
     wahl: Takt | None, abschnitte: Iterable[Takt | None], uebung: Takt | None
 ) -> bool:
-    """Ob in einem Lauf irgendwo ein Takt zählt (P138) — die Wahl für jetzt, sonst je
-    Abschnitt dessen Takt oder der der Übung (`takt_waehlen`); ohne Abschnitt mit Takt der der
-    Übung allein. Dann tritt der Zähl-Teil mit Quelle ``takt`` an (`ui.uebung_lauf`).
+    """Ob in einem Lauf irgendwo ein Takt zählt (P138) — je Abschnitt der Takt, der dort gilt
+    (`takt_im_abschnitt`: bei einem Abschnitt Wahl für jetzt > Abschnitt > Übung, bei mehreren
+    nur der des Abschnitts). ``abschnitte``: der Takt **jedes** Abschnitts des Timers, leer bei
+    der Stoppuhr. Dann tritt der Zähl-Teil mit Quelle ``takt`` an (`ui.uebung_lauf`).
 
     >>> k = VORLAGEN["kniebeuge_2_1_2"]; a = VORLAGEN["atmung_4_6"]
-    >>> zaehlender_takt(None, [None, None], k), zaehlender_takt(None, [a, None], k)
+    >>> zaehlender_takt(None, [None], k), zaehlender_takt(None, [], k)
     (True, True)
+    >>> zaehlender_takt(None, [None, None], k), zaehlender_takt(None, [a, k], None)
+    (False, True)
     >>> zaehlender_takt(a, [k], k), zaehlender_takt(AUS, [k], k), zaehlender_takt(None, [], a)
     (False, False, False)
+    >>> zaehlender_takt(AUS, [k, None], None)  # mehrere Abschnitte: „für jetzt“ gilt dort nicht
+    True
     """
     liste = list(abschnitte) or [None]
+    mehrere = len(liste) > 1
     return any(
-        (t := takt_waehlen(wahl, a, uebung)) is not None and t.zaehlt and not t.leer for a in liste
+        (t := takt_im_abschnitt(mehrere, wahl, a, uebung)) is not None and t.zaehlt and not t.leer
+        for a in liste
     )
 
 
@@ -647,6 +654,31 @@ def takt_waehlen(wahl: Takt | None, abschnitt: Takt | None, uebung: Takt | None)
         if t is not None and not t.leer:
             return t
     return None
+
+
+def takt_im_abschnitt(
+    mehrere: bool, wahl: Takt | None, abschnitt: Takt | None, uebung: Takt | None
+) -> Takt | None:
+    """Welcher Takt in einem Abschnitt gilt (Ben, 14.12.2026, P245: „Die Abschnitte … sind vor
+    allem für den Takt, deswegen müssen diese unterschiedlich sein dürfen oder gar nicht“):
+
+    - Hat der Timer **mehrere Abschnitte** (``mehrere``), gilt allein der Takt des Abschnitts
+      — ohne ist der Abschnitt still. Die Wahl für jetzt, Planübung, Plan und Übung gelten dort
+      nicht (auch `AUS` nicht): Der Timer sagt, wo ein Takt läuft.
+    - Sonst (Stoppuhr, ein Abschnitt — auch in mehreren Runden) wie `takt_waehlen`: Uhr für
+      jetzt > Abschnitt > Übung.
+
+    >>> a, u, m = VORLAGEN["atmung_4_6"], VORLAGEN["box_4"], VORLAGEN["metronom_1"]
+    >>> takt_im_abschnitt(True, m, a, u).name, takt_im_abschnitt(True, m, None, u)
+    ('Atmung 4-6', None)
+    >>> takt_im_abschnitt(True, AUS, a, None).name, takt_im_abschnitt(True, None, AUS, u)
+    ('Atmung 4-6', None)
+    >>> takt_im_abschnitt(False, m, a, u).name, takt_im_abschnitt(False, None, None, u).name
+    ('Metronom 1 s', 'Box 4-4-4-4')
+    """
+    if mehrere:
+        return abschnitt if abschnitt is not None and not abschnitt.leer else None
+    return takt_waehlen(wahl, abschnitt, uebung)
 
 
 # ---------------------------------------------------------------------------
@@ -912,6 +944,7 @@ __all__ = [
     "lage",
     "rate_text",
     "soll_phasen",
+    "takt_im_abschnitt",
     "takt_pruefen",
     "takt_waehlen",
     "takte_lesen",

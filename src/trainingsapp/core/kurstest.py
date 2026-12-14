@@ -73,7 +73,7 @@ from .result_spec import (
     vorrat_feld,
 )
 from .tagesbilanz import menge_text
-from .takt import Takt, rate_text, takt_waehlen
+from .takt import Takt, rate_text, takt_im_abschnitt
 from .takt import dauer_text as takt_dauer
 from .timer import TimerProfil, TimerStand, dauer_text, stoppuhr
 from .timer_eintrag import ZEITFELDER
@@ -439,7 +439,7 @@ def takt_fuer(block: Block, uebung: Exercise | None = None) -> Takt | None:
 def fuehrt_ein_takt(profil: TimerProfil, takt: Takt | None) -> bool:
     """Läuft in diesem Lauf irgendwo ein Takt mit — der des Tests (`takt_fuer`) oder der
     eines Abschnitts seines Timers? Dann zeigt der Lauf die Karte des Takts statt „Du zählst
-    selbst“.
+    selbst“. Hat der Timer mehrere Abschnitte, zählen nur ihre eigenen Takte (Ben, 14.12.2026).
 
     >>> from trainingsapp.core.takt import VORLAGEN
     >>> from trainingsapp.core.timer import Abschnitt
@@ -448,8 +448,14 @@ def fuehrt_ein_takt(profil: TimerProfil, takt: Takt | None) -> bool:
     (True, False)
     >>> fuehrt_ein_takt(TimerProfil(abschnitte=[Abschnitt("Los", 20, takt=k)]), None)
     True
+    >>> zwei = [Abschnitt("Los", 20), Abschnitt("Pause", 10)]
+    >>> fuehrt_ein_takt(TimerProfil(abschnitte=zwei), k)
+    False
     """
-    return any(takt_waehlen(None, a.takt, takt) is not None for a in profil.alle_abschnitte())
+    mehrere = profil.mehrere_abschnitte
+    return any(
+        takt_im_abschnitt(mehrere, None, a.takt, takt) is not None for a in profil.alle_abschnitte()
+    )
 
 
 def gezaehlte_zeit(profil: TimerProfil, gelaufen_s: float) -> float:
@@ -480,8 +486,9 @@ def takt_runden(
 ) -> int:
     """Wie viele **volle Runden** der Takt in ``gelaufen_s`` Sekunden Laufzeit lief — aus der
     Uhr gerechnet, nie mitgezählt (`core.takt.lage`): je zählendem Abschnitt des Timers von
-    vorn (dort beginnt der Takt neu; ein Abschnitt mit eigenem Takt nimmt seinen), bei der
-    Stoppuhr über die ganze Laufzeit. Eine Pause übt niemand — dort läuft der Takt, aber seine
+    vorn (dort beginnt der Takt neu; ein Abschnitt mit eigenem Takt nimmt seinen — hat der
+    Timer mehrere Abschnitte, gilt nur der des Abschnitts, `core.takt.takt_im_abschnitt`), bei
+    der Stoppuhr über die ganze Laufzeit. Eine Pause übt niemand — dort läuft der Takt, aber seine
     Runden zählen nicht in den Vorschlag. Das Ergebnis ist ein **Vorschlag** für die
     Wiederholungen, keine Messung (`takt_frage`).
 
@@ -496,9 +503,12 @@ def takt_runden(
     (18, 0)
     >>> p = TimerProfil(abschnitte=[Abschnitt("Los", 20), Abschnitt("Pause", 10, zaehlt=False)],
     ...                 runden=2)
-    >>> takt_runden(p, k, 60.0), takt_runden(p, k, 27.0)
-    (8, 4)
+    >>> takt_runden(p, k, 60.0)  # mehrere Abschnitte: der Takt des Tests gilt dort nicht
+    0
     >>> from dataclasses import replace
+    >>> mit = replace(p, abschnitte=[replace(p.abschnitte[0], takt=k), p.abschnitte[1]])
+    >>> takt_runden(mit, None, 60.0), takt_runden(mit, None, 27.0)  # der des Abschnitts zählt
+    (8, 4)
     >>> takt_runden(stoppuhr(), replace(k, runden=10), 92.0)  # der Takt hört nach 10 auf
     10
     >>> takt_runden(stoppuhr(), k, 92.0, tempo=2.0)  # halb so schnell: 10 s je Runde
@@ -508,10 +518,11 @@ def takt_runden(
     20
     """
     runden, anfang = 0, 0.0
+    mehrere = profil.mehrere_abschnitte
     for *_, a in profil.folge():
         im_abschnitt = min(max(gelaufen_s - anfang, 0.0), float(a.dauer_s))
         anfang += a.dauer_s
-        gilt = takt_waehlen(None, a.takt, takt)
+        gilt = takt_im_abschnitt(mehrere, None, a.takt, takt)
         if gilt is None or not a.zaehlt or im_abschnitt <= 0:
             continue
         dauer = gilt.rundendauer_s * (tempo if tempo > 0 else 1.0)

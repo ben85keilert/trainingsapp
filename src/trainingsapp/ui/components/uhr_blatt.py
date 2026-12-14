@@ -645,7 +645,22 @@ def uhr_blatt(
                         spacing=8,
                         vertical_alignment=ft.CrossAxisAlignment.CENTER,
                         controls=[
-                            ft.Text("Takt", weight=ft.FontWeight.W_600, expand=True),
+                            ft.Column(
+                                spacing=0,
+                                tight=True,
+                                expand=True,
+                                controls=[
+                                    ft.Text("Takt", weight=ft.FontWeight.W_600),
+                                    # P245: wo dieser Takt gilt — sonst wirkte er bei einem
+                                    # Timer mit Abschnitten still nicht
+                                    ft.Text(
+                                        "für Stoppuhr und Timer mit einem Abschnitt — "
+                                        "sonst je Abschnitt im Timer",
+                                        size=11,
+                                        opacity=0.65,
+                                    ),
+                                ],
+                            ),
                             takt_knopf(
                                 page,
                                 state,

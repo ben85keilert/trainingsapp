@@ -42,6 +42,8 @@ from trainingsapp.core.takt import (
     tempo_lesen,
     tempo_text,
 )
+from trainingsapp.core.timer import TimerProfil
+from trainingsapp.core.timer import dauer_text as zeit_text
 from trainingsapp.ui.components.bewegungsbild import (
     Bildfolge,
     Folge,
@@ -708,6 +710,116 @@ class TempoRegler:
         self.control.visible = laeuft_takt
 
 
+#: Kennungen im Blatt „Takt je Abschnitt“ (Tests)
+JE_ABSCHNITT = "takt:je_abschnitt"
+JE_ABSCHNITT_ZEILE = "takt:abschnitt"
+JE_ABSCHNITT_TEXT = (
+    "Dieser Timer hat mehrere Abschnitte. In jedem läuft nur sein eigener Takt — ein "
+    "Abschnitt ohne Takt ist still. Ein Takt „für jetzt“ und der Takt der Übung gelten "
+    "bei der Stoppuhr und bei Timern mit einem Abschnitt."
+)
+
+
+def takt_abschnitte_blatt(
+    profil: TimerProfil,
+    *,
+    laeuft: int | None = None,
+    einstellen: Callable[[], Any] | None = None,
+) -> ft.BottomSheet:
+    """Der Takt-Knopf bei einem Timer mit **mehreren Abschnitten** (Ben, 14.12.2026, P245):
+    kein Takt für alles, sondern die Übersicht — je Abschnitt sein Takt oder „ohne Takt“.
+    Geändert wird im Timer (Stift am Abschnitt); ``einstellen`` führt dorthin, wo die Uhr
+    eingestellt wird. ``laeuft``: der Abschnitt (Stelle in `alle_abschnitte`), der gerade
+    läuft — er ist betont."""
+    nachher = Nachher()
+    blatt: ft.BottomSheet
+
+    def zu() -> None:
+        schliessen(blatt)
+
+    def zum_einstellen() -> None:
+        if einstellen is not None:
+            nachher.danach(einstellen)
+        zu()
+
+    zeilen: list[ft.Control] = []
+    for n, a in enumerate(profil.alle_abschnitte()):
+        mit = a.takt is not None and not a.takt.leer
+        hier = n == laeuft
+        zeilen.append(
+            ft.Row(
+                spacing=8,
+                vertical_alignment=ft.CrossAxisAlignment.START,
+                data=(JE_ABSCHNITT_ZEILE, n),
+                controls=[
+                    ft.Icon(
+                        SYMBOL if mit else ft.Icons.REMOVE,
+                        size=18,
+                        color=ft.Colors.PRIMARY if mit else None,
+                        opacity=1.0 if mit else 0.4,
+                    ),
+                    ft.Column(
+                        spacing=0,
+                        tight=True,
+                        expand=True,
+                        controls=[
+                            ft.Text(
+                                f"{a.name or 'Abschnitt'} · {zeit_text(a.dauer_s)}"
+                                + (" · läuft" if hier else ""),
+                                size=14,
+                                weight=ft.FontWeight.W_600 if hier else ft.FontWeight.W_500,
+                                color=ft.Colors.PRIMARY if hier else None,
+                            ),
+                            ft.Text(
+                                takt_zeile_text(a.takt).removeprefix("Takt: ")
+                                if mit
+                                else "ohne Takt",
+                                size=13,
+                                opacity=0.9 if mit else 0.6,
+                            ),
+                        ],
+                    ),
+                ],
+            )
+        )
+    knoepfe: list[ft.Control] = []
+    if einstellen is not None:
+        knoepfe.append(
+            ft.OutlinedButton("Uhr einstellen …", icon=ft.Icons.TUNE, on_click=zum_einstellen)
+        )
+    knoepfe.append(ft.TextButton("Schließen", on_click=zu))
+    blatt = ft.BottomSheet(
+        show_drag_handle=True,
+        scrollable=True,
+        on_dismiss=nachher.bei_schliessen,
+        data=JE_ABSCHNITT,
+        content=blatt_spalte(
+            [
+                ft.Row(
+                    spacing=8,
+                    vertical_alignment=ft.CrossAxisAlignment.END,
+                    controls=[
+                        ft.Icon(SYMBOL, size=22),
+                        ft.Text(
+                            f"Takt · {profil.anzeigename}",
+                            size=20,
+                            weight=ft.FontWeight.W_500,
+                            expand=True,
+                            max_lines=1,
+                            overflow=ft.TextOverflow.ELLIPSIS,
+                        ),
+                    ],
+                ),
+                ft.Text(JE_ABSCHNITT_TEXT, size=13, opacity=0.75),
+                *zeilen,
+            ],
+            [ft.Row(alignment=ft.MainAxisAlignment.END, spacing=6, controls=knoepfe)],
+            geschaetzt=320,
+        ),
+    )
+    return blatt
+
+
 def takt_knopf(
     page: Any,
     state: Any,
@@ -720,11 +832,44 @@ def takt_knopf(
     klein: bool = False,
     uebung: Any = None,
     item: Any = None,
+    profil: TimerProfil | None = None,
+    einstellen: Callable[[], Any] | None = None,
 ) -> ft.Control:
     """Der Takt-Knopf an der Uhr (§5): öffnet das Blatt mit „Für jetzt“ — die Wahl gilt für
     diese Sitzung unter ``key`` und, läuft die Uhr schon, sofort im Lauf (``lauf``). Mit
     ``uebung`` (und ``item``) stehen im Blatt auch die Geltungen „Übung“ und „In diesem Plan“
-    (K5) — gespeichert in der Übung bzw. der Planübung."""
+    (K5) — gespeichert in der Übung bzw. der Planübung.
+
+    ``profil``: die Uhr, zu der der Knopf gehört. Hat sie **mehrere Abschnitte**, gilt je
+    Abschnitt nur sein eigener Takt (`core.takt.takt_im_abschnitt`, Ben 14.12.2026) — der
+    Knopf setzt dann nichts, er zeigt die Übersicht (`takt_abschnitte_blatt`); ``einstellen``
+    führt von dort zur Uhr."""
+    if profil is None and lauf is not None:
+        profil = getattr(lauf, "profil", None)
+    if profil is not None and profil.mehrere_abschnitte:
+        uhr = profil
+        mit_takt = any(a.takt is not None and not a.takt.leer for a in uhr.alle_abschnitte())
+
+        def uebersicht() -> None:
+            laeuft: int | None = None
+            if lauf is not None and getattr(lauf, "begonnen", False):
+                with contextlib.suppress(Exception):
+                    jetzt = lauf.abschnitt(lauf.stand().nummer)
+                    laeuft = next(
+                        (n for n, a in enumerate(uhr.alle_abschnitte()) if a is jetzt), None
+                    )
+            page.show_dialog(takt_abschnitte_blatt(uhr, laeuft=laeuft, einstellen=einstellen))
+
+        return ft.IconButton(
+            SYMBOL,
+            tooltip="Takt je Abschnitt — aus dem Timer" if mit_takt else "Kein Takt im Timer",
+            icon_size=20 if klein else 24,
+            padding=ft.Padding.all(4) if klein else None,
+            size_constraints=ft.BoxConstraints(min_width=36, min_height=36) if klein else None,
+            style=ft.ButtonStyle(color=ft.Colors.PRIMARY) if mit_takt else None,
+            data=JE_ABSCHNITT,
+            on_click=uebersicht,
+        )
     gewaehlt = state.uhr_takt.get(key)
     aktiv = gewaehlt if gewaehlt is not None else takt
 

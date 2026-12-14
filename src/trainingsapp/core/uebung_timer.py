@@ -293,6 +293,8 @@ def takt_fuer(
 ) -> Takt | None:
     """Welcher Takt gilt (`docs/plan_taktgeber.md` §2): Uhr für jetzt (``wahl``; `takt.AUS` =
     keiner) > Abschnitt des Timers > Planübung (``item``, A6) > Plan (P105) > Übung > keiner.
+    **Nur für die Stoppuhr und Timer mit einem Abschnitt** — bei mehreren gilt je Abschnitt
+    allein sein Takt (`core.takt.takt_im_abschnitt`; Übersicht mit der Uhr: `takt_stand`).
 
     >>> from trainingsapp.core.takt import AUS, VORLAGEN
     >>> u = Exercise(name="Atmen", takt=VORLAGEN["atmung_4_6"])
@@ -311,6 +313,139 @@ def takt_fuer(
     return takt_waehlen(
         wahl, abschnitt.takt if abschnitt is not None else None, takt_der_uebung(uebung, item, plan)
     )
+
+
+#: Woher der Takt eines Laufs kommt (`TaktStand.quelle`, `takt_quelle`) → Wort für die Anzeige
+QUELLE_JETZT = "jetzt"
+QUELLE_TIMER = "timer"
+QUELLE_PLANUEBUNG = "planuebung"
+QUELLE_PLAN = "plan"
+QUELLE_UEBUNG = "uebung"
+QUELLE_KURS = "kurs"
+QUELLEN: dict[str, str] = {
+    QUELLE_JETZT: "für jetzt",
+    QUELLE_TIMER: "aus dem Timer",
+    QUELLE_PLANUEBUNG: "in diesem Plan",
+    QUELLE_PLAN: "für alle im Plan",
+    QUELLE_UEBUNG: "der Übung",
+    QUELLE_KURS: "aus dem Kurs",
+}
+
+
+def takt_quelle(
+    uebung: Exercise | None, item: PlanItem | None = None, plan: Plan | None = None
+) -> str:
+    """Welche Stufe `takt_der_uebung` liefert — Planübung, Plan oder Übung; leer ohne Takt.
+
+    >>> from trainingsapp.core.takt import AUS, VORLAGEN as V
+    >>> u = Exercise(takt=V["atmung_4_6"])
+    >>> takt_quelle(u), takt_quelle(u, PlanItem(takt=V["box_4"])), takt_quelle(Exercise())
+    ('uebung', 'planuebung', '')
+    >>> takt_quelle(u, PlanItem(), Plan(takt=V["metronom_1"])), takt_quelle(u, PlanItem(takt=AUS))
+    ('plan', '')
+    """
+    if takt_der_uebung(uebung, item, plan) is None:
+        return ""
+    if item is not None and item.takt is not None:
+        return QUELLE_PLANUEBUNG
+    if plan is not None and plan.takt is not None and not plan.takt.leer:
+        return QUELLE_PLAN
+    return QUELLE_UEBUNG
+
+
+@dataclass(frozen=True)
+class TaktStand:
+    """Welcher Takt mit einer Uhr läuft — für die Anzeige (Ben, 14.12.2026, P245: „Es muss
+    ersichtlich sein, wie der Takt eingestellt ist“). Gerechnet in `takt_stand`."""
+
+    #: Der Timer hat mehrere Abschnitte: Es gilt je Abschnitt nur sein eigener Takt (`zeilen`)
+    je_abschnitt: bool = False
+    #: je Abschnitt (Name, Takt oder ``None`` = still) — nur mit `je_abschnitt`
+    zeilen: tuple[tuple[str, Takt | None], ...] = ()
+    #: der eine Takt des Laufs — ohne `je_abschnitt`; ``None`` = keiner
+    takt: Takt | None = None
+    #: woher `takt` kommt (`QUELLEN`); leer ohne Takt
+    quelle: str = ""
+
+    @property
+    def still(self) -> bool:
+        """Es läuft nirgends ein Takt."""
+        if self.je_abschnitt:
+            return all(t is None for _, t in self.zeilen)
+        return self.takt is None
+
+    def kurz(self) -> str:
+        """Eine Zeile für Uhr-Zeile und Listen.
+
+        >>> from trainingsapp.core.takt import VORLAGEN as V
+        >>> TaktStand(takt=V["atmung_4_6"], quelle=QUELLE_UEBUNG).kurz()
+        'Takt: Atmung 4-6 · der Übung'
+        >>> TaktStand().kurz(), TaktStand(je_abschnitt=True, zeilen=(("A", None),)).kurz()
+        ('kein Takt', 'kein Takt · der Timer hat in keinem Abschnitt einen')
+        >>> TaktStand(je_abschnitt=True,
+        ...           zeilen=(("mit Takt", V["atmung_4_6"]), ("ohne Takt", None))).kurz()
+        'Takt je Abschnitt · mit Takt: Atmung 4-6 · ohne Takt: —'
+        """
+        if self.je_abschnitt:
+            if self.still:
+                return "kein Takt · der Timer hat in keinem Abschnitt einen"
+            teile = [
+                f"{name or f'Abschnitt {n}'}: {t.anzeigename if t is not None else '—'}"
+                for n, (name, t) in enumerate(self.zeilen, start=1)
+            ]
+            return "Takt je Abschnitt · " + " · ".join(teile)
+        woher = QUELLEN.get(self.quelle, "")
+        kopf = "kein Takt" if self.takt is None else f"Takt: {self.takt.anzeigename}"
+        return kopf + (f" · {woher}" if woher else "")
+
+
+def takt_stand(
+    profil: TimerProfil | None,
+    wahl: Takt | None = None,
+    vorgabe: Takt | None = None,
+    vorgabe_quelle: str = "",
+) -> TaktStand:
+    """Welcher Takt mit dieser Uhr läuft (`core.takt.takt_im_abschnitt`) — dieselbe Regel wie
+    `TimerLauf.takt_aktuell`, als Übersicht vor dem Start und für die Anzeige.
+
+    ``wahl``: die Wahl für jetzt (`AppState.uhr_takt`), ``vorgabe``: `takt_der_uebung` (oder
+    der Takt eines Kurs-Laufs) mit ihrer Herkunft ``vorgabe_quelle`` (`takt_quelle`).
+
+    >>> from trainingsapp.core.takt import AUS, VORLAGEN as V
+    >>> a, m = V["atmung_4_6"], V["metronom_1"]
+    >>> zwei = TimerProfil(abschnitte=[Abschnitt("mit", 180, takt=a), Abschnitt("ohne", 420)])
+    >>> s = takt_stand(zwei, wahl=m, vorgabe=m, vorgabe_quelle=QUELLE_UEBUNG)
+    >>> s.je_abschnitt, [(n, t.name if t else None) for n, t in s.zeilen]
+    (True, [('mit', 'Atmung 4-6'), ('ohne', None)])
+    >>> eins = TimerProfil(abschnitte=[Abschnitt("Atmen", 300)], runden=3)
+    >>> s = takt_stand(eins, vorgabe=a, vorgabe_quelle=QUELLE_PLAN); s.takt.name, s.quelle
+    ('Atmung 4-6', 'plan')
+    >>> s = takt_stand(eins, wahl=m, vorgabe=a, vorgabe_quelle=QUELLE_PLAN); s.takt.name, s.quelle
+    ('Metronom 1 s', 'jetzt')
+    >>> takt_stand(eins, wahl=AUS, vorgabe=a).kurz(), takt_stand(None, vorgabe=a).takt.name
+    ('kein Takt · für jetzt', 'Atmung 4-6')
+    >>> mit = TimerProfil(abschnitte=[Abschnitt("Atmen", 300, takt=m)])
+    >>> s = takt_stand(mit, vorgabe=a, vorgabe_quelle=QUELLE_UEBUNG); s.takt.name, s.quelle
+    ('Metronom 1 s', 'timer')
+    """
+    abschnitte = profil.alle_abschnitte() if profil is not None else []
+    if len(abschnitte) > 1:
+        return TaktStand(
+            je_abschnitt=True,
+            zeilen=tuple(
+                (a.name, a.takt if a.takt is not None and not a.takt.leer else None)
+                for a in abschnitte
+            ),
+        )
+    eigener = abschnitte[0].takt if abschnitte else None
+    takt = takt_waehlen(wahl, eigener, vorgabe)
+    if wahl is not None:
+        return TaktStand(takt=takt, quelle=QUELLE_JETZT)
+    if takt is None:
+        return TaktStand()
+    if eigener is not None and not eigener.leer:
+        return TaktStand(takt=takt, quelle=QUELLE_TIMER)
+    return TaktStand(takt=takt, quelle=vorgabe_quelle)
 
 
 def zeitfeld_der_uebung(uebung: Exercise) -> str:
@@ -735,8 +870,16 @@ __all__ = [
     "AN_UEBUNG",
     "IM_PLAN",
     "IN_PLANUEBUNG",
+    "QUELLEN",
+    "QUELLE_JETZT",
+    "QUELLE_KURS",
+    "QUELLE_PLAN",
+    "QUELLE_PLANUEBUNG",
+    "QUELLE_TIMER",
+    "QUELLE_UEBUNG",
     "VORLAGE",
     "Stelle",
+    "TaktStand",
     "TimerOrt",
     "TimerWahl",
     "alle_timer",
@@ -754,6 +897,8 @@ __all__ = [
     "stellen_text",
     "takt_der_uebung",
     "takt_fuer",
+    "takt_quelle",
+    "takt_stand",
     "timer_fuer",
     "timer_im_plan",
     "uebung_loesen",

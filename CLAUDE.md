@@ -434,8 +434,9 @@ Vertragsdokument); Einzelheiten gehören in `.claude/rules/<thema>.md` mit `path
 - **Taktgeber** (Ben, 5.11.2026, Vertrag `docs/plan_taktgeber.md`; Einzelheiten in
   `.claude/rules/sensor_takt.md`): Die Rechnung lebt **nur** in `core/takt.py` (Lage aus der
   Uhr — nie mitgezählt); `ui/` zeichnet nur, die Animation wird einmal gebaut. Vorrang: Uhr
-  „für jetzt“ > Timer-Abschnitt > Planübung > Übung. Ein Soll ist keine Messung. Das Bild der
-  Bewegung geht **nie in Paket, Export oder Sync**.
+  „für jetzt“ > Timer-Abschnitt > Planübung > Übung — **nur bei Stoppuhr und einem Abschnitt;
+  bei mehreren Abschnitten gilt je Abschnitt nur sein eigener Takt** (Ben, 14.12.2026, §12).
+  Ein Soll ist keine Messung. Das Bild der Bewegung geht **nie in Paket, Export oder Sync**.
 
 - **Geräte-Port pull-basiert.** `devices/base.py`: alle Quellen (bleak/Desktop,
   spätere Flet-Extension/Mobil, Simulator) *pushen*; der Konsument *pullt* per `async for`

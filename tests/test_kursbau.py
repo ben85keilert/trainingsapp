@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from trainingsapp.core import kurstest
+from trainingsapp.core import kursbau, kurstest
 from trainingsapp.core.kursbau import (
     AB,
     EIGEN,
@@ -847,7 +847,11 @@ def test_zeilen_unter_uhr_takt_ausfuehrung_und_der_zusatz() -> None:
 
     wie = replace(ohne, wie_uebung=["uhr", "takt", "parameter"])
     assert sicht.uhr_text(wie) == "Käfer: 0:20 Los · 0:10 Pause · 8 Runden · gesamt 4:00"
-    assert sicht.takt_text(wie) == "Käfer: Kniebeuge 2-1-2 · 2-1-2 · 12,0/min"
+    # Der Timer der Übung hat zwei Abschnitte: Dort gilt nur der Takt des Abschnitts — die
+    # Zeile sagt, dass der Takt der Übung nicht läuft (Ben, 14.12.2026, P245)
+    assert sicht.takt_text(wie) == (
+        f"Käfer: Kniebeuge 2-1-2 · 2-1-2 · 12,0/min — {kursbau.TAKT_GILT_NICHT}"
+    )
     assert sicht.ausfuehrung_text(wie) == "wählt die Person: Variante, Seite, Gewicht"
     assert zusatz_des_tests(wie) == "mit Takt · Timer der Übung"
     # … an einer Übung, die nichts davon hat: Der Editor sagt, was dann gilt
@@ -874,7 +878,10 @@ def test_zeilen_unter_uhr_takt_ausfuehrung_und_der_zusatz() -> None:
         vorgabe=Vorgabe(SKALA, 7),
     )
     assert sicht.uhr_text(eigen) == "0:20 Los · 0:10 Pause · 8 Runden · gesamt 4:00"
-    assert sicht.takt_text(eigen) == "Metronom 1 s · 1 · 60,0/min"
+    assert sicht.takt_text(eigen) == f"Metronom 1 s · 1 · 60,0/min — {kursbau.TAKT_GILT_NICHT}"
+    # mit einem Abschnitt läuft der Takt des Laufs — kein Zusatz
+    einer = replace(eigen, timer=TimerProfil(abschnitte=[Abschnitt("Los", 20)]).als_dict())
+    assert sicht.takt_text(einer) == "Metronom 1 s · 1 · 60,0/min"
     assert sicht.ausfuehrung_text(eigen) == (
         "vorgegeben: links · 10 kg — wählt die Person: Variante"
     )

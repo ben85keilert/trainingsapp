@@ -120,8 +120,10 @@ daneben Dependabots „Graph Update“ — der zählt nicht) und ihn über die v
 nichts; Ben, 13.11.2026). Läufe mit einer Schleife über
 `gh run view <id> --json status,conclusion` abwarten, nicht mit `gh run watch` — das bricht bei
 einem Netzaussetzer ab, obwohl der Lauf weiterläuft (Ben, 19.11.2026: beim CI-Lauf zu 0.3.98
-„error connecting to api.github.com“, der Lauf war grün). Scheitert der APK-Lauf an einem 504 von
-GitHubs Downloads, reicht `gh run rerun <id> --failed`; kein neuer Tag, keine neue Version.
+„error connecting to api.github.com“, der Lauf war grün). Scheitert der APK-Lauf an einem
+Download (504 von GitHub, kaputtes Archiv in `downloadDistArchive`), reicht
+`gh run rerun <id> --failed`; kein neuer Tag, keine neue Version (Ben, 14.12.2026: bei 0.3.114
+lieferte `downloadDistArchive_armeabi-v7a` nur Nullbytes, der Neustart lief durch).
 **Lokale Builds startet nur Ben.** **Vor dem Versions-Commit
 `uv run python scripts/seed_pruefen.py`** (Ben, 27.11.2026, P232 — die App lieferte „Standard“ 5
 aus, auf dem Server lag 0.1.0): weicht der Seed vom Server ab, erst nachziehen (`--uebernehmen`,

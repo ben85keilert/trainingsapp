@@ -35,6 +35,8 @@ from hrv_core.regeln import Korrekturregeln
 from trainingsapp import config
 from trainingsapp.core import diagnose as dg
 from trainingsapp.core.experimentell import DFA, WORT, mit_hinweis
+from trainingsapp.core.gurt_leerlauf import TRENNEN_WAHL_MIN
+from trainingsapp.core.gurt_leerlauf import wahl_text as trennen_text
 from trainingsapp.core.hrv_ansicht import PNN_WAHL, Ansicht
 from trainingsapp.core.hrv_einstellungen import (
     ACHSEN_NAMEN,
@@ -280,6 +282,21 @@ def einstellungen_hrv(page: Any, state: AppState) -> ft.View:
         breite_feld.max_setzen(e.puffer_s)
         if e.fenster_s > e.puffer_s:
             breite_gewaehlt(float(e.puffer_s))
+
+    def trennen_gewaehlt(ev: ft.Event[ft.Dropdown]) -> None:
+        """Gurt trennen, wenn er ungebraucht verbunden ist (Ben, 14.12.2026) — gilt sofort."""
+        if ev.control.value is not None:
+            setzen(gurt_trennen_min=int(ev.control.value))
+
+    trennen_wahl = ft.Dropdown(
+        label="Gurt trennen, wenn nicht gemessen wird",
+        value=str(e.gurt_trennen_min),
+        options=[ft.DropdownOption(key=str(m), text=trennen_text(m)) for m in TRENNEN_WAHL_MIN],
+        on_select=trennen_gewaehlt,
+        dense=True,
+        width=300,
+        data="gurt_trennen",
+    )
 
     puffer_wahl = ft.Dropdown(
         label="Live-Verlauf behalten",
@@ -752,6 +769,16 @@ def einstellungen_hrv(page: Any, state: AppState) -> ft.View:
                     "Reiter „Messung“ anzeigen",
                     "Ohne Pulsgurt oder Sensor ausblenden — das spart Platz. Läuft eine "
                     "Messung, bleibt der Reiter sichtbar.",
+                ),
+            ),
+            karte(
+                titel("Verbindung"),
+                trennen_wahl,
+                hinweis(
+                    "Ist der Gurt so lange verbunden, ohne dass gemessen wird, trennt die App "
+                    "ihn — das schont seinen Akku und den des Handys. Als Messen zählt: eine "
+                    "Aufnahme, eine Übung, die zählt oder misst, und die Live-Ansicht, solange "
+                    "sie auf dem Bildschirm ist."
                 ),
             ),
             karte(

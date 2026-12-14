@@ -106,7 +106,7 @@ from trainingsapp.devices.simulated import (
     SimulatedSource,
 )
 from trainingsapp.ui import einheit as einheit_ui
-from trainingsapp.ui import ziele_liste
+from trainingsapp.ui import gurt_leerlauf, ziele_liste
 from trainingsapp.ui.components import zaehl_stand
 from trainingsapp.ui.components.analyse import Analyse
 from trainingsapp.ui.components.atem_live import einatem_schatten
@@ -822,6 +822,8 @@ def _verbinden_teil(page: ft.Page, state: AppState) -> ft.Control:
                 await _hintergrund(state, lauf, False)
 
         page.run_task(laufen)
+        # Ohne Messung trennt sich der Gurt nach der eingestellten Pause (Ben, 14.12.2026)
+        page.run_task(gurt_leerlauf.wachen, page, state, lauf)
         state.neu_zeichnen()
 
     async def suchen() -> None:

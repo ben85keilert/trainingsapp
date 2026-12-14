@@ -46,3 +46,9 @@ Ausgelagert aus `CLAUDE.md` (11.11.2026); dort steht je Absatz die Kurzfassung m
   **Messansicht** (A21): Bereich Zeit · Frequenz · Nichtlinear und die Kurven-Chips stehen im
   Blatt „Fenster & Darstellung“ (`verlauf.Kurvenwahl`), nicht zwischen den Kurven; die
   Poincaré-Wolke ist dort abschaltbar, die Notizliste hat einen Griff für ihre Höhe.
+
+- **Gurt trennen ohne Messung** (Ben, 14.12.2026, Katalog P248): nach `gurt_trennen_min`
+  (Vorgabe 10, „nie“ = 0) ohne Gebrauch trennt `ui/gurt_leerlauf.wachen` den Gurt wie
+  „Trennen“ — gestartet neben `lauf.laufen()` in `views/messung.py`. Wer etwas baut, das den
+  Gurt ohne Aufnahme braucht, macht es **dort oder in `Messlauf.in_gebrauch`** sichtbar, sonst
+  trennt der Wächter mittendrin. Die Uhr rechnet `core/gurt_leerlauf.Leerlauf`.

@@ -696,6 +696,21 @@ class Messlauf:
         return self.status.verbindung in (Verbindung.VERBUNDEN, Verbindung.VERBINDE)
 
     @property
+    def in_gebrauch(self) -> bool:
+        """Braucht der Gurt selbst gerade die Verbindung? Eine Aufnahme läuft, jemand will die
+        Beschleunigung (Zählen, Atmung), der Vorabtest oder der Diagnosemodus läuft. Was die
+        Oberfläche sonst noch zählt (Einheit, sichtbare Live-Ansicht), weiß `ui/gurt_leerlauf.py`
+        — zusammen entscheiden sie, ob der Gurt nach einer Pause getrennt wird
+        (`core.gurt_leerlauf`, Ben 14.12.2026)."""
+        return (
+            self.aufnahme is not None
+            or bool(self._acc_anforderungen)
+            or self.vorabtest_seit is not None
+            or self._diagnose_wunsch is not None
+            or self.diagnose_aktiv
+        )
+
+    @property
     def warnung(self) -> str | None:
         """„Gurt prüfen: 12 % Artefakte“, solange die Live-Messung zu viele markierte
         Schläge hat — ``None`` sonst (`core.gurt_warnung.Artefaktwache`)."""

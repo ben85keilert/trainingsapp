@@ -24,6 +24,7 @@ from dataclasses import dataclass, field
 from typing import Any, Final
 
 from trainingsapp.core.experimentell import DFA_LANG
+from trainingsapp.core.gurt_leerlauf import TRENNEN_VORGABE_MIN, TRENNEN_WAHL_MIN
 from trainingsapp.core.uhr_seiten import SEITEN as UHR_SEITEN
 from trainingsapp.core.uhr_seiten import SEITEN_VORGABE as UHR_SEITEN_VORGABE
 
@@ -205,6 +206,11 @@ class HrvEinstellungen:
     0
     >>> HrvEinstellungen.aus_dict({"puffer_s": 7200}).puffer_s, HrvEinstellungen().puffer_s
     (7200, 1800)
+    >>> nie = HrvEinstellungen.aus_dict({"gurt_trennen_min": 0})
+    >>> HrvEinstellungen().gurt_trennen_min, nie.gurt_trennen_min
+    (10, 0)
+    >>> HrvEinstellungen.aus_dict({"gurt_trennen_min": 7}).gurt_trennen_min  # nicht zur Wahl
+    10
     >>> HrvEinstellungen.aus_dict({"analyse_schritt": "30"}).analyse_schritt
     '30'
     >>> HrvEinstellungen.aus_dict({"analyse_schritt": 30}).analyse_schritt  # kein Text: Vorgabe
@@ -230,6 +236,9 @@ class HrvEinstellungen:
     darstellung: str = UEBERSICHT
     #: Breite des Live-Zeitfensters (s) — ein Knopf (`LIVE_FENSTER`) oder eingetippt
     fenster_s: int = 120
+    #: Den Gurt trennen, wenn er so viele Minuten ungebraucht verbunden ist — für den Akku
+    #: (`core.gurt_leerlauf`, Wahl `TRENNEN_WAHL_MIN`, 0 = nie; Ben, 14.12.2026)
+    gurt_trennen_min: int = TRENNEN_VORGABE_MIN
     #: Live-Verlauf: so weit reicht der Puffer zurück (s, `PUFFER_S`) — gilt ab der
     #: nächsten Verbindung (`devices.messlauf.Messlauf`)
     puffer_s: int = 1800
@@ -352,6 +361,7 @@ class HrvEinstellungen:
             "darstellung": self.darstellung,
             "fenster_s": self.fenster_s,
             "puffer_s": self.puffer_s,
+            "gurt_trennen_min": self.gurt_trennen_min,
             "breiten_satz": self.breiten_satz,
             "breiten_eigen": list(self.breiten_eigen),
             "korrigiert": self.korrigiert,
@@ -430,6 +440,7 @@ class HrvEinstellungen:
             and FENSTER_MIN_S <= fenster <= puffer
             else vorgabe.fenster_s,
             puffer_s=puffer,
+            gurt_trennen_min=auswahl("gurt_trennen_min", TRENNEN_WAHL_MIN),
             breiten_satz=satz
             if satz in BREITEN_SAETZE or (satz == BREITEN_EIGEN and eigen)
             else vorgabe.breiten_satz,

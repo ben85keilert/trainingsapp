@@ -599,8 +599,8 @@ man danach im Plan landet“ (Katalog P244, ersetzt für diesen Fall P147).
 |---|---|---|
 | Zurück | Endet eine Übung (Fertig, Abbrechen, Zeit abgelaufen), während ihr Fokus oben liegt, und liegt er über dem Plan (`/plan/<id>`) oder der Einzelübung (`/training/<id>`), geht die App dorthin zurück; der Plan zeigt diese Übung. | `ui/einheit._nach_dem_fokus`, `navigation.unter_dem_fokus` |
 | Blatt | Darüber ein Blatt von unten: „<Übung> gemacht · eingetragen um HH:MM“, je Eintrag des Laufs eine Kachel mit den Werten. Tippen daneben, ✕ oder Herunterziehen schließt. | `components/nach_fokus.py`, `views/plan.nach_fokus_zeigen` |
-| Noch eintragen | Die Felder der Übung, die im Fokus leer blieben — dieselben Zeilen wie im Block (`menge_zeile`, `beiwerk_zeile`), jeder Tipp schreibt sofort in den Eintrag des Laufs; die Kachel zeigt es, keine Meldung. Welche Felder das sind, steht beim Öffnen fest: Eine Zeile verschwindet nicht nach dem ersten Satz. | `views/plan.py` |
-| Notiz | Ein Feld im Blatt, gespeichert beim Schließen (Notiz des heutigen Eintrags, wie „Notiz“ im Block). | `notiz_schreiben` |
+| Noch eintragen | *(ersetzt durch §12)* Die Felder der Übung, die im Fokus leer blieben — dieselben Zeilen wie im Block (`menge_zeile`, `beiwerk_zeile`), jeder Tipp schreibt sofort in den Eintrag des Laufs; die Kachel zeigt es, keine Meldung. Welche Felder das sind, steht beim Öffnen fest: Eine Zeile verschwindet nicht nach dem ersten Satz. | `views/plan.py` |
+| Notiz | *(ersetzt durch §12)* Ein Feld im Blatt, gespeichert beim Schließen (Notiz des heutigen Eintrags, wie „Notiz“ im Block). | `notiz_schreiben` |
 | Weiter | „Weiter: <nächste Übung>“ wechselt den Block im Plan; an der letzten Übung und in der Einzelübung steht „Schließen“. | `components/nach_fokus.fuss` |
 | Noch einmal | Startet die Uhr der Übung wie ▶ und führt in den Fokus (auch wenn ▶ ihn sonst nicht öffnet). | `views/plan.noch_einmal`, `UhrTeile.starten` |
 | Abgebrochen | „<Übung> abgebrochen · nichts eingetragen · gelaufen m:ss“; „Doch eintragen“ nimmt die gelaufene Zeit (`uebung_lauf.lauf_eintragen`) — danach ist es das Blatt von „gemacht“. Keine Notiz ohne Eintrag. | `views/plan.py` |
@@ -628,3 +628,37 @@ Tests: `tests/test_ui_nach_fokus.py`. Web-Fotos am 14.12.2026 (Plan „Morgenrun
 Einzelübung): Blatt nach „Fertig“, +10 im Blatt, Notiz steht danach im Block, Blatt nach
 „Abbrechen“ mit „Doch eintragen“, „Weiter“, „Noch einmal“; kein „Receive loop error“.
 Gerätetest **T173**.
+
+## 12. Das Blatt nach dem Fokus ist das Blatt aus „Heute“ (Ben, 14.12.2026) — gebaut
+
+Ben: „Mach am besten einfach das Blatt dort rein, das es jetzt schon gibt, um Einträge
+nachzubearbeiten in Heute nur etwas modifiziert. Zusammen mit den Medien und co.. Einzig die
+Einträge von davor müssen wir anders verstauen, vielleicht gesammelt darstellen, was insgesamt
+geleistet wurde und die Einträge ohne Edit einfach nur darstellen, dann sollte das kompakt alles
+hinpassen.“ Skizzen H0, Q1–Q4 (https://claude.ai/artifact/EuuWC5TvMpVjJpWBnHBzWZ, oberste
+Reihe); Ben: „Deine Vorschläge aus Q1-4 sind gut. Setzte die so um“ (Katalog P246). Ersetzt aus
+§11 „Noch eintragen“ und „Notiz“; Zurück, „Weiter“, „Noch einmal“ und das „Wann genau“ bleiben.
+
+| Was | Gebaut | Wo |
+|---|---|---|
+| Kopf (Q1) | „<Übung> gemacht“, darunter „HH:MM · Plan „…“ · Lauf m:ss“ (Ende des Laufs; in der Einzelübung ohne Plan), ✕. | `components/nach_fokus.kopf`, `views/plan.nach_fokus_zeigen` |
+| Karte (Q1) | Je Eintrag des Laufs **die Karte aus dem Blatt „Heute“** (`views/leistungen.py`): Nummer des Tages, „Dieser Eintrag“, Papierkorb, Werte-Formular mit „Satz anhängen“, Notiz — betont mit Rand. **Foto · Video · Audio · Dokument** (mit Erweiterung auch „Hochladen“) stehen unten **in** der Karte und hängen an diesem Eintrag; Anhänge als Kacheln darüber. | `leistungen.lauf_karten`, `_Leistungen(nur=…)`, `medien_zeile` |
+| Speichern | Schließen (✕, daneben tippen, herunterziehen, „Weiter“, „Noch einmal“) speichert Geändertes als Korrektur wie in „Heute“; Unlesbares bleibt, die Meldung kommt nach dem Schließen. | `_Leistungen.sichern_was_geht` |
+| Anhang (Q3) | Der Tipp auf Foto/Video/Audio/Dokument speichert zuerst, schließt das Blatt und öffnet die Aufnahme über dem Plan; zurück im Plan geht das Blatt von selbst wieder auf (nur wenn die Seite des Anhangs wirklich oben lag; wer woandershin geht, bekommt keines). | `ui/einheit.nach_fokus_wieder` |
+| Heute insgesamt (Q2) | Nur, wenn es heute schon Einträge der Übung gab: die Summe des Tages, dieser Lauf mitgezählt („102 Wdh. · 12s Zeit · 9 Sätze · 4 Einträge“), darunter die Einträge von davor **nur zum Lesen** — Uhrzeit, Werte (`15/15/10 · 40 Wdh.`), Notiz kursiv in einer zweiten Zeile, Büroklammer mit Zahl. | `core.tagesbilanz.tagessumme`, `eintrag_kurz`, `nach_fokus.insgesamt`, `alt_zeile` |
+| Viele davor (Q3) | Die zwei jüngsten stehen da, der Rest hinter „n weitere von heute“; die Summe zählt immer alle. | `nach_fokus.SICHTBAR` |
+| Bearbeiten | „Bearbeiten“ an „Heute insgesamt“ schließt das Blatt und öffnet das volle Blatt „Heute“ mit allen Karten. | `views/plan.leistungen_zeigen` |
+| Abgebrochen (Q4) | „<Übung> abgebrochen · nichts eingetragen · gelaufen m:ss · n Wdh.“, statt der Karte „Doch eintragen“ (danach die Karte wie Q1); Summe und Zeilen von heute stehen trotzdem da. „Noch einmal“ steht im Fuß. | `views/plan.py` |
+
+**Gesetzt, ohne dass es entschieden war** (in den Skizzen genannt, Ben hat Q1–Q4 so
+angenommen): „Medien und co.“ heißt Anhänge am Eintrag, nicht Erklärvideos; die Schnellknöpfe
+„Noch eintragen“ aus §11 entfallen — Fehlendes steht in den Feldern der Karte; die Summe nimmt
+die Rechnung der Kachel im Verlauf (bei mehreren Ausprägungen je Ausprägung ein Teil), die Sätze
+zählt die längste Satzliste je Eintrag. **Das Blatt in „Heute“ selbst bleibt, wie es war** —
+ob es auch so aussehen soll, ist offen (P246).
+
+Tests: `tests/test_ui_nach_fokus.py` (Q1–Q4, Rückweg vom Foto, „Bearbeiten“), Doctests in
+`core/tagesbilanz.py`. Web-Fotos am 14.12.2026 (Plan „Morgenrunde“): Q1 an der Planke, Q2 und
+Q3 an der Kniebeuge mit drei Einträgen von davor, aufgeklappt, „Bearbeiten“, Foto mit der
+Kamera des Browsers → „Behalten“ → Blatt wieder offen mit Kachel, Q4 mit „Doch eintragen“; kein
+Fehler im Serverprotokoll. Gerätetest **T175**.

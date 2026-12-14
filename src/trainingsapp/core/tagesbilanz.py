@@ -366,6 +366,64 @@ def kacheln(eintraege: Iterable[SessionEntry]) -> list[Kachel]:
     return [Kachel(kachel_id=k, teile=buendeln(liste)) for k, liste in nach_kachel.items()]
 
 
+def _saetze(e: SessionEntry) -> int:
+    """Wie viele Sätze ein Eintrag hat: die längste Satzliste unter seinen Mengen — 0, wenn er
+    keine Liste trägt (ein einzelner Wert ist kein Satz)."""
+    if e.spec_snapshot is None:
+        return 0
+    laengen = [
+        len(wert)
+        for f in e.spec_snapshot.fields
+        if rolle(f) == MENGE and isinstance(wert := e.result.get(f.key), list)
+    ]
+    return max(laengen, default=0)
+
+
+def tagessumme(eintraege: Sequence[SessionEntry]) -> str:
+    """Was von **einer Übung** an einem Tag zusammenkam, in einer Zeile — für „Heute insgesamt“
+    im Blatt nach dem Fokus (Ben, 14.12.2026: „gesammelt darstellen, was insgesamt geleistet
+    wurde“): die Summen wie in der Kachel des Verlaufs, die Sätze, die Zahl der Einträge.
+
+    >>> from trainingsapp.core.result_spec import SPEC_SAETZE_WDH
+    >>> e = [SessionEntry(exercise_id="k", result={"reps": r}, spec_snapshot=SPEC_SAETZE_WDH)
+    ...      for r in ([15, 15, 12], [15, 15, 10], [15, 15, 12])]
+    >>> tagessumme(e)
+    '124 Wdh. · 9 Sätze · 3 Einträge'
+    >>> tagessumme(e[:1]), tagessumme([])
+    ('42 Wdh. · 3 Sätze · 1 Eintrag', '')
+    >>> tagessumme([SessionEntry(exercise_id="k"), SessionEntry(exercise_id="k")])
+    '2× abgehakt · 2 Einträge'
+    """
+    liste = list(eintraege)
+    if not liste:
+        return ""
+    teile = [k.zusammenfassung() for k in kacheln(liste)]
+    if saetze := sum(_saetze(e) for e in liste):
+        teile.append(f"{saetze} Sätze" if saetze != 1 else "1 Satz")
+    teile.append(f"{len(liste)} Einträge" if len(liste) != 1 else "1 Eintrag")
+    return " · ".join(t for t in teile if t)
+
+
+def eintrag_kurz(e: SessionEntry) -> str:
+    """Ein Eintrag in einer Zeile zum Lesen: wie er eingetragen wurde, bei mehreren Sätzen
+    dazu die Summe — „15/15/10 · 40 Wdh.“; ohne Werte „abgehakt“.
+
+    >>> from trainingsapp.core.result_spec import SPEC_SAETZE_WDH
+    >>> eintrag_kurz(SessionEntry(result={"reps": [15, 15, 10]}, spec_snapshot=SPEC_SAETZE_WDH))
+    '15/15/10 · 40 Wdh.'
+    >>> eintrag_kurz(SessionEntry(result={"reps": [20]}, spec_snapshot=SPEC_SAETZE_WDH))
+    '20'
+    >>> eintrag_kurz(SessionEntry())
+    'abgehakt'
+    """
+    kurz = e.shorthand() if e.result else ""
+    if not kurz:
+        return "abgehakt"
+    if _saetze(e) > 1 and (summe := buendeln([e])[0].leistung_text()):
+        return f"{kurz} · {summe}"
+    return kurz
+
+
 def je_variante(eintraege: Sequence[SessionEntry]) -> list[tuple[str, str]]:
     """Was je Variante zusammenkam — für den Kopf von „Heute geleistet“ (Skizze A3:
     „kurz 60 Wdh. · lang 15 Wdh.“). Leer, wenn keiner der Einträge eine Variante hat;
@@ -431,10 +489,12 @@ __all__ = [
     "Kachel",
     "Planstand",
     "buendeln",
+    "eintrag_kurz",
     "ist_leistung",
     "je_variante",
     "kacheln",
     "menge_text",
     "mengen",
     "planstand",
+    "tagessumme",
 ]

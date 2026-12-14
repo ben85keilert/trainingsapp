@@ -26,12 +26,19 @@ die Aufnahme an den **jüngsten Eintrag** des Tages; die Büroklammer an jeder K
 sie gezielt an **diesen** Eintrag. Die Frontbilder stehen als Kachelreihe unter der Karte
 (`components/anhang_reihe`), ein Tipp öffnet die Ansicht. Ohne Eintrag: erst eintragen, dann
 anhängen.
+
+**Nach dem Fokus** (Ben, 14.12.2026, `docs/plan_uhr_fokus.md` §12: „Mach am besten einfach das
+Blatt dort rein, das es jetzt schon gibt, um Einträge nachzubearbeiten in Heute nur etwas
+modifiziert“): `lauf_karten` baut dieselben Karten nur für die Einträge **eines Laufs** —
+betont, „Dieser Eintrag“, Foto · Video · Audio · Dokument in der Karte; die übrigen Einträge
+des Tages bleiben als `uebrige` zum Lesen (`components/nach_fokus.py` zeichnet sie). Das Blatt
+selbst baut `views/plan.nach_fokus_zeigen`.
 """
 
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -72,6 +79,12 @@ HINWEIS_BLATT = (
 )
 
 
+#: Nach dem Fokus: Kopf der Karte des Laufs, Kennungen (``data``) von Karte und Medien-Zeile
+DIESER_EINTRAG = "Dieser Eintrag"
+LAUF_KARTE = "leistungen:lauf_karte"
+LAUF_MEDIEN = "leistungen:lauf_medien"
+
+
 @dataclass
 class _Karte:
     """Ein Eintrag mit seinem Formular — und dem Stand beim Öffnen."""
@@ -96,12 +109,26 @@ class _Karte:
 class _Leistungen:
     """Die Karten aller Einträge einer Übung an einem Tag — für Seite und Blatt gleich."""
 
-    def __init__(self, page: Any, state: AppState, uebung: Exercise, tag: date) -> None:
+    def __init__(
+        self,
+        page: Any,
+        state: AppState,
+        uebung: Exercise,
+        tag: date,
+        nur: Collection[str] | None = None,
+    ) -> None:
         self.page, self.state, self.uebung, self.tag = page, state, uebung, tag
         self.heute = state.heute()
         self.karten: list[_Karte] = []
+        #: Nach dem Fokus (``nur`` = die Einträge des Laufs): Karten nur für sie, betont und
+        #: mit den Aufnahme-Knöpfen in der Karte — die übrigen des Tages stehen in `uebrige`
+        self.im_lauf = nur is not None
+        self.uebrige: list[SessionEntry] = []
         for eintrag, session in state.sitzungen.eintraege_am_tag(state.profil.id, tag):
             if eintrag.exercise_id != uebung.id:
+                continue
+            if nur is not None and eintrag.id not in nur:
+                self.uebrige.append(eintrag)
                 continue
             # Die Kopie des Eintrags, dazu die heutigen Varianten der Übung — so lässt sich
             # auch ein Eintrag von vor der ersten Variante nachträglich setzen (Skizze A6)
@@ -123,9 +150,13 @@ class _Leistungen:
             bezug = state.bezuege.zu_eintrag(eintrag) if state.bezuege is not None else None
             self.karten.append(_Karte(eintrag, session, form, notiz, anfang, bezug))
         # Fotos und Videos — eine Abfrage für alle Karten
-        je_eintrag = state.anhaenge.je_eintraegen([k.eintrag.id for k in self.karten])
+        je_eintrag = state.anhaenge.je_eintraegen(
+            [*(k.eintrag.id for k in self.karten), *(e.id for e in self.uebrige)]
+        )
         for k in self.karten:
             k.anhaenge = je_eintrag.get(k.eintrag.id, [])
+        #: Wie viele Anhänge an jedem der übrigen Einträge hängen (die Büroklammer der Zeile)
+        self.uebrige_anhaenge = {e.id: len(je_eintrag.get(e.id, [])) for e in self.uebrige}
         #: Route der Ansicht darunter — Aufnahme und Ansicht legen sich darüber
         self.basis: str = str(getattr(page, "route", "/") or "/")
         # Was ein Timer eintrug (Übungs-Timer, Plan-Ablauf) — aus der Zeitleiste
@@ -178,10 +209,25 @@ class _Leistungen:
             if k.form.spec.fields
             else ft.Text("Abgehakt — ohne Werte", size=13, opacity=0.7)
         )
+        kopftext = " · ".join(
+            t
+            for t in (
+                zeit,
+                # im Workout: der Plan steht schon in der Herkunft
+                "" if k.eintrag.id in self.im_workout else self.plan_name(k.session),
+            )
+            if t
+        )
+        if self.im_lauf:
+            # Uhrzeit und Plan stehen im Kopf des Blatts — mehrere Einträge eines Laufs
+            # (je Ausführung einer) unterscheidet ihre Uhrzeit
+            kopftext = DIESER_EINTRAG if len(self.karten) == 1 else f"{DIESER_EINTRAG} · {zeit}"
         return ft.Container(
-            padding=ft.Padding.only(left=14, right=6, top=8, bottom=14),
+            padding=ft.Padding.only(left=14, right=6, top=8, bottom=8 if self.im_lauf else 14),
             border_radius=14,
             bgcolor=ft.Colors.SURFACE_CONTAINER_HIGHEST,
+            border=ft.Border.all(2, ft.Colors.PRIMARY) if self.im_lauf else None,
+            data=(LAUF_KARTE, k.eintrag.id) if self.im_lauf else None,
             content=ft.Column(
                 spacing=10,
                 horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
@@ -198,23 +244,9 @@ class _Leistungen:
                                 bgcolor=ft.Colors.PRIMARY_CONTAINER,
                                 content=ft.Text(str(nummer), size=13, weight=ft.FontWeight.W_600),
                             ),
-                            ft.Text(
-                                " · ".join(
-                                    t
-                                    for t in (
-                                        zeit,
-                                        # im Workout: der Plan steht schon in der Herkunft
-                                        ""
-                                        if k.eintrag.id in self.im_workout
-                                        else self.plan_name(k.session),
-                                    )
-                                    if t
-                                ),
-                                size=13,
-                                opacity=0.75,
-                                expand=True,
-                            ),
-                            self.anhang_knopf(k.eintrag.id),
+                            ft.Text(kopftext, size=13, opacity=0.75, expand=True),
+                            # nach dem Fokus stehen die Aufnahme-Knöpfe unten in der Karte
+                            *([] if self.im_lauf else [self.anhang_knopf(k.eintrag.id)]),
                             ft.IconButton(
                                 ft.Icons.DELETE_OUTLINE,
                                 tooltip="Diesen Eintrag löschen",
@@ -226,11 +258,40 @@ class _Leistungen:
                     ft.Container(padding=ft.Padding.only(right=8), content=k.notiz),
                     *([self.aufnahme_zeile(k.bezug)] if k.bezug is not None else []),
                     *([reihe] if (reihe := self.anhang_zeile(k)) is not None else []),
+                    *([self.medien_zeile(k)] if self.im_lauf else []),
                 ],
             ),
         )
 
     # -- Fotos und Videos (Ben, 19.10.2026) ----------------------------------------------------
+
+    def medien_zeile(self, k: _Karte) -> ft.Control:
+        """Nach dem Fokus: Foto · Video · Audio · Dokument (und „Hochladen“) als Zeile **in**
+        der Karte — an diesen Eintrag (Skizze Q1). Das Ziel entsteht erst beim Tipp: Ist die
+        Karte inzwischen gespeichert, ist ihr Eintrag eine Korrektur mit neuer ID."""
+
+        def zu(art: str) -> Callable[[], Any]:
+            return lambda: self.weiter(self.aufnahme_ziel(art, k.eintrag.id) or self.basis)()
+
+        def hochladen() -> None:
+            self.weiter(self.hochladen_ziel(k.eintrag.id) or self.basis)()
+
+        stil = ft.ButtonStyle(
+            padding=ft.Padding.symmetric(horizontal=6),
+            text_style=ft.TextStyle(size=12),
+            color=ft.Colors.ON_SURFACE,
+        )
+        knoepfe: list[ft.Control] = [
+            ft.TextButton(AUFNAHME[art][0], icon=AUFNAHME[art][2], on_click=zu(art), style=stil)
+            for art in (BILD, VIDEO, AUDIO, DOKUMENT)
+        ]
+        if self.state.hochladen is not None:
+            knoepfe.append(
+                ft.TextButton(FOTOAUSWAHL[0], icon=FOTOAUSWAHL[2], on_click=hochladen, style=stil)
+            )
+        return ft.Row(
+            wrap=True, spacing=0, run_spacing=0, controls=knoepfe, data=(LAUF_MEDIEN, k.eintrag.id)
+        )
 
     def aufnahme_ziel(self, art: str, eintrag_id: str | None = None) -> str | None:
         """Route der Aufnahmeseite — ohne Angabe für den jüngsten Eintrag des Tages;
@@ -327,9 +388,15 @@ class _Leistungen:
         )
 
     def zeichnen(self) -> None:
+        # Nach dem Fokus zählt die Nummer die Einträge davor mit (der dritte des Tages ist „3“)
+        # — und ohne Eintrag steht dort nichts: Das Blatt sagt es in seinem Kopf
+        erste = len(self.uebrige) + 1 if self.im_lauf else 1
+        leer: list[ft.Control] = (
+            [] if self.im_lauf else [ft.Text(_kopftext(0, self.tag, self.heute), opacity=0.7)]
+        )
         self.liste.controls = [
-            self.karte_bauen(i, k) for i, k in enumerate(self.karten, start=1)
-        ] or [ft.Text(_kopftext(0, self.tag, self.heute), opacity=0.7)]
+            self.karte_bauen(i, k) for i, k in enumerate(self.karten, start=erste)
+        ] or leer
         self.kopf.value = _kopftext(len(self.karten), self.tag, self.heute)
         for c in (self.liste, self.kopf):
             with contextlib.suppress(Exception):  # vor dem ersten Anzeigen
@@ -422,6 +489,15 @@ class _Leistungen:
                 continue
             self._korrigieren(k)
         return ", ".join(dict.fromkeys(probleme)) if probleme else None
+
+
+def lauf_karten(
+    page: Any, state: AppState, uebung: Exercise, eintraege: Collection[str], tag: date
+) -> _Leistungen:
+    """Die Karten für das Blatt **nach dem Fokus**: nur die Einträge des Laufs (``eintraege``,
+    ihre IDs) zum Bearbeiten — dieselbe Karte wie im Blatt „Heute“, betont, mit den
+    Aufnahme-Knöpfen darin; alle anderen Einträge der Übung an ``tag`` in `uebrige`."""
+    return _Leistungen(page, state, uebung, tag, nur=set(eintraege))
 
 
 def _nachtragen_zeile(
@@ -708,4 +784,11 @@ def _kopftext(anzahl: int, tag: date, heute: date) -> str:
     return f"{anzahl} Einträge {wann} — alle auf einmal bearbeiten, einzeln löschen."
 
 
-__all__ = ["leistungen_blatt", "leistungen_view"]
+__all__ = [
+    "DIESER_EINTRAG",
+    "LAUF_KARTE",
+    "LAUF_MEDIEN",
+    "lauf_karten",
+    "leistungen_blatt",
+    "leistungen_view",
+]

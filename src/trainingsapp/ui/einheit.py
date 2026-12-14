@@ -865,6 +865,63 @@ def _nach_dem_fokus(page: Any, state: Any, e: Einheitslauf, uebung: Any) -> bool
     return True
 
 
+#: So oft sieht `nach_fokus_wieder` nach, ob die Person vom Anhang zurück ist (alle
+#: `NACH_FOKUS_TAKT_S`) — eine Aufnahme darf dauern (rund 30 Minuten)
+NACH_FOKUS_WIEDER_VERSUCHE = 6000
+#: … und so oft, ob sie überhaupt dorthin gegangen ist
+NACH_FOKUS_WEG_VERSUCHE = 30
+
+
+def nach_fokus_wieder(page: Any, state: Any, marke: Any) -> None:
+    """Das Blatt nach dem Fokus ging zu, weil die Person von dort zu einem Anhang ging (Foto,
+    Video, Audio, Dokument aufnehmen, hochladen, ansehen — Ben, 14.12.2026, Skizze Q3): Kommt
+    sie zurück, geht das Blatt wieder auf, mit dem Anhang als Kachel in der Karte.
+
+    Erst abwarten, bis die Seite des Anhangs oben liegt (sonst ginge das Blatt sofort wieder
+    auf), dann, bis wieder Plan oder Einzelübung oben liegen. Wer woandershin geht, bekommt
+    kein Blatt hinterher. Geöffnet wird wie beim ersten Mal über
+    `AppState.nach_fokus_oeffner` — nie beim Aufbau der Ansicht."""
+    if not hasattr(page, "run_task"):
+        return
+    from trainingsapp.ui import navigation
+    from trainingsapp.ui.components.dialoge import dialog_offen
+
+    state.nach_fokus = marke
+    anhang = f"{marke.ziel}/anhang/"
+
+    def oben() -> str:
+        jetzt = list(getattr(page, "views", None) or [])
+        return navigation.normal(str(jetzt[-1].route)) if jetzt else ""
+
+    async def warten() -> None:
+        for _ in range(NACH_FOKUS_WEG_VERSUCHE):
+            if state.nach_fokus is not marke or oben().startswith(anhang):
+                break
+            await asyncio.sleep(NACH_FOKUS_TAKT_S)
+        else:
+            if state.nach_fokus is marke:
+                state.nach_fokus = None
+            return  # die Seite des Anhangs kam nie
+        for _ in range(NACH_FOKUS_WIEDER_VERSUCHE):
+            if state.nach_fokus is not marke:
+                return  # ein neuer Lauf endete inzwischen — sein Blatt gilt
+            wo = oben()
+            if wo == marke.ziel:
+                oeffner = state.nach_fokus_oeffner.get(marke.ziel)
+                if oeffner is not None and not dialog_offen(page):
+                    state.nach_fokus = None
+                    with contextlib.suppress(Exception):  # die App geht gerade zu
+                        oeffner(marke)
+                    return
+            elif not wo.startswith(anhang):
+                break  # die Person ist woanders: kein Blatt hinterher
+            await asyncio.sleep(NACH_FOKUS_TAKT_S)
+        if state.nach_fokus is marke:
+            state.nach_fokus = None
+
+    page.run_task(warten)
+
+
 def _medien_nachher(page: Any, state: Any, e: Einheitslauf, uebung: Any) -> None:
     """Medien für **nachher** (Ben, 18.11.2026: „am Anfang des Planes, am Ende“;
     `docs/plan_medien_zeitpunkte.md` §2) — nach dem Ende der Einheit, wenn die Ansicht neu steht
@@ -1442,6 +1499,7 @@ __all__ = [
     "laufzeilen",
     "leeren",
     "melden",
+    "nach_fokus_wieder",
     "nur_zaehlen",
     "platz_frei",
     "platz_machen",

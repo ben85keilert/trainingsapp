@@ -46,8 +46,11 @@ Ausgelagert aus `CLAUDE.md` (11.11.2026); dort steht je Absatz die Kurzfassung m
   Fokus, darunter der **Streifen je Übung**, unter der Liste die **Griffleiste**
   (`components/plangriff.py`; Ben, 14.12.2026, `docs/plan_planblock.md` A) — beide holen den
   Gesamtplan. **Nach dem Lauf im Fokus** (Ben, 14.12.2026, §11): zurück in den Plan oder die
-  Einzelübung, darüber das kurze Blatt (`components/nach_fokus.py`, gebaut in
-  `views/plan.nach_fokus_zeigen`) — geöffnet von `ui/einheit._nach_dem_fokus` über
+  Einzelübung, darüber das Blatt (`components/nach_fokus.py`, gebaut in
+  `views/plan.nach_fokus_zeigen`; seit §12/P246 mit der **Karte aus dem Blatt „Heute“**,
+  `views/leistungen.lauf_karten`, Medien in der Karte, „Heute insgesamt“ mit den Einträgen von
+  davor nur zum Lesen, Summe aus `core.tagesbilanz.tagessumme`; nach einem Anhang öffnet
+  `ui/einheit.nach_fokus_wieder` es wieder) — geöffnet von `ui/einheit._nach_dem_fokus` über
   `AppState.nach_fokus_oeffner`, **nie beim Aufbau**; solange es offen ist, füllt ein Eintrag
   nur das Blatt (`blatt_fuellen`), die Liste erst beim Schließen. Die Seite „Timer · Übung“
   nach dem Lauf gibt es nur noch über der Übungsseite; alle Timer unter Einstellungen → Timer und Takt → „Alle Timer“ (`views/alle_timer.py`,

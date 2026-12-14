@@ -1,8 +1,9 @@
 """Nach dem Fokus und die Gesamtliste (Ben, 14.12.2026, `docs/plan_uhr_fokus.md` §11):
 
 - Endet eine Übung im Fokus über dem Plan oder der Einzelübung, geht es dorthin zurück, darüber
-  das kurze Blatt (`components/nach_fokus.py`): was eingetragen wurde, was leer blieb, die
-  Notiz, „Noch einmal“ und „Weiter“ — statt der Seite „Timer · Übung“.
+  das Blatt (`components/nach_fokus.py`, §12): der Eintrag des Laufs als Karte wie im Blatt
+  „Heute“, „Heute insgesamt“ mit den Einträgen von davor zum Lesen, „Noch einmal“ und
+  „Weiter“ — statt der Seite „Timer · Übung“.
 - Unter den Pfeilen der Streifen je Übung (`components/planpfeile.py`), unter der Liste die
   Griffleiste (`components/plangriff.py`) — beide holen den Gesamtplan.
 """
@@ -10,7 +11,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import inspect
+from datetime import datetime, time, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -29,6 +32,7 @@ from trainingsapp.ui.components import nach_fokus as nf  # noqa: E402
 from trainingsapp.ui.components import plangriff, planpfeile  # noqa: E402
 from trainingsapp.ui.components.fokus import FOKUS_ANSICHT  # noqa: E402
 from trainingsapp.ui.state import AppState, NachFokus  # noqa: E402
+from trainingsapp.ui.views import leistungen  # noqa: E402
 from trainingsapp.ui.views.plan import einzel_plan, plan_view  # noqa: E402
 from trainingsapp.ui.views.uebung_timer import uebung_timer_view  # noqa: E402
 
@@ -206,9 +210,32 @@ async def test_ohne_fokus_oben_bleibt_alles_wie_bisher(state) -> None:
 # -- Das Blatt ---------------------------------------------------------------------------------
 
 
+def _feld(c, label: str) -> ft.TextField:
+    """Das Textfeld mit dieser Beschriftung (im Formular der Karte oder die Notiz)."""
+    for x in _alle(c):
+        if isinstance(x, ft.TextField) and str(x.label or "").startswith(label):
+            return x
+    raise AssertionError(f"kein Feld {label!r}")
+
+
+def _frueher(state, plan: Plan, u: Exercise, *saetze: list[int]) -> None:
+    """Einträge der Übung von früher am Tag — je einer mit diesen Wiederholungen."""
+    session = state.sitzungen.session_fuer(state.profil.id, plan.id, state.heute())
+    for k, wdh in enumerate(saetze):
+        state.sitzungen.eintrag_anlegen(
+            session,
+            u,
+            {"reps": wdh},
+            "ging leicht" if k == 0 else "",
+            started_at=(beginn := datetime.combine(state.heute(), time(6, 10 * k)).astimezone()),
+            ended_at=beginn + timedelta(minutes=5),  # abgeschlossen: der Lauf schreibt nicht hinein
+        )
+
+
 async def test_nach_fertig_zurueck_in_den_plan_mit_blatt(umgebung) -> None:
-    """Nach dem Lauf im Fokus: Route = Plan, darüber das Blatt mit dem Eingetragenen, der
-    leeren Menge (Wiederholungen) zum Nachtragen, der Notiz, „Noch einmal“ und „Weiter“."""
+    """Nach dem Lauf im Fokus: Route = Plan, darüber das Blatt — der Eintrag des Laufs als
+    Karte wie im Blatt „Heute“ (Werte, Notiz, Foto · Video · Audio · Dokument), „Noch einmal“
+    und „Weiter“. Ohne Einträge von davor kein „Heute insgesamt“."""
     state, uhr, gurt = umgebung
     u, andere = _halten(state), _halten(state, "Brücke")
     plan = _plan(state, u, andere)
@@ -232,64 +259,139 @@ async def test_nach_fertig_zurueck_in_den_plan_mit_blatt(umgebung) -> None:
     blatt = await _blatt(seite)
     assert state.nach_fokus is None
     texte = _texte(blatt)
-    assert "Planke gemacht" in texte and any(t.startswith("eingetragen um ") for t in texte)
-    assert len(_daten(blatt, nf.ERGEBNIS)) == 1 and nf.NOCH_EINTRAGEN in texte
-    # Nachzutragen ist nur, was leer blieb: die Wiederholungen — nicht die Haltezeit der Uhr
-    fehlend = _daten(blatt, nf.FEHLEND)[0]
-    assert "Wdh." in _texte(fehlend) and "Haltezeit" not in _texte(fehlend)
-    # Keine Einstellungen der Uhr, keine „Läufe heute“
-    assert not {"Starten", "Bereitstellen", "LÄUFE HEUTE", "Timer dieser Übung"} & set(texte)
+    assert "Planke gemacht" in texte
+    unter = next(t for t in texte if "Plan „Rumpf“" in t)
+    assert unter.endswith("· Lauf 0:10") and unter[2] == ":"  # „09:10 · Plan „Rumpf“ · Lauf …“
+    # Eine Karte — die des Eintrags aus dem Lauf, mit den Aufnahme-Knöpfen darin
+    (eintrag,) = _eintraege(state)
+    (karte,) = _daten(blatt, (leistungen.LAUF_KARTE, eintrag.id))
+    assert leistungen.DIESER_EINTRAG in _texte(karte)
+    (medien,) = _daten(karte, (leistungen.LAUF_MEDIEN, eintrag.id))
+    assert [k.content for k in medien.controls] == ["Foto", "Video", "Audio", "Dokument"]
+    assert not _daten(blatt, nf.INSGESAMT)  # der erste Lauf heute
+    # Keine Einstellungen der Uhr, keine „Läufe heute“, keine Schnellknöpfe
+    assert not {"Starten", "Bereitstellen", "LÄUFE HEUTE", "NOCH EINTRAGEN"} & set(texte)
     assert _texte(_daten(blatt, nf.WEITER)[0]) == ["Weiter: Brücke"]
 
-    # Ein Tipp schreibt sofort in den Eintrag des Laufs — ohne Meldung, die Kachel zeigt es;
-    # die Zeile bleibt stehen (ein zweiter Satz)
-    meldungen = len([d for d in seite.dialoge if isinstance(d, ft.SnackBar)])
-    _knopf(blatt, "+10").on_click()
-    assert [e.result for e in _eintraege(state)] == [{"hold": [10], "reps": [10]}]
-    assert len([d for d in seite.dialoge if isinstance(d, ft.SnackBar)]) == meldungen
-    assert "Wdh." in _texte(_daten(blatt, nf.FEHLEND)[0])
-    _knopf(blatt, "+10").on_click()
-    assert [e.result for e in _eintraege(state)] == [{"hold": [10], "reps": [10, 10]}]
-
-    # Die Notiz wird beim Schließen gespeichert — dasselbe Feld über jedes Neufüllen
-    feld = _daten(blatt, nf.NOTIZ)[0]
-    assert isinstance(feld, ft.TextField) and feld.visible
-    feld.value = "ging gut"
+    # In der Karte: die Wiederholungen nachtragen, eine Notiz — gespeichert beim Schließen,
+    # als Korrektur wie im Blatt „Heute“
+    _feld(karte, "Wiederholungen").value = "12"
+    _feld(karte, "Notiz").value = "ging gut"
+    assert [e.note for e in _eintraege(state)] == [""]  # noch nichts geschrieben
     await _aklick(_daten(blatt, nf.WEITER)[0].on_click)
     assert blatt.open is False
     await _aklick(blatt.on_dismiss, None)
-    assert [e.note for e in _eintraege(state)] == ["ging gut"]
+    (danach,) = _eintraege(state)
+    assert danach.note == "ging gut" and danach.result["reps"] == [12]
+    assert danach.result["hold"] == eintrag.result["hold"] and danach.id != eintrag.id
     assert state.plan_gezeigt[plan.id] == zweite.id  # „Weiter“ wechselt den Block
 
 
-async def test_nach_abbrechen_doch_eintragen_und_noch_einmal(umgebung) -> None:
-    """Abgebrochen: das Blatt sagt es, „Doch eintragen“ nimmt die gelaufene Zeit — danach ist es
-    das Blatt von „gemacht“; „Noch einmal“ startet die Uhr wieder."""
+async def test_eintraege_von_davor_stehen_als_summe_und_zeilen_zum_lesen(umgebung) -> None:
+    """Gab es heute schon Einträge: „Heute insgesamt“ mit der Summe des Tages, die Einträge
+    von davor als Zeilen ohne Formular — die zwei jüngsten, der Rest auf Tipp; „Bearbeiten“
+    öffnet das volle Blatt „Heute“."""
     state, uhr, gurt = umgebung
     u = _halten(state)
     plan = _plan(state, u, _halten(state, "Brücke"))
     item = plan.items[0]
     basis = f"/plan/{plan.id}"
+    _frueher(state, plan, u, [15, 15, 12], [15, 15, 10], [20])
+    seite = Seite()
+    await _im_fokus(seite, state, uhr, gurt, basis, u, plan, item)
+    await _bis_zum_ende(state, uhr, gurt)
+    seite.views = [plan_view(seite, state, plan)]
+    blatt = await _blatt(seite)
+    # Nur der Eintrag des Laufs ist eine Karte — der vierte des Tages
+    karten = [x for x in _alle(blatt) if isinstance(getattr(x, "data", None), tuple)]
+    assert [x.data[0] for x in karten].count(leistungen.LAUF_KARTE) == 1
+    karte = next(x for x in karten if x.data[0] == leistungen.LAUF_KARTE)
+    assert "4" in _texte(karte)
+    (summe,) = _daten(blatt, nf.SUMME)
+    assert summe.value.endswith("· 4 Einträge") and "102 Wdh." in summe.value
+    zeilen = _daten(blatt, nf.ALT_ZEILE)
+    assert len(zeilen) == 3 and [z.visible for z in zeilen] == [True, True, False]
+    # jüngster zuerst; nur Text, kein Feld — die Notiz in der zweiten Zeile
+    assert _texte(zeilen[0]) == ["06:20", "20"]
+    assert _texte(zeilen[1]) == ["06:10", "15/15/10 · 40 Wdh."]
+    assert _texte(zeilen[2]) == ["06:00", "15/15/12 · 42 Wdh.", "ging leicht"]
+    assert not [x for z in zeilen for x in _alle(z) if isinstance(x, ft.TextField)]
+    (mehr,) = _daten(blatt, nf.MEHR)
+    assert mehr.content == "1 weitere von heute" and mehr.visible
+    with contextlib.suppress(Exception):  # die Spalte hängt an keiner Seite
+        mehr.on_click()
+    assert [z.visible for z in zeilen] == [True, True, True] and mehr.visible is False
+    # „Bearbeiten“: das Blatt schließt, danach geht das volle Blatt „Heute“ auf
+    await _aklick(_daten(blatt, nf.BEARBEITEN)[0].on_click)
+    await _aklick(blatt.on_dismiss, None)
+    voll = await _blatt(seite, 2)
+    assert voll is not blatt and "Heute: Planke" in _texte(voll)
+    assert any(t.startswith("4 Einträge von heute") for t in _texte(voll))
+
+
+async def test_anhang_fuehrt_zur_aufnahme_und_zurueck_ins_blatt(umgebung) -> None:
+    """„Foto“ in der Karte: Das Blatt schließt, die Aufnahme legt sich über den Plan — kommt
+    man zurück, geht das Blatt wieder auf (nicht vorher)."""
+    state, uhr, gurt = umgebung
+    u = _halten(state)
+    plan = _plan(state, u, _halten(state, "Brücke"))
+    basis = f"/plan/{plan.id}"
+    seite = Seite()
+    await _im_fokus(seite, state, uhr, gurt, basis, u, plan, plan.items[0])
+    await _bis_zum_ende(state, uhr, gurt)
+    seite.views = [plan_view(seite, state, plan)]
+    seite.route = basis
+    blatt = await _blatt(seite)
+    (eintrag,) = _eintraege(state)
+    _knopf(blatt, "Foto").on_click()
+    await _aklick(blatt.on_dismiss, None)
+    ziel = f"{basis}/anhang/aufnehmen/{eintrag.id}/foto"
+    assert seite.route == ziel and isinstance(state.nach_fokus, NachFokus)
+    # Solange der Plan noch oben liegt, geht nichts auf — erst muss die Aufnahme da sein
+    await asyncio.sleep(0.05)
+    assert len([d for d in seite.dialoge if isinstance(d, ft.BottomSheet)]) == 1
+    seite.views = [SimpleNamespace(route=ziel, data=None)]
+    await asyncio.sleep(0.05)
+    assert len([d for d in seite.dialoge if isinstance(d, ft.BottomSheet)]) == 1
+    # zurück im Plan (die App baut ihn neu): das Blatt steht wieder da
+    seite.views = [plan_view(seite, state, plan)]
+    wieder = await _blatt(seite, 2)
+    assert wieder is not blatt and "Planke gemacht" in _texte(wieder)
+    assert state.nach_fokus is None
+
+
+async def test_nach_abbrechen_doch_eintragen_und_noch_einmal(umgebung) -> None:
+    """Abgebrochen: das Blatt sagt es, „Doch eintragen“ nimmt die gelaufene Zeit — danach steht
+    die Karte des Eintrags da; „Noch einmal“ startet die Uhr wieder. Was heute schon da war,
+    steht auch ohne Eintrag unter „Heute insgesamt“."""
+    state, uhr, gurt = umgebung
+    u = _halten(state)
+    plan = _plan(state, u, _halten(state, "Brücke"))
+    item = plan.items[0]
+    basis = f"/plan/{plan.id}"
+    _frueher(state, plan, u, [15, 15, 12])
     seite = Seite()
     await _im_fokus(seite, state, uhr, gurt, basis, u, plan, item)
     await _ticken(state, uhr, gurt, 4)
     assert state.einheit is not None and state.einheit.timer is not None
     state.einheit.timer.lauf.abbrechen()
     await _bis_zum_ende(state, uhr, gurt)
-    assert _eintraege(state) == []
+    assert len(_eintraege(state)) == 1
     seite.views = [plan_view(seite, state, plan)]
     blatt = await _blatt(seite)
     texte = _texte(blatt)
     assert "Planke abgebrochen" in texte
     assert any(t.startswith("nichts eingetragen · gelaufen ") for t in texte)
-    assert not _daten(blatt, nf.ERGEBNIS) and not _daten(blatt, nf.FEHLEND)
-    assert _daten(blatt, nf.NOTIZ)[0].visible is False  # ohne Eintrag hinge sie an nichts
+    assert leistungen.DIESER_EINTRAG not in texte
+    assert _daten(blatt, nf.SUMME)[0].value == "42 Wdh. · 3 Sätze · 1 Eintrag"
+    assert len(_daten(blatt, nf.ALT_ZEILE)) == 1
     _daten(blatt, nf.DOCH)[0].on_click()
     eintraege = _eintraege(state)
-    assert len(eintraege) == 1 and eintraege[0].result["hold"]
+    assert len(eintraege) == 2 and eintraege[-1].result["hold"]
     texte = _texte(blatt)
-    assert "Planke gemacht" in texte and len(_daten(blatt, nf.ERGEBNIS)) == 1
-    assert not _daten(blatt, nf.DOCH) and _daten(blatt, nf.NOTIZ)[0].visible is True
+    assert "Planke gemacht" in texte and leistungen.DIESER_EINTRAG in texte
+    assert not _daten(blatt, nf.DOCH) and _feld(blatt, "Notiz").value == ""
+    assert _daten(blatt, nf.SUMME)[0].value.endswith("· 2 Einträge")
     # „Noch einmal“: erst schließt das Blatt, dann startet die Uhr der Übung wieder
     assert vorbei(state)
     await _aklick(_daten(blatt, nf.NOCHMAL)[0].on_click)

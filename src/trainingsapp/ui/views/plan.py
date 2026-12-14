@@ -134,12 +134,20 @@ from trainingsapp.core.standards import (
     varianten_an,
     ziel_wirksam,
 )
-from trainingsapp.core.tagesbilanz import buendeln, ist_leistung, je_variante, mengen
+from trainingsapp.core.tagesbilanz import (
+    buendeln,
+    eintrag_kurz,
+    ist_leistung,
+    je_variante,
+    mengen,
+    tagessumme,
+)
 from trainingsapp.core.timer import dauer_text
 from trainingsapp.core.timer_eintrag import vom_timer_text
 from trainingsapp.core.uebung_timer import timer_fuer
 from trainingsapp.core.units import MAX_SAETZE, parse_anzahl
 from trainingsapp.core.zaehlen import ENDE_ABGEHAKT
+from trainingsapp.ui import einheit as einheit_ui
 from trainingsapp.ui import marken, navigation, uebung_lauf
 from trainingsapp.ui import plan_ablauf as plan_ablauf_ui
 from trainingsapp.ui.components import einzel_seite, medien_stellen, zaehl_stand
@@ -170,7 +178,7 @@ from trainingsapp.ui.components.zaehlen import laeuft_hier, zaehl_zeile
 from trainingsapp.ui.components.zurueck import zurueck_speichert, zurueck_ziel
 from trainingsapp.ui.state import AppState, NachFokus
 from trainingsapp.ui.views.ablauf import entfernen_fragen, modus_zeile
-from trainingsapp.ui.views.leistungen import leistungen_blatt
+from trainingsapp.ui.views.leistungen import lauf_karten, leistungen_blatt
 from trainingsapp.ui.views.timer import timer_knopf
 from trainingsapp.ui.views.uebung_timer import uebung_timer_route
 
@@ -2854,15 +2862,20 @@ def plan_view(
             page.run_task(gehen)
 
     def nach_fokus_zeigen(marke: NachFokus) -> None:
-        """Das kurze Blatt nach einer Übung im Fokus (`docs/plan_uhr_fokus.md` §11): was der
-        Lauf eintrug, die Felder, die leer blieben, die Notiz, „Noch einmal“ und „Weiter“.
+        """Das Blatt nach einer Übung im Fokus (`docs/plan_uhr_fokus.md` §11, §12; Ben,
+        14.12.2026: „das Blatt …, das es jetzt schon gibt, um Einträge nachzubearbeiten in
+        Heute nur etwas modifiziert“): der Eintrag des Laufs als Karte wie im Blatt „Heute“
+        (`views/leistungen.lauf_karten` — Werte, Notiz, löschen, Foto · Video · Audio ·
+        Dokument), darunter „Heute insgesamt“ mit den Einträgen von davor zum Lesen, fest
+        darunter „Noch einmal“ und „Weiter“.
 
-        Die Zeilen unter „Noch eintragen“ sind die des Blocks (`menge_zeile`, `beiwerk_zeile`)
-        — jeder Tipp schreibt sofort, wie dort; das Blatt füllt sich danach neu
-        (`blatt_fuellen`), die Liste darunter erst, wenn es zu ist. Welche Felder fehlen, steht
-        mit dem ersten Füllen fest: Eine Zeile verschwindet nicht nach dem ersten Satz. Die
-        Notiz wird beim Schließen gespeichert. `ui.einheit._nach_dem_fokus` ruft das, sobald
-        diese Ansicht steht — nie beim Aufbau."""
+        Schließen speichert, was in der Karte geändert ist (Korrektur, wie in „Heute“);
+        Unlesbares bleibt und wird gemeldet. Die Karten entstehen einmal — ein Neufüllen
+        (`blatt_fuellen`, nach „Doch eintragen“ oder dem Löschen) baut sie nur neu, wenn der
+        Lauf andere Einträge hat, sonst gingen Eingaben verloren; Kopf und „Heute insgesamt“
+        füllen sich jedes Mal. Die Liste darunter folgt erst, wenn das Blatt zu ist. Ein
+        Anhang führt zur Aufnahme und danach wieder hierher (`einheit_ui.nach_fokus_wieder`).
+        `ui.einheit._nach_dem_fokus` ruft das, sobald diese Ansicht steht — nie beim Aufbau."""
         if einzel:
             item = plan.items[0] if plan.items else None
         else:
@@ -2873,20 +2886,20 @@ def plan_view(
             return  # es steht schon eines
         uebung = uebung_fuer(item)
         name = katalog[item.exercise_id].name
-        heutig = notiz_heute(item, uebung)
-        notiz = nf.notizfeld(heutig.note if heutig is not None and heutig.note else "")
-        anfang = (notiz.value or "").strip()
-        # Das Notizfeld bleibt dasselbe Control; neu gefüllt wird nur, was darüber steht
-        oben = ft.Column(spacing=12, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+        # Kopf · Karten (oder „Doch eintragen“) · Heute insgesamt — drei Plätze, die Karten
+        # bleiben dieselben Controls, solange der Lauf dieselben Einträge hat
+        kopf_platz = ft.Container()
+        karten_platz = ft.Container()
+        summe_platz = ft.Container()
+        fehler = ft.Text("", size=12, color=ft.Colors.ERROR, visible=False)
         spalte = ft.Column(
             spacing=12,
             tight=True,
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-            controls=[oben, notiz],
+            controls=[kopf_platz, karten_platz, summe_platz, fehler],
         )
         nachher = Nachher()
-        #: (Mengen, Beiwerk), die im Fokus leer blieben — einmal bestimmt
-        fehlend: list[tuple[list[FieldSpec], list[FieldSpec]]] = []
+        karten: list[Any] = []  # die Karten des Laufs (`lauf_karten`), höchstens ein Stand
         blatt: ft.BottomSheet
 
         def zu() -> None:
@@ -2897,8 +2910,8 @@ def plan_view(
             return next((x for x in laeufe if x.einheit_id == marke.einheit_id), None)
 
         def eintraege_lesen(lauf: uebung_lauf.Lauf | None) -> list[SessionEntry]:
-            """Was der Lauf eintrug (gültiger Stand) — und was im Blatt danach einen eigenen
-            Eintrag begann (ein Einzelwert wie die Strecke schließt den offenen)."""
+            """Was der Lauf eintrug (gültiger Stand) — und was danach am selben Lauf einen
+            eigenen Eintrag begann."""
             heutige = {e.id: e for e in tages_eintraege if e.exercise_id == uebung.id}
             gefunden: dict[str, SessionEntry] = {}
             for alt_id in uebung_lauf.eintraege_des_laufs(state, marke.einheit_id):
@@ -2915,93 +2928,116 @@ def plan_view(
             uebung_lauf.lauf_eintragen(state, marke.einheit_id)
             auffrischen()
 
+        def fehler_zeigen(grund: str) -> None:
+            with contextlib.suppress(Exception):  # schon zu
+                fehler.value = grund
+                fehler.visible = True
+                fehler.update()
+
+        def weiter_nach(ziel: str) -> Callable[[], None]:
+            """Aus der Karte hinaus (Aufnahme, Anhang ansehen, HRV-Aufnahme): erst Geändertes
+            speichern, dann das Blatt schließen und gehen. Von einem Anhang kommt man wieder
+            in dieses Blatt zurück."""
+
+            def handler() -> None:
+                if karten and (grund := karten[0].vor_dem_weiter()) is not None:
+                    fehler_zeigen(grund)
+                    return
+                nachher.danach(lambda: page.push_route(ziel))
+                if navigation.normal(ziel).startswith(f"{marke.ziel}/{nf.ANHANG}/"):
+                    nachher.danach(lambda: einheit_ui.nach_fokus_wieder(page, state, marke))
+                zu()
+
+            return handler
+
+        def alle_bearbeiten() -> None:
+            """„Bearbeiten“ an „Heute insgesamt“: das volle Blatt „Heute“ mit allen Karten."""
+            nachher.danach(leistungen_zeigen(uebung))
+            zu()
+
         def fuellen() -> None:
             lauf = lauf_lesen()
             eintraege = eintraege_lesen(lauf)
-            teile: list[ft.Control] = []
-            if eintraege:
+            lauf_ids = {e.id for e in eintraege}
+            if not karten or {k.eintrag.id for k in karten[0].karten} != lauf_ids:
+                neue = lauf_karten(page, state, uebung, lauf_ids, heute())
+                neue.weiter = weiter_nach
+                neue.gezeichnet = auffrischen  # nach dem Löschen: Kopf und Summe neu
+                karten[:] = [neue]
+                karten_platz.content = neue.liste
+            stand = karten[0]
+            if stand.karten:
                 ende = lauf.ende.astimezone() if lauf is not None and lauf.ende else None
-                teile.append(
-                    nf.kopf(
-                        f"{name} gemacht",
-                        f"eingetragen um {ende:%H:%M}" if ende else "eingetragen",
-                        gemacht=True,
-                        schliessen=zu,
-                    )
+                unter = [
+                    f"{ende:%H:%M}" if ende else "eingetragen",
+                    "" if einzel else f"Plan „{plan.name}“",
+                    f"Lauf {dauer_text(lauf.dauer_s)}" if lauf is not None and lauf.dauer_s else "",
+                ]
+                kopf_platz.content = nf.kopf(
+                    f"{name} gemacht",
+                    " · ".join(t for t in unter if t),
+                    gemacht=True,
+                    schliessen=zu,
                 )
-                for e in eintraege:
-                    b = buendeln([e])[0]
-                    werte = b.parameter_zeilen()
-                    teile.append(
-                        nf.ergebnis_kachel(
-                            wert_leiste(werte)
-                            if werte
-                            else ft.Text("Abgehakt", size=13, opacity=0.7),
-                            oben=b.auspraegung_text(),
-                        )
-                    )
-                if not fehlend:
-                    da = {k for e in eintraege for k, v in e.result.items() if not ist_leer(v)}
-                    fehlend.append(
-                        (
-                            [f for f in leistungsfelder(teilspec(item, uebung)) if f.key not in da],
-                            [f for f in beiwerk_felder(item, uebung) if f.key not in da],
-                        )
-                    )
-                leere_mengen, leeres_beiwerk = fehlend[0]
-                if leere_mengen or leeres_beiwerk:
-                    st = stand_fuer(item, uebung, frisch=True)
-                    zeilen = [
-                        *(menge_zeile(item, f) for f in leere_mengen),
-                        *(beiwerk_zeile(item, uebung, f, st.ziel) for f in leeres_beiwerk),
-                    ]
-                    teile.append(
-                        ft.Column(
-                            spacing=8,
-                            tight=True,
-                            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
-                            data=nf.FEHLEND,
-                            controls=[
-                                nf.abschnitt(nf.NOCH_EINTRAGEN),
-                                *_mit_linien(zeilen),
-                                ziel_hinweis(item, uebung, st),
-                            ],
-                        )
-                    )
             else:
                 abgebrochen = lauf is None or lauf.abgebrochen
-                unter = "nichts eingetragen"
+                unter_text = "nichts eingetragen"
                 if lauf is not None and lauf.dauer_s:
-                    unter += f" · gelaufen {dauer_text(lauf.dauer_s)}"
+                    unter_text += f" · gelaufen {dauer_text(lauf.dauer_s)}"
                 if lauf is not None and lauf.wdh:
-                    unter += f" · {sum(lauf.wdh)} Wdh."
-                teile.append(
-                    nf.kopf(
-                        f"{name} abgebrochen" if abgebrochen else name,
-                        unter,
-                        gemacht=False,
-                        schliessen=zu,
-                    )
+                    unter_text += f" · {sum(lauf.wdh)} Wdh."
+                kopf_platz.content = nf.kopf(
+                    f"{name} abgebrochen" if abgebrochen else name,
+                    unter_text,
+                    gemacht=False,
+                    schliessen=zu,
                 )
-                if lauf is not None and lauf.nachtragbar:
-                    teile.append(
-                        ft.FilledTonalButton(
-                            "Doch eintragen",
-                            icon=ft.Icons.CHECK,
-                            on_click=doch_eintragen,
-                            data=nf.DOCH,
-                        )
+                karten_platz.content = (
+                    ft.FilledTonalButton(
+                        "Doch eintragen", icon=ft.Icons.CHECK, on_click=doch_eintragen, data=nf.DOCH
                     )
-            oben.controls = teile
-            notiz.visible = bool(eintraege)  # ohne Eintrag hinge die Notiz an nichts
+                    if lauf is not None and lauf.nachtragbar
+                    else None
+                )
+            # Heute insgesamt: nur, wenn es Einträge von davor gibt — die Summe zählt alle
+            davor = sorted(
+                stand.uebrige,
+                key=lambda e: (e.started_at is not None, e.started_at),
+                reverse=True,
+            )
+            if davor:
+                eigene = [e for e in tages_eintraege if e.exercise_id == uebung.id]
+                summe_platz.content = nf.insgesamt(
+                    tagessumme(eigene),
+                    [
+                        nf.alt_zeile(
+                            f"{e.started_at.astimezone():%H:%M}" if e.started_at else "",
+                            eintrag_kurz(e),
+                            notiz=e.note.strip(),
+                            anhaenge=stand.uebrige_anhaenge.get(e.id, 0),
+                        )
+                        for e in davor
+                    ],
+                    bearbeiten=alle_bearbeiten,
+                )
+            else:
+                summe_platz.content = None
+            for platz in (karten_platz, summe_platz):
+                platz.visible = platz.content is not None
             with contextlib.suppress(Exception):  # vor dem Zeigen hängt die Spalte noch nicht
                 spalte.update()
 
         async def geschlossen(e: object) -> None:
             blatt_fuellen.clear()
-            text = (notiz.value or "").strip()
-            if notiz.visible and text != anfang:
-                notiz_schreiben(item, uebung, heutig, text)
+            # Daneben getippt, ✕, heruntergezogen: Geändertes gilt als gespeichert (wie im
+            # Blatt „Heute“) — was unlesbar ist, bleibt, wie es war
+            if (
+                karten
+                and karten[0].geaendert()
+                and (nicht := karten[0].sichern_was_geht()) is not None
+            ):
+                text = f"Nicht gespeichert, unlesbar: {nicht}."
+                nachher.danach(lambda: page.show_dialog(ft.SnackBar(ft.Text(text))))
             auffrischen()  # jetzt auch die Liste darunter
             await nachher.bei_schliessen(e)
 
@@ -3030,6 +3066,7 @@ def plan_view(
                 schliessen=zu,
             ),
             on_dismiss=geschlossen,
+            geschaetzt=360.0,
         )
         blatt_fuellen.append(fuellen)
         auffrischen()  # liest den Tag frisch und füllt das Blatt

@@ -135,13 +135,15 @@ from trainingsapp.core.standards import (
     ziel_wirksam,
 )
 from trainingsapp.core.tagesbilanz import buendeln, ist_leistung, je_variante, mengen
+from trainingsapp.core.timer import dauer_text
 from trainingsapp.core.timer_eintrag import vom_timer_text
 from trainingsapp.core.uebung_timer import timer_fuer
 from trainingsapp.core.units import MAX_SAETZE, parse_anzahl
 from trainingsapp.core.zaehlen import ENDE_ABGEHAKT
-from trainingsapp.ui import marken, uebung_lauf
+from trainingsapp.ui import marken, navigation, uebung_lauf
 from trainingsapp.ui import plan_ablauf as plan_ablauf_ui
 from trainingsapp.ui.components import einzel_seite, medien_stellen, zaehl_stand
+from trainingsapp.ui.components import nach_fokus as nf
 from trainingsapp.ui.components.dialoge import Nachher, obersten_schliessen, schliessen
 from trainingsapp.ui.components.hilfe import hilfe_knopf
 from trainingsapp.ui.components.layout import ohne_auto_update, sicher
@@ -151,6 +153,8 @@ from trainingsapp.ui.components.modus_wahl import LISTE, modus_wahl
 from trainingsapp.ui.components.neu_laden import herkunft, neu_laden_blatt
 from trainingsapp.ui.components.plan_reiter import plan_reiter
 from trainingsapp.ui.components.planblatt import PlanZeile, gesamtplan_blatt
+from trainingsapp.ui.components.plangriff import griffleiste
+from trainingsapp.ui.components.plangriff import halter as griff_platz
 from trainingsapp.ui.components.planpfeile import halter as pfeile_platz
 from trainingsapp.ui.components.planpfeile import pfeilzeile
 from trainingsapp.ui.components.planstand import nur_hier, wie_die_uebung
@@ -164,7 +168,7 @@ from trainingsapp.ui.components.wartet import im_plan as wartet_im_plan
 from trainingsapp.ui.components.werte import wert_leiste
 from trainingsapp.ui.components.zaehlen import laeuft_hier, zaehl_zeile
 from trainingsapp.ui.components.zurueck import zurueck_speichert, zurueck_ziel
-from trainingsapp.ui.state import AppState
+from trainingsapp.ui.state import AppState, NachFokus
 from trainingsapp.ui.views.ablauf import entfernen_fragen, modus_zeile
 from trainingsapp.ui.views.leistungen import leistungen_blatt
 from trainingsapp.ui.views.timer import timer_knopf
@@ -434,6 +438,8 @@ def plan_view(
     #: Sätze × Wert steht standardmäßig offen (Ben, 2.11.2026: „Ich brauche die manuellen
     #: Felder standardmäßig offen“); „…“ klappt sie zu und wieder auf
     frei_zu: set[tuple[str, str]] = set()
+    #: Solange das Blatt nach dem Fokus offen ist: wie es sich neu füllt (`nach_fokus_zeigen`)
+    blatt_fuellen: list[Callable[[], None]] = []
     #: Die Einträge des Tages mit ihrer Session — einmal gelesen; alles Weitere (Anzahl je
     #: Übung, offener Eintrag, Ziel eines Tipps, „vom Timer“) leitet sich daraus ab (N24)
     tages_paare = state.sitzungen.eintraege_am_tag(state.profil.id, heute())
@@ -492,14 +498,21 @@ def plan_view(
         letzte.clear()
         fertig_ids = erledigte(plan.items, anzahl)
         gemacht = len(fertig_ids)
+        if blatt_fuellen:
+            # Das Blatt nach dem Fokus ist offen: Nur es füllt sich neu — die Liste darunter
+            # folgt, wenn es zu ist (kein Umbau unter einem offenen Blatt)
+            for fuellen in list(blatt_fuellen):
+                fuellen()
+            return
         stand.value = stand_text()
         liste.controls = listeninhalt()
         pfeile_auffrischen()
         page.update()
 
     def melden(uebung: Exercise, eintrag: SessionEntry) -> None:
-        text = eintrag.shorthand() if eintrag.result else "gemacht"
-        page.show_dialog(ft.SnackBar(ft.Text(f"{uebung.name}: {text}")))
+        if not blatt_fuellen:  # im Blatt nach dem Fokus steht der Wert gleich in der Kachel
+            text = eintrag.shorthand() if eintrag.result else "gemacht"
+            page.show_dialog(ft.SnackBar(ft.Text(f"{uebung.name}: {text}")))
         auffrischen()
 
     def uebung_fuer(item: PlanItem) -> Exercise:
@@ -2166,20 +2179,48 @@ def plan_view(
             on_click=variante_blatt_oeffner(item),
         )
 
+    def notiz_heute(item: PlanItem, uebung: Exercise) -> SessionEntry | None:
+        """Der Eintrag mit der Notiz der Übung von heute — auch nach einem neuen Satz
+        derselbe; ``None``: noch keine (oder die spätere Stelle beginnt neu)."""
+        with zur_zeit():
+            return (
+                None
+                if eigener_eintrag(item)
+                else state.sitzungen.notiz_eintrag(
+                    state.profil.id, uebung, heute(), sitzungsplan, kontext(item, uebung)
+                )
+            )
+
+    def notiz_schreiben(
+        item: PlanItem, uebung: Exercise, heutig: SessionEntry | None, text: str
+    ) -> bool:
+        """Die Notiz der Übung von heute setzen — für den Dialog „Notiz“ und das Blatt nach dem
+        Fokus. ``heutig``: der Eintrag, dessen Notiz gezeigt wurde (`notiz_heute`). ``False``:
+        nichts zu schreiben (leer und vorher keine)."""
+        if not text and heutig is None:
+            return False
+        # Der Eintrag, dessen Notiz der Dialog zeigt, bekommt sie auch — selbst wenn er sich
+        # inzwischen geschlossen hat (Dialog lange offen, Timer): sonst stünde der alte Text
+        # zweimal da, im alten und in einem neuen (N109)
+        gezeigt = state.sitzungen.eintrag_aktuell(heutig.id) if heutig is not None else None
+        if gezeigt is not None and not eigener_eintrag(item):
+            state.sitzungen.eintrag_korrigieren(gezeigt.id, dict(gezeigt.result), note=text)
+            return True
+        session = state.sitzungen.session_fuer(state.profil.id, sitzungsplan, heute())
+        neu = eigener_eintrag(item)
+        eigenen_gemerkt(item, neu)
+        with zur_zeit():
+            state.sitzungen.eintrag_notiz_setzen(
+                session, uebung, text, heute(), neu=neu, kontext=kontext(item, uebung)
+            )
+        return True
+
     def notiz_fragen(item: PlanItem) -> Callable[[], None]:
         """Ein Dialog mit Textfeld; die Notiz von heute steht schon drin zum Weiterschreiben."""
 
         def handler() -> None:
             uebung = uebung_fuer(item)
-            # Die Notiz der Übung von heute — auch nach einem neuen Satz dieselbe
-            with zur_zeit():
-                heutig = (
-                    None
-                    if eigener_eintrag(item)
-                    else state.sitzungen.notiz_eintrag(
-                        state.profil.id, uebung, heute(), sitzungsplan, kontext(item, uebung)
-                    )
-                )
+            heutig = notiz_heute(item, uebung)
             feld = ft.TextField(
                 value=heutig.note if heutig is not None else "",
                 hint_text="Wie ging es? (Diktat über die Tastatur)",
@@ -2201,32 +2242,7 @@ def plan_view(
             erledigt: list[bool] = []
 
             def sichern() -> None:
-                text = (feld.value or "").strip()
-                if text or heutig is not None:
-                    # Der Eintrag, dessen Notiz der Dialog zeigt, bekommt sie auch — selbst
-                    # wenn er sich inzwischen geschlossen hat (Dialog lange offen, Timer):
-                    # sonst stünde der alte Text zweimal da, im alten und in einem neuen (N109)
-                    gezeigt = (
-                        state.sitzungen.eintrag_aktuell(heutig.id) if heutig is not None else None
-                    )
-                    if gezeigt is not None and not eigener_eintrag(item):
-                        state.sitzungen.eintrag_korrigieren(
-                            gezeigt.id, dict(gezeigt.result), note=text
-                        )
-                        nachher.danach(gespeichert)
-                        return
-                    session = state.sitzungen.session_fuer(state.profil.id, sitzungsplan, heute())
-                    neu = eigener_eintrag(item)
-                    eigenen_gemerkt(item, neu)
-                    with zur_zeit():
-                        state.sitzungen.eintrag_notiz_setzen(
-                            session,
-                            uebung,
-                            text,
-                            heute(),
-                            neu=neu,
-                            kontext=kontext(item, uebung),
-                        )
+                if notiz_schreiben(item, uebung, heutig, (feld.value or "").strip()):
                     nachher.danach(gespeichert)
 
             async def geschlossen(e: object) -> None:
@@ -2259,6 +2275,22 @@ def plan_view(
             page.show_dialog(dialog)
 
         return handler
+
+    def fokus_route(item: PlanItem) -> str:
+        """Der Timer bzw. Fokus dieser Übung über dieser Ansicht (`views/uebung_timer.py`)."""
+        return uebung_timer_route(route, katalog[item.exercise_id], None if einzel else item)
+
+    def uhr_fuer(item: PlanItem) -> UhrTeile:
+        """Knöpfe, Zeile und ▶ der Uhr dieser Übung (`components/uhr.py`)."""
+        return uhr_teile(
+            page,
+            state,
+            uebung=katalog[item.exercise_id],
+            plan=None if einzel else plan,
+            item=None if einzel else item,
+            timer_oeffnen=oeffner(fokus_route(item)),
+            basis=route,
+        )
 
     def uebungs_teile(item: PlanItem, uebung: Exercise, ziel: str) -> _UebTeile:
         """Was eine Übung zum Üben braucht — Stand, die Knöpfe zum Abhaken, Uhr und Zählzeile.
@@ -2297,21 +2329,9 @@ def plan_view(
         # ihre Anzeige, auch im zugeklappten Block
         aus_katalog = katalog[item.exercise_id]
         planuebung = None if einzel else item
-        uhr = (
-            uhr_teile(
-                page,
-                state,
-                uebung=aus_katalog,
-                plan=None if einzel else plan,
-                item=planuebung,
-                timer_oeffnen=oeffner(uebung_timer_route(route, aus_katalog, planuebung)),
-                basis=route,
-            )
-            # Die Zeile steht immer — „Uhr aus“ heißt „Ohne Uhr“, ▶ öffnet dann nur den
-            # Fokus (P146, `docs/plan_uhr_fokus.md` §2)
-            if nachtrag is None
-            else UhrTeile()
-        )
+        # Die Zeile steht immer — „Uhr aus“ heißt „Ohne Uhr“, ▶ öffnet dann nur den Fokus
+        # (P146, `docs/plan_uhr_fokus.md` §2)
+        uhr = uhr_fuer(item) if nachtrag is None else UhrTeile()
         # Wiederholungen zählen (Ben, 4.11.2026): direkt unter der Zeile der Uhr. Zeigt
         # die Karte die laufende Uhr und zählt der Sensor in ihrer Einheit, steht die Zahl
         # dort — die Zählzeile wiederholt sie nicht
@@ -2637,11 +2657,17 @@ def plan_view(
             betont=frei_items[index].id in fertig_ids and naechste_da,
             wechsler=lambda it: wechsler(it.id),
             gesamtplan=gesamtplan_zeigen,
+            # der Streifen je Übung unter den Pfeilen (Ben, 14.12.2026, Skizze B)
+            erledigt=fertig_ids,
         )
 
     # Die Pfeile stehen fest über der Liste (Ben, 8.11.2026: „Die Pfeile links-rechts scrollen
     # mit, so dass man von überall aus durch die Übungen kommt“) — nur der Block scrollt
     pfeile_halter = pfeile_platz()
+    # Die Griffleiste unter der Liste, über der Navigationsleiste (Ben, 14.12.2026, Skizze D):
+    # tippen oder hochziehen holt den Gesamtplan — beim Üben, sobald der Plan mehr als eine
+    # Übung hat
+    griff_halter = griff_platz()
 
     def herkunft_zeile() -> list[ft.Control]:
         """Paket- und Kapitelpläne: woher sie kommen und „Neu laden …“ (U2, Ben 9.11.2026:
@@ -2729,6 +2755,22 @@ def plan_view(
         paar = gezeigt() if navigierbar else None
         pfeile_halter.visible = paar is not None
         pfeile_halter.content = navigation_zeile(paar[0]) if paar is not None else None
+        griff_auffrischen()
+
+    def griff_auffrischen() -> None:
+        """Die Griffleiste zur gezeigten Übung: „Plan · k von n“, rechts, was heute erledigt
+        ist — nur beim Üben in der Liste mit mehr als einer Übung."""
+        paar = gezeigt() if navigierbar else None
+        griff_halter.visible = paar is not None
+        griff_halter.content = (
+            griffleiste(
+                f"{plan.name} · {paar[0] + 1} von {len(frei_items)}",
+                f"{gemacht} erledigt",
+                gesamtplan_zeigen,
+            )
+            if paar is not None
+            else None
+        )
 
     def uebungsteil() -> ft.Control:
         """Der eine Block beim Üben — mit Wischen, wenn der Plan mehrere hat; die Pfeile
@@ -2793,6 +2835,205 @@ def plan_view(
                 workout=zum_workout if navigierbar else None,
             )
         )
+
+    # -- Nach dem Fokus: das kurze Blatt (Ben, 14.12.2026, `components/nach_fokus.py`) --------
+
+    def noch_einmal(item: PlanItem) -> None:
+        """„Noch einmal“ im Blatt nach dem Fokus: die Uhr der Übung starten wie ▶ — und in den
+        Fokus, auch wenn ▶ ihn sonst nicht öffnet (man kommt von dort)."""
+        starten = uhr_fuer(item).starten
+        if starten is None:
+            return
+        starten()
+        laeuft = laufende(state, katalog[item.exercise_id], None if einzel else item)
+        if laeuft is not None and not state.fokus_auto() and hasattr(page, "run_task"):
+
+            async def gehen() -> None:
+                await page.push_route(fokus_route(item))
+
+            page.run_task(gehen)
+
+    def nach_fokus_zeigen(marke: NachFokus) -> None:
+        """Das kurze Blatt nach einer Übung im Fokus (`docs/plan_uhr_fokus.md` §11): was der
+        Lauf eintrug, die Felder, die leer blieben, die Notiz, „Noch einmal“ und „Weiter“.
+
+        Die Zeilen unter „Noch eintragen“ sind die des Blocks (`menge_zeile`, `beiwerk_zeile`)
+        — jeder Tipp schreibt sofort, wie dort; das Blatt füllt sich danach neu
+        (`blatt_fuellen`), die Liste darunter erst, wenn es zu ist. Welche Felder fehlen, steht
+        mit dem ersten Füllen fest: Eine Zeile verschwindet nicht nach dem ersten Satz. Die
+        Notiz wird beim Schließen gespeichert. `ui.einheit._nach_dem_fokus` ruft das, sobald
+        diese Ansicht steht — nie beim Aufbau."""
+        if einzel:
+            item = plan.items[0] if plan.items else None
+        else:
+            item = next((it for it in plan.items if it.id == marke.item_id), None)
+        if item is None or item.exercise_id != marke.uebung_id or item.exercise_id not in katalog:
+            return
+        if blatt_fuellen:
+            return  # es steht schon eines
+        uebung = uebung_fuer(item)
+        name = katalog[item.exercise_id].name
+        heutig = notiz_heute(item, uebung)
+        notiz = nf.notizfeld(heutig.note if heutig is not None and heutig.note else "")
+        anfang = (notiz.value or "").strip()
+        # Das Notizfeld bleibt dasselbe Control; neu gefüllt wird nur, was darüber steht
+        oben = ft.Column(spacing=12, tight=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+        spalte = ft.Column(
+            spacing=12,
+            tight=True,
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+            controls=[oben, notiz],
+        )
+        nachher = Nachher()
+        #: (Mengen, Beiwerk), die im Fokus leer blieben — einmal bestimmt
+        fehlend: list[tuple[list[FieldSpec], list[FieldSpec]]] = []
+        blatt: ft.BottomSheet
+
+        def zu() -> None:
+            schliessen(blatt)
+
+        def lauf_lesen() -> uebung_lauf.Lauf | None:
+            laeufe = uebung_lauf.laeufe_heute(state, marke.uebung_id, heute())
+            return next((x for x in laeufe if x.einheit_id == marke.einheit_id), None)
+
+        def eintraege_lesen(lauf: uebung_lauf.Lauf | None) -> list[SessionEntry]:
+            """Was der Lauf eintrug (gültiger Stand) — und was im Blatt danach einen eigenen
+            Eintrag begann (ein Einzelwert wie die Strecke schließt den offenen)."""
+            heutige = {e.id: e for e in tages_eintraege if e.exercise_id == uebung.id}
+            gefunden: dict[str, SessionEntry] = {}
+            for alt_id in uebung_lauf.eintraege_des_laufs(state, marke.einheit_id):
+                aktuell = state.sitzungen.eintrag_aktuell(alt_id)
+                if aktuell is not None and aktuell.id in heutige:
+                    gefunden[aktuell.id] = heutige[aktuell.id]
+            if gefunden and lauf is not None:
+                for e in heutige.values():
+                    if e.started_at is not None and e.started_at >= lauf.beginn:
+                        gefunden.setdefault(e.id, e)
+            return sorted(gefunden.values(), key=lambda e: (e.started_at is None, e.started_at))
+
+        def doch_eintragen() -> None:
+            uebung_lauf.lauf_eintragen(state, marke.einheit_id)
+            auffrischen()
+
+        def fuellen() -> None:
+            lauf = lauf_lesen()
+            eintraege = eintraege_lesen(lauf)
+            teile: list[ft.Control] = []
+            if eintraege:
+                ende = lauf.ende.astimezone() if lauf is not None and lauf.ende else None
+                teile.append(
+                    nf.kopf(
+                        f"{name} gemacht",
+                        f"eingetragen um {ende:%H:%M}" if ende else "eingetragen",
+                        gemacht=True,
+                        schliessen=zu,
+                    )
+                )
+                for e in eintraege:
+                    b = buendeln([e])[0]
+                    werte = b.parameter_zeilen()
+                    teile.append(
+                        nf.ergebnis_kachel(
+                            wert_leiste(werte)
+                            if werte
+                            else ft.Text("Abgehakt", size=13, opacity=0.7),
+                            oben=b.auspraegung_text(),
+                        )
+                    )
+                if not fehlend:
+                    da = {k for e in eintraege for k, v in e.result.items() if not ist_leer(v)}
+                    fehlend.append(
+                        (
+                            [f for f in leistungsfelder(teilspec(item, uebung)) if f.key not in da],
+                            [f for f in beiwerk_felder(item, uebung) if f.key not in da],
+                        )
+                    )
+                leere_mengen, leeres_beiwerk = fehlend[0]
+                if leere_mengen or leeres_beiwerk:
+                    st = stand_fuer(item, uebung, frisch=True)
+                    zeilen = [
+                        *(menge_zeile(item, f) for f in leere_mengen),
+                        *(beiwerk_zeile(item, uebung, f, st.ziel) for f in leeres_beiwerk),
+                    ]
+                    teile.append(
+                        ft.Column(
+                            spacing=8,
+                            tight=True,
+                            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
+                            data=nf.FEHLEND,
+                            controls=[
+                                nf.abschnitt(nf.NOCH_EINTRAGEN),
+                                *_mit_linien(zeilen),
+                                ziel_hinweis(item, uebung, st),
+                            ],
+                        )
+                    )
+            else:
+                abgebrochen = lauf is None or lauf.abgebrochen
+                unter = "nichts eingetragen"
+                if lauf is not None and lauf.dauer_s:
+                    unter += f" · gelaufen {dauer_text(lauf.dauer_s)}"
+                if lauf is not None and lauf.wdh:
+                    unter += f" · {sum(lauf.wdh)} Wdh."
+                teile.append(
+                    nf.kopf(
+                        f"{name} abgebrochen" if abgebrochen else name,
+                        unter,
+                        gemacht=False,
+                        schliessen=zu,
+                    )
+                )
+                if lauf is not None and lauf.nachtragbar:
+                    teile.append(
+                        ft.FilledTonalButton(
+                            "Doch eintragen",
+                            icon=ft.Icons.CHECK,
+                            on_click=doch_eintragen,
+                            data=nf.DOCH,
+                        )
+                    )
+            oben.controls = teile
+            notiz.visible = bool(eintraege)  # ohne Eintrag hinge die Notiz an nichts
+            with contextlib.suppress(Exception):  # vor dem Zeigen hängt die Spalte noch nicht
+                spalte.update()
+
+        async def geschlossen(e: object) -> None:
+            blatt_fuellen.clear()
+            text = (notiz.value or "").strip()
+            if notiz.visible and text != anfang:
+                notiz_schreiben(item, uebung, heutig, text)
+            auffrischen()  # jetzt auch die Liste darunter
+            await nachher.bei_schliessen(e)
+
+        def nochmal() -> None:
+            nachher.danach(lambda: noch_einmal(item))
+            zu()
+
+        naechste = (
+            frei_items[ids.index(item.id) + 1]
+            if navigierbar and item.id in ids and ids.index(item.id) < len(ids) - 1
+            else None
+        )
+
+        def weiter() -> None:
+            if naechste is not None:
+                ziel_id = naechste.id
+                nachher.danach(lambda: wechseln(ziel_id))
+            zu()
+
+        blatt = nf.nach_fokus_blatt(
+            spalte,
+            nf.fuss(
+                nochmal=nochmal,
+                weiter=weiter if naechste is not None else None,
+                weiter_name=name_von(naechste) if naechste is not None else "",
+                schliessen=zu,
+            ),
+            on_dismiss=geschlossen,
+        )
+        blatt_fuellen.append(fuellen)
+        auffrischen()  # liest den Tag frisch und füllt das Blatt
+        page.show_dialog(blatt)
 
     def zum_workout() -> None:
         """„Workout“ (7.11.2026, `docs/plan_workout.md`; seit P169 der Umschalter oben): der Plan
@@ -2996,6 +3237,10 @@ def plan_view(
         if not bearbeiten and (knopf := plan_knopf(page, state, plan)) is not None:
             aktionen.insert(0, knopf)
 
+    if ueben or einzeln:
+        # Wer das Blatt nach dem Fokus zeigt, wenn eine Übung dieser Ansicht dort endet
+        state.nach_fokus_oeffner[navigation.normal(route)] = nach_fokus_zeigen
+
     ansicht = ft.View(
         route=route,
         appbar=ft.AppBar(
@@ -3021,6 +3266,7 @@ def plan_view(
                         pfeile_halter,
                         einzel_kopf,
                         liste,
+                        griff_halter,
                     ],
                 )
             )

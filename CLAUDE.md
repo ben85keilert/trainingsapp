@@ -417,7 +417,8 @@ Vertragsdokument); Einzelheiten gehören in `.claude/rules/<thema>.md` mit `path
   `docs/plan_timer_editor.md`; Einzelheiten in `.claude/rules/uhr_timer.md`): ▶ öffnet den
   Fokus; Eingaben im Fokus werden erst mit dem Ende des Laufs eingetragen, **je Ausführung ein
   Eintrag**. Fokus-Ansichten bekommen keine Laufleiste. **Messung läuft weiter** ist Vorgabe.
-  Im Timer-Editor halten die Felder Werte, nicht Controls.
+  Im Timer-Editor halten die Felder Werte, nicht Controls. **Nach dem Lauf im Fokus** (Ben,
+  14.12.2026, §11): zurück in den Plan, darüber ein kurzes Blatt — nie beim Aufbau geöffnet.
 
 - **Herzfrequenz-Sicht und HF-Vollbild** (Ben, 10.11.2026, A22, Vertrag
   `docs/plan_hf_vollbild.md`; Einzelheiten in `.claude/rules/messansicht.md`): sichtbar immer

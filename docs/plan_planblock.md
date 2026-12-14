@@ -24,6 +24,20 @@ Jetzt (`ui/views/plan.py`, Üben-Zweig):
   Die Zeile **steht fest** über der Liste (Ben, 8.11.2026: „Die Pfeile links-rechts scrollen
   mit, so dass man von überall aus durch die Übungen kommt“) — nur der Block scrollt darunter
   (`pfeile_halter`, neu bei jedem Wechsel und Eintrag).
+- **Gesamtplan leichter holen** (Ben, 14.12.2026: „Das Blatt ist gut, muss aber einfacher
+  herzuholen sein“; Skizzen A–E, gewählt **B und D**, Katalog P243). Die Mitte „2/6 ▾“ bleibt.
+  Dazu: **(B) ein Streifen unter den Pfeilen** (`components/planpfeile.streifen`) — ein Stück
+  je Planübung, gefüllt = heute erledigt, dicker = gerade gezeigt; ein Tipp auf ein Stück
+  springt hin, auf das gezeigte und auf das Listen-Symbol rechts öffnet er den Gesamtplan. Ab
+  `SPRUNG_BIS` + 1 = 13 Übungen sind die Stücke zu schmal zum Treffen: Dann öffnet jeder Tipp
+  den Gesamtplan. Der Streifen steht auch im Fokus vor dem Start. **(D) eine Griffleiste fest
+  über der Navigationsleiste** (`components/plangriff.py`: „<Plan> · k von n“, „m erledigt“) —
+  tippen oder nach oben ziehen (schneller Wisch, oder ab `ZUG_WEG` = 24 px Weg) holt das Blatt.
+  Sie folgt dem Finger nicht; es gibt sie nur in der Liste beim Üben mit mehr als einer Übung
+  (nicht im Workout, nicht in Einzelübung, Nachtrag, Bearbeiten).
+- **„Heute geleistet“ steht unten** (Ben, 14.12.2026: „ohne Plan unten …, mit Plan oben.
+  Vereinheitliche das, die Leistungen sollen unten angezeigt sein“, P242): im Block unter
+  „Eintragen“, wie in der Einzelübung — bis dahin als Erstes im Block (Ben, 14.10.2026).
 - **Ausprägungen** (Gewicht, Winkel): das gewählte Segment ist nur farbig, ohne Haken — der
   Haken brach „60°“ in drei Zeilen um. **Wischen**
   über den Block (`ft.GestureDetector`, nur `on_horizontal_drag_end`, Schwelle
@@ -45,7 +59,8 @@ Jetzt (`ui/views/plan.py`, Üben-Zweig):
   Setting `plan_darstellung` (bleibt ungelesen in `setting` liegen), das Dropdown „Übungen im
   Plan“ in den Einstellungen, der `ScrollKey`-Sprung.
 
-Tests: `tests/test_ui_plan_navigation.py`.
+Tests: `tests/test_ui_plan_navigation.py`, Streifen und Griffleiste in
+`tests/test_ui_nach_fokus.py`.
 
 ## B. Fokus — die Trainingsansicht zur laufenden Uhr
 

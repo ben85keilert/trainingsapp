@@ -198,6 +198,10 @@ neben Stoppuhr · Zeit · Vorlagen.
   Tipp wechselt. „Nächste Übung“ in der Ergebniskarte entfällt, „Noch einmal“ bleibt.
 - **Wohin:** Man bleibt im Fokus — die nächste Übung steht bereit (Vorher: Zeit, Ausführung,
   ▶); Zurück führt in den Plan zur gezeigten Übung (P147).
+- **Seit 14.12.2026 (§11):** Nach dem Lauf steht nicht mehr diese Seite, sondern der Plan (oder
+  die Einzelübung) mit einem kurzen Blatt. Die Pfeile im Fokus gelten weiter **vor** dem Start
+  („Fokus öffnen, ohne zu starten“) und nach dem Lauf dort, wo es keinen Rückweg gibt (Fokus
+  über der Übungsseite).
 
 ## 7. Stufen
 
@@ -578,3 +582,49 @@ Tests: `tests/test_ui_workout.py`
 Blatt beim Start, Uhr „angehalten“ bei 0:40, nach „Schließen“ läuft sie; zweiter Schritt mit
 Material ohne „von selbst“ — nur das Buch-Symbol. Gerätetest **T147** (bis 17.11.2026 als T146
 geführt — die Nummer trug zugleich ein Gerätetest des Rückwegs vom Handy).
+
+## 11. Nach dem Fokus: ein kurzes Blatt (Ben, 14.12.2026) — gebaut
+
+Ben: „Das Fenster ist ziemlich überladen, dafür dass nur gezeigt wird, was gemacht wurde. die
+Zeit lässt sich umstellen, die vorherigen Läufe werden gezeigt usw. Das ist viel und man kommt
+nicht recht zurück. … Ein ‚schnelles Ding‘.“ Aus den Skizzen P1–P3
+(https://claude.ai/artifact/EuuWC5TvMpVjJpWBnHBzWZ) gewählt: **P1**; „ja es ist gewollt, dass
+man danach im Plan landet“ (Katalog P244, ersetzt für diesen Fall P147).
+
+**Vorher** (nachgestellt am Web-Foto, 14.12.2026): Nach „Fertig“ blieb die Ansicht „Timer ·
+Übung“ stehen — Ergebniskarte, darunter wieder die große Zeit mit Profilen, „zählt als“,
+„Starten“/„Bereitstellen“, „Läufe heute“ und „Zum Plan“.
+
+| Was | Gebaut | Wo |
+|---|---|---|
+| Zurück | Endet eine Übung (Fertig, Abbrechen, Zeit abgelaufen), während ihr Fokus oben liegt, und liegt er über dem Plan (`/plan/<id>`) oder der Einzelübung (`/training/<id>`), geht die App dorthin zurück; der Plan zeigt diese Übung. | `ui/einheit._nach_dem_fokus`, `navigation.unter_dem_fokus` |
+| Blatt | Darüber ein Blatt von unten: „<Übung> gemacht · eingetragen um HH:MM“, je Eintrag des Laufs eine Kachel mit den Werten. Tippen daneben, ✕ oder Herunterziehen schließt. | `components/nach_fokus.py`, `views/plan.nach_fokus_zeigen` |
+| Noch eintragen | Die Felder der Übung, die im Fokus leer blieben — dieselben Zeilen wie im Block (`menge_zeile`, `beiwerk_zeile`), jeder Tipp schreibt sofort in den Eintrag des Laufs; die Kachel zeigt es, keine Meldung. Welche Felder das sind, steht beim Öffnen fest: Eine Zeile verschwindet nicht nach dem ersten Satz. | `views/plan.py` |
+| Notiz | Ein Feld im Blatt, gespeichert beim Schließen (Notiz des heutigen Eintrags, wie „Notiz“ im Block). | `notiz_schreiben` |
+| Weiter | „Weiter: <nächste Übung>“ wechselt den Block im Plan; an der letzten Übung und in der Einzelübung steht „Schließen“. | `components/nach_fokus.fuss` |
+| Noch einmal | Startet die Uhr der Übung wie ▶ und führt in den Fokus (auch wenn ▶ ihn sonst nicht öffnet). | `views/plan.noch_einmal`, `UhrTeile.starten` |
+| Abgebrochen | „<Übung> abgebrochen · nichts eingetragen · gelaufen m:ss“; „Doch eintragen“ nimmt die gelaufene Zeit (`uebung_lauf.lauf_eintragen`) — danach ist es das Blatt von „gemacht“. Keine Notiz ohne Eintrag. | `views/plan.py` |
+
+**Wann genau:** nie beim Aufbau der Ansicht. Das Ende des Laufs merkt `AppState.nach_fokus`
+(Übung, Planübung, Einheit, Ziel) und wechselt die Route; die Planansicht trägt beim Aufbau
+ein, wer das Blatt zeigt (`AppState.nach_fokus_oeffner`, je Route, geleert in
+`app.zeige_route`). Geöffnet wird nach 0,9 s (`NACH_FOKUS_WARTEN_S`), sobald das Ziel oben
+liegt und kein Dialog offen ist — Medien „Nach der Übung“ (`docs/plan_medien_zeitpunkte.md`,
+0,4 s) kommen davor, das Blatt danach. Liegt inzwischen etwas anderes oben, gibt es kein Blatt.
+Solange das Blatt offen ist, baut ein Eintrag nur das Blatt neu, die Liste darunter erst beim
+Schließen (kein Neuaufbau unter einem Dialog, `components/dialoge.py`).
+
+**Bleibt wie bisher:**
+
+- Lief die Uhr, ohne dass der Fokus oben lag (Schalter „Fokus“ aus, andere Ansicht), ändert
+  sich nichts: kein Routenwechsel, kein Blatt — nur die Meldung.
+- Liegt der Fokus über der Übungsseite (`/uebung/<id>/timer/…`), bleibt die Seite „Timer ·
+  Übung“ nach dem Lauf stehen (dort gibt es keinen Block, in den man zurückkäme).
+- „Workout fertig“ und der Lauf im Kurs sind nicht berührt.
+- Die Seite „Timer · Übung“ **vor** dem Start („Fokus öffnen, ohne zu starten“,
+  „Bereitstellen“) ist unverändert; „Läufe heute“ steht weiter dort.
+
+Tests: `tests/test_ui_nach_fokus.py`. Web-Fotos am 14.12.2026 (Plan „Morgenrunde“ und
+Einzelübung): Blatt nach „Fertig“, +10 im Blatt, Notiz steht danach im Block, Blatt nach
+„Abbrechen“ mit „Doch eintragen“, „Weiter“, „Noch einmal“; kein „Receive loop error“.
+Gerätetest **T173**.

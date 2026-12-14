@@ -124,9 +124,11 @@ def test_bereiche_von_oben_nach_unten(page, state) -> None:
     assert _texte(ansicht).count("Kniebeuge mit Hantel") == 1
     # Fest über der Liste: Kopf und Uhr-Zeile; in der Liste der Rest
     spalte = ansicht.controls[0].content
-    liste = spalte.controls[-1]
-    fest = spalte.controls[-2]
+    # (als Letztes der Platz der Griffleiste — in der Einzelübung leer, Ben 14.12.2026)
+    liste = spalte.controls[-2]
+    fest = spalte.controls[-3]
     assert isinstance(liste, ft.ListView) and fest.visible
+    assert spalte.controls[-1].visible is False
     assert es.KOPF in _bereiche(fest) and es.KOPF not in _bereiche(liste)
     # der Name der Uhr: ein Knopf, der das Uhr-Blatt öffnet (kein Menü mehr, Ben 9.12.2026)
     assert any(getattr(x, "data", None) == "uhr_einstellen" for x in _alle(fest))

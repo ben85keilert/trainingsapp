@@ -153,6 +153,35 @@ def naechster_stapel(stapel: Sequence[str], route: str, *, ersetzen: bool = Fals
     return [*stapel, route][-MAX_STAPEL:]
 
 
+def unter_dem_fokus(route: str, uebung_id: str) -> str | None:
+    """Die Ansicht, über der der Fokus dieser Übung liegt — wenn es der Plan beim Üben oder die
+    Einzelübung ist (Ben, 14.12.2026: nach dem Fokus landet man im Plan, darüber das kurze
+    Blatt). Sonst ``None``: eine andere Übung, kein Fokus, oder er liegt über der Übungsseite
+    — dort bleibt die Seite „Timer · Übung“.
+
+    >>> unter_dem_fokus("/plan/p1/timer/uebung/u1/i1", "u1")
+    '/plan/p1'
+    >>> unter_dem_fokus("/training/u1/timer/uebung/u1", "u1")
+    '/training/u1'
+    >>> unter_dem_fokus("/plan/p1/timer/uebung/u1/i1/bearbeiten/einmal", "u1") is None
+    True
+    >>> unter_dem_fokus("/plan/p1/timer/uebung/u2/i1", "u1") is None
+    True
+    >>> unter_dem_fokus("/uebung/u1/timer/uebung/u1", "u1") is None
+    True
+    >>> unter_dem_fokus("/plan/p1/info/i1/timer/uebung/u1", "u1") is None
+    True
+    """
+    basis, trenner, rest = normal(route).partition("/timer/uebung/")
+    hinten = teile(rest)
+    if not trenner or not hinten or hinten[0] != uebung_id or len(hinten) > 2:
+        return None
+    vorn = teile(basis)
+    if len(vorn) == 2 and vorn[0] in ("plan", "training"):
+        return basis
+    return None
+
+
 def uebungsseite(route: str) -> bool:
     """Eine Seite, auf der geübt wird — sie behält die Leiste unten (Heute · Übungen ·
     Messung · Verlauf), damit man zwischen Übung und Messung hin- und herwechseln kann

@@ -259,6 +259,18 @@ def _laufende_einheiten(datenbank: str) -> set[str]:
     return ids
 
 
+@dataclass(frozen=True)
+class NachFokus:
+    """Ein Lauf im Fokus, der gerade endete — für das kurze Blatt über dem Plan."""
+
+    uebung_id: str
+    #: die Planübung — ``None`` bei der Einzelübung
+    item_id: str | None
+    einheit_id: str
+    #: die Route der Ansicht unter dem Fokus (`ui.navigation.unter_dem_fokus`)
+    ziel: str
+
+
 @dataclass
 class AppState:
     """Alles, was die Ansichten gemeinsam brauchen."""
@@ -581,6 +593,13 @@ class AppState:
     #: Der letzte Lauf je Übung, der aus ihrem Timer gestartet wurde (Einheit-ID) — für
     #: die Karte „gemacht“ nach dem Ende
     uebung_laeufe: dict[str, str] = field(default_factory=dict)
+    #: Nach dem Fokus (Ben, 14.12.2026, `docs/plan_uhr_fokus.md` §11): der Lauf, dessen kurzes
+    #: Blatt noch aussteht — gesetzt, wenn eine Übung im Fokus endet (`ui.einheit`), geleert,
+    #: sobald das Blatt aufgeht oder verfällt
+    nach_fokus: NachFokus | None = None
+    #: … und wer es zeigt: je Route die Ansicht darunter (Plan beim Üben, Einzelübung) — sie
+    #: trägt sich beim Bauen ein, jeder Neuaufbau leert die Liste (`app.zeige_route`)
+    nach_fokus_oeffner: dict[str, Callable[[NachFokus], None]] = field(default_factory=dict)
     #: Wiederholungen zählen mit dem Beschleunigungssensor (Ben, 4.11.2026,
     #: ``docs/plan_beschleunigung.md``): der letzte Zähllauf je Übung (Einheit-ID) — für das
     #: Ergebnis danach (`ui.uebung_lauf.zaehlen_starten`) —, …
@@ -1452,4 +1471,5 @@ __all__ = [
     "FOKUS_TAKT",
     "STANDARD_PROFILNAME",
     "AppState",
+    "NachFokus",
 ]

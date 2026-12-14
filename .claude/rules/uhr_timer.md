@@ -4,6 +4,7 @@ paths:
   - "**/*timer*"
   - "**/*fokus*"
   - "**/planpfeile.py"
+  - "**/plangriff.py"
   - "**/zeit_stellen.py"
   - "**/uebung_lauf.py"
 ---
@@ -42,7 +43,14 @@ Ausgelagert aus `CLAUDE.md` (11.11.2026); dort steht je Absatz die Kurzfassung m
   kann eine **Ausführung** tragen (`Abschnitt.ausfuehrung`, flach in `timer/abschnitt`) —
   eingetragen wird **je Ausführung ein Eintrag** (`core.timer_eintrag.nach_ausfuehrung`,
   `Eingaben`; beim Üben und im Workout). Pfeilzeile `components/planpfeile.py` im Plan und im
-  Fokus; alle Timer unter Einstellungen → Timer und Takt → „Alle Timer“ (`views/alle_timer.py`,
+  Fokus, darunter der **Streifen je Übung**, unter der Liste die **Griffleiste**
+  (`components/plangriff.py`; Ben, 14.12.2026, `docs/plan_planblock.md` A) — beide holen den
+  Gesamtplan. **Nach dem Lauf im Fokus** (Ben, 14.12.2026, §11): zurück in den Plan oder die
+  Einzelübung, darüber das kurze Blatt (`components/nach_fokus.py`, gebaut in
+  `views/plan.nach_fokus_zeigen`) — geöffnet von `ui/einheit._nach_dem_fokus` über
+  `AppState.nach_fokus_oeffner`, **nie beim Aufbau**; solange es offen ist, füllt ein Eintrag
+  nur das Blatt (`blatt_fuellen`), die Liste erst beim Schließen. Die Seite „Timer · Übung“
+  nach dem Lauf gibt es nur noch über der Übungsseite; alle Timer unter Einstellungen → Timer und Takt → „Alle Timer“ (`views/alle_timer.py`,
   `core.uebung_timer.alle_timer`). **Timer-Editor** (Ben, 9.11.2026, `docs/plan_timer_editor.md`,
   Skizzen G1–G5): fest oben Name und Gesamtzeit, Reiter **Zeiten · Klänge** (Wischen: eine
   Scrollfläche, die Namen bleiben stehen, nur die rechte Spalte gleitet — feste Zeilenhöhen),

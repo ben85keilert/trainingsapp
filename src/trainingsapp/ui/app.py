@@ -1151,6 +1151,7 @@ def main(page: ft.Page, browserspeicher: Browserspeicher | None = None) -> None:
         ):
             beobachter.clear()
         state.zaehl_anzeigen.clear()  # die Zählzeilen melden sich beim Bauen neu an
+        state.nach_fokus_oeffner.clear()  # ebenso, wer das Blatt nach dem Fokus zeigt
         # Was läuft, zeigt dieser Aufbau — `einheit_ui.anzeige_takt` zeichnet neu, wenn sich
         # das ändert (vor dem Bauen gesetzt: ein Fehler beim Bauen soll nicht jede Sekunde
         # einen neuen Versuch auslösen)

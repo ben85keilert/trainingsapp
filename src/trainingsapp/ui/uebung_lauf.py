@@ -991,6 +991,20 @@ def laeufe_heute(state: Any, uebung_id: str, tag: Any = None) -> list[Lauf]:
     return laeufe
 
 
+def eintraege_des_laufs(state: Any, einheit_id: str) -> list[str]:
+    """Die Einträge, die ein Lauf ins Tagebuch schrieb (IDs der Zeilen von damals, in der
+    Folge des Eintragens, jede einmal) — für das Blatt nach dem Fokus; den gültigen Stand
+    liest `SessionRepo.eintrag_aktuell`."""
+    if state.einheiten is None:
+        return []
+    ids: list[str] = []
+    for x in state.einheiten.ereignisse(einheit_id):
+        eintrag = x.daten.get("eintrag") if x.quelle == "person" and x.art == "eintrag" else None
+        if eintrag and str(eintrag) not in ids:
+            ids.append(str(eintrag))
+    return ids
+
+
 def _laufende_teile(e: Einheitslauf | None) -> frozenset[str]:
     """Was in einer Einheit, die noch läuft, noch nicht vorbei ist — die Uhr (``uhr``), das
     Zählen (``zaehlen``); eingetragen wird es erst mit seinem Ende."""
@@ -1090,6 +1104,7 @@ __all__ = [
     "ZaehlMeldung",
     "ausfuehrung",
     "bereitstellen",
+    "eintraege_des_laufs",
     "einzutragen",
     "felder_der_uebung",
     "gewaehlte_ausfuehrung",

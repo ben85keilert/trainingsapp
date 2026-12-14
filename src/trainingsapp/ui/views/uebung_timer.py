@@ -9,9 +9,11 @@ Die Uhr neben dem i im Plan (oder in der Übung) öffnet ihn:
 - **Während:** Er läuft als Einheit (`ui.uebung_lauf`) — oben die Laufleiste, hier die
   Restzeit, die Sätze, „Anhalten“, „Weiter“, „Fertig“ (beide nehmen die gelaufene Zeit)
   und „Abbrechen“ (trägt nichts ein).
-- **Danach:** was eingetragen wurde, „Läufe heute“ (ein abgebrochener Lauf lässt sich
-  doch eintragen, `components.laeufe_heute`), „Nochmal“, „Nächste Übung“. Ändern und löschen
-  geht unter „Heute geleistet“.
+- **Danach:** Liegt der Fokus über dem Plan oder der Einzelübung, geht es dorthin zurück, mit
+  einem kurzen Blatt (Ben, 14.12.2026, `docs/plan_uhr_fokus.md` §11,
+  `ui.einheit._nach_dem_fokus`). Nur über der Übungsseite steht hier noch: was eingetragen
+  wurde, „Läufe heute“ (ein abgebrochener Lauf lässt sich doch eintragen,
+  `components.laeufe_heute`), „Nochmal“. Ändern und löschen geht unter „Heute geleistet“.
 
 Zählt der Beschleunigungssensor dieselbe Übung mit (Ben, 4.11.2026,
 ``docs/plan_beschleunigung.md`` §4.2), steht im Lauf die Zahl mit −1/+1
@@ -957,12 +959,13 @@ def uebung_timer_view(
         ids = [x.id for x in plan.items]
         if item.id in ids:
             nummer = ids.index(item.id)
-            erledigt = item.id in erledigte(
+            fertig_heute = erledigte(
                 plan.items,
                 anzahl_je_uebung(
                     e for e, _ in state.sitzungen.eintraege_am_tag(state.profil.id, state.heute())
                 ),
             )
+            erledigt = item.id in fertig_heute
 
             def name_von(x: PlanItem) -> str:
                 u = state.uebungen.laden(x.exercise_id)
@@ -975,6 +978,8 @@ def uebung_timer_view(
                 betont=erledigt and nummer < len(ids) - 1,
                 wechsler=fokus_von,
                 gesamtplan=gesamtplan,
+                # der Streifen je Übung, wie im Plan (Ben, 14.12.2026)
+                erledigt=fertig_heute,
             )
             pfeile.visible = True
 

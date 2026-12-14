@@ -84,6 +84,9 @@ class UhrTeile:
 
     knoepfe: list[ft.Control] = field(default_factory=list)
     zeile: ft.Control | None = None
+    #: Was ▶ tut (die gewählte Uhr starten, mit `fokus_auto` in den Fokus) — ``None``, solange
+    #: sie läuft; „Noch einmal“ im Blatt nach dem Fokus ruft es (`views/plan.py`)
+    starten: Callable[[], None] | None = None
 
 
 def schluessel(uebung: Exercise, item: PlanItem | None) -> str:
@@ -523,7 +526,7 @@ def uhr_teile(
             ],
         ),
     )
-    return UhrTeile(zeile=zeile)
+    return UhrTeile(zeile=zeile, starten=starten(profil))
 
 
 def _laufend(

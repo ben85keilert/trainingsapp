@@ -786,13 +786,83 @@ async def _laufen(
         with contextlib.suppress(Exception):
             _messung_weiter_zeigen(page, state, e.subject_id)
         melden(state)
+        # Endete die Übung im Fokus über dem Plan oder der Einzelübung, geht es dorthin zurück,
+        # darüber das kurze Blatt (Ben, 14.12.2026) — sonst entsteht die Ansicht neu
+        zurueck = False
         with contextlib.suppress(Exception):
-            state.neu_zeichnen()
+            zurueck = _nach_dem_fokus(page, state, e, uebung)
+        if not zurueck:
+            with contextlib.suppress(Exception):
+                state.neu_zeichnen()
         if strecke is not None and strecke.file_path:
             with contextlib.suppress(Exception):
                 _nachlauf_fragen(page, state, strecke)
         with contextlib.suppress(Exception):
             _medien_nachher(page, state, e, uebung)
+
+
+#: Nach dem Fokus: so lange wartet das Blatt auf die Ansicht darunter (s) und so oft sieht es
+#: nach (alle `NACH_FOKUS_TAKT_S`) — dann verfällt es
+NACH_FOKUS_WARTEN_S = 0.9
+NACH_FOKUS_TAKT_S = 0.3
+NACH_FOKUS_VERSUCHE = 100
+
+
+def _nach_dem_fokus(page: Any, state: Any, e: Einheitslauf, uebung: Any) -> bool:
+    """Nach einer Übung im Fokus (Ben, 14.12.2026, `docs/plan_uhr_fokus.md` §11): zurück in den
+    Plan bzw. zur Einzelübung, darüber das kurze Blatt mit dem Eingetragenen — statt der Seite
+    „Timer · Übung“ mit allen Einstellungen der Uhr. ``True``: Die Route wechselt, der Aufbau
+    kommt mit ihr.
+
+    Nur, wenn der Fokus dieser Übung gerade oben liegt und darunter Plan oder Einzelübung
+    stehen (`ui.navigation.unter_dem_fokus`); lief die Uhr in der Übung (ohne Fokus), über der
+    Übungsseite oder in einem Workout, bleibt alles wie bisher. Das Blatt baut die Ansicht
+    darunter (`AppState.nach_fokus_oeffner`) — erst, wenn sie steht und kein anderer Dialog
+    offen ist (Material „Nach der Übung“ kommt zuerst, `_medien_nachher`), nie beim Aufbau."""
+    if not isinstance(uebung, UebungKontext) or not hasattr(page, "run_task"):
+        return False
+    from trainingsapp.ui import navigation
+    from trainingsapp.ui.components.dialoge import dialog_offen
+    from trainingsapp.ui.components.fokus import FOKUS_ANSICHT
+    from trainingsapp.ui.state import NachFokus
+
+    ansichten = list(getattr(page, "views", None) or [])
+    if not ansichten or getattr(ansichten[-1], "data", None) != FOKUS_ANSICHT:
+        return False
+    fokus_route = navigation.normal(str(ansichten[-1].route))
+    ziel = navigation.unter_dem_fokus(fokus_route, uebung.uebung_id)
+    if ziel is None:
+        return False
+    marke = NachFokus(uebung.uebung_id, uebung.item_id, e.id, ziel)
+    state.nach_fokus = marke
+    if uebung.plan_id and uebung.item_id:
+        state.plan_gezeigt[uebung.plan_id] = uebung.item_id  # der Plan zeigt diese Übung
+
+    def oben() -> str:
+        jetzt = list(getattr(page, "views", None) or [])
+        return navigation.normal(str(jetzt[-1].route)) if jetzt else ""
+
+    async def zeigen() -> None:
+        await page.push_route(ziel)
+        await asyncio.sleep(NACH_FOKUS_WARTEN_S)
+        for _ in range(NACH_FOKUS_VERSUCHE):
+            if state.nach_fokus is not marke:
+                return  # ein neuer Lauf endete inzwischen — sein Blatt gilt
+            wo = oben()
+            if wo not in (ziel, fokus_route):
+                break  # die Person ist schon woanders: kein Blatt hinterher
+            oeffner = state.nach_fokus_oeffner.get(ziel)
+            if wo == ziel and oeffner is not None and not dialog_offen(page):
+                state.nach_fokus = None
+                with contextlib.suppress(Exception):  # die App geht gerade zu
+                    oeffner(marke)
+                return
+            await asyncio.sleep(NACH_FOKUS_TAKT_S)
+        if state.nach_fokus is marke:
+            state.nach_fokus = None
+
+    page.run_task(zeigen)
+    return True
 
 
 def _medien_nachher(page: Any, state: Any, e: Einheitslauf, uebung: Any) -> None:

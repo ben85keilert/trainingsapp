@@ -57,6 +57,9 @@ uv run python scripts/pruefe_flet_beispiele.py   # Flet-Skripte des Lernpfads oh
   robust; scheitert ein Test nur parallel, zuerst allein laufen lassen: vor einem Release-Tag
   und nach breiten Änderungen —
   Migrationen, Modelle in `core/`, Routing und App-Hülle, Flet-Version, `hrv-core.ref`.
+  **Mit `--basetemp=$HOME/.cache/trainingsapp-pytest-voll`**, Ausgabe in eine Datei, danach
+  löschen (Ben, 14.12.2026): `/tmp` hat ein Kontingent, ein Lauf belegt 11–12 GB — zwei
+  zugleich scheiterten mit „Disk quota exceeded“.
 - Tests ersetzen weder die Durchsicht sicherheitsrelevanter Änderungen vor einem Release noch
   die Gerätetests (`docs/offene_fragen.md`, Abschnitt 2).
 

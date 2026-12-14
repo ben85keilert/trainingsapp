@@ -103,10 +103,13 @@ def test_das_i_fuehrt_beim_ueben_und_bearbeiten_zur_uebungsseite(page, state) ->
     plan, item = _plan(state, uebung)
     for bearbeiten, route in ((False, f"/plan/{plan.id}"), (True, f"/plaene/{plan.id}")):
         ansicht = plan_view(page, state, plan, bearbeiten=bearbeiten)
+        # Beim Üben „Info“ in der Werkzeugzeile wie in der Einzelübung (Ben, 14.12.2026),
+        # beim Bearbeiten das i am Block
         (info,) = [
             x
             for x in _alle(ansicht)
-            if isinstance(x, ft.IconButton) and x.tooltip == "Übung ansehen"
+            if (isinstance(x, ft.IconButton) and x.tooltip == "Übung ansehen")
+            or getattr(x, "data", None) == "verwalten:Info"
         ]
         _klick(info)
         assert page.routen[-1] == f"{route}/info/{item.id}"

@@ -161,9 +161,8 @@ def test_etikett_setzt_die_variante_des_offenen_eintrags(page, state) -> None:
     _klick(_plus(ansicht))  # ohne Variante
     (offen,) = _eintraege(state)
     assert "variant" not in offen.result
-    (etikett,) = [
-        x for x in _alle(ansicht) if isinstance(x, ft.IconButton) and x.tooltip == "Variante"
-    ]
+    # „Variante“ in der Werkzeugzeile, wie in der Einzelübung (Ben, 14.12.2026)
+    (etikett,) = [x for x in _alle(ansicht) if getattr(x, "data", None) == "verwalten:Variante"]
     etikett.on_click()
     blatt = page.dialoge[-1]
     assert isinstance(blatt, ft.BottomSheet)
@@ -182,7 +181,9 @@ def test_etikett_setzt_die_variante_des_offenen_eintrags(page, state) -> None:
     assert state.auspraegung_wahl[item.id]["variant"] == "lang"
     # Eine neue Variante aus dem Blatt landet in der Übung
     (etikett,) = [
-        x for x in _alle(ansicht) if isinstance(x, ft.IconButton) and x.tooltip == "Variante: lang"
+        x
+        for x in _alle(ansicht)
+        if getattr(x, "data", None) == "verwalten:Variante" and x.tooltip == "Variante: lang"
     ]
     etikett.on_click()
     blatt = page.dialoge[-1]
@@ -254,9 +255,7 @@ def test_ohne_varianten_keine_zeile_aber_das_etikett(page, state) -> None:
         if isinstance(x, ft.SegmentedButton)
         and {s.value for s in x.segments} != {"workout", "liste"}
     ]
-    etiketten = [
-        x for x in _alle(ansicht) if isinstance(x, ft.IconButton) and x.tooltip == "Variante"
-    ]
+    etiketten = [x for x in _alle(ansicht) if getattr(x, "data", None) == "verwalten:Variante"]
     assert len(etiketten) == 1
     einstellen = plan_einstellen(page, state, plan, item, state.uebungen.laden(u.id))
     assert "VARIANTEN" not in _texte(einstellen)

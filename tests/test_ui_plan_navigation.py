@@ -12,6 +12,7 @@ ft = pytest.importorskip("flet")
 
 from trainingsapp.core.models import Plan  # noqa: E402
 from trainingsapp.data.seed import seed_id  # noqa: E402
+from trainingsapp.ui.components import einzel_seite  # noqa: E402
 from trainingsapp.ui.components.hilfe import KNOPF_LEGENDE  # noqa: E402
 from trainingsapp.ui.components.planblatt import PlanZeile, gesamtplan_blatt  # noqa: E402
 from trainingsapp.ui.state import AppState  # noqa: E402
@@ -87,6 +88,12 @@ def _block(ansicht) -> ft.Control:
     return spalte.controls[-1]
 
 
+def _kopf(ansicht) -> ft.Control:
+    """Der feste Kopf über der Liste — Bild, Name, Art (Ben, 14.12.2026: der Plan übt mit der
+    Seite der Einzelübung, `components/einzel_seite.py`)."""
+    return next(x for x in _alle(ansicht) if getattr(x, "data", None) == einzel_seite.KOPF)
+
+
 def _zeile(ansicht) -> ft.Container:
     """Die feste Pfeilzeile über der Liste (Ben, 8.11.2026: sie scrollt nicht mit weg)."""
     return next(x for x in _alle(ansicht) if isinstance(x, ft.Container) and x.data == "pfeile")
@@ -141,7 +148,7 @@ def test_plan_zeigt_die_erste_offene_uebung_mit_pfeilen_der_nachbarn(page, state
     _eintragen(state, plan, "liegestuetzen")
     ansicht = plan_view(page, state, plan)
     liste = _liste(ansicht)
-    assert "Kniebeuge" in _texte(_block(ansicht)) and "Wandsitz" not in _texte(_block(ansicht))
+    assert "Kniebeuge" in _texte(_kopf(ansicht)) and "Wandsitz" not in _texte(_kopf(ansicht))
     assert _texte(ansicht).count("EINTRAGEN") == 1
     links, rechts = _pfeile(ansicht)
     assert _texte(links.content) == ["Liegestützen"] and _texte(rechts.content) == ["Wandsitz"]
@@ -168,7 +175,7 @@ def test_pfeile_und_wischen_wechseln_ohne_umlauf(page, state) -> None:
     state.scroll_offsets[f"/plan/{plan.id}"] = 300.0
     rechts.on_click()
     assert state.plan_gezeigt[plan.id] == plan.items[1].id
-    assert "Kniebeuge" in _texte(_block(ansicht))  # derselbe Baum, der Block ist ersetzt
+    assert "Kniebeuge" in _texte(_kopf(ansicht))  # derselbe Baum, der Block ist ersetzt
     assert f"/plan/{plan.id}" not in state.scroll_offsets and len(page.aufgaben) == 1  # nach oben
     _teil(ansicht).on_horizontal_drag_end(SimpleNamespace(primary_velocity=-600))
     assert state.plan_gezeigt[plan.id] == plan.items[2].id
@@ -185,12 +192,12 @@ def test_pfeile_und_wischen_wechseln_ohne_umlauf(page, state) -> None:
 def test_ziel_hat_vorrang_und_gezeigte_ueberlebt_den_neubau(page, state) -> None:
     plan = _plan(state, "liegestuetzen", "kniebeuge", "wandsitz")
     state.plan_gezeigt[plan.id] = plan.items[2].id
-    assert "Wandsitz" in _texte(_block(plan_view(page, state, plan)))  # zuletzt gezeigt
+    assert "Wandsitz" in _texte(_kopf(plan_view(page, state, plan)))  # zuletzt gezeigt
     state.plan_ziel = plan.items[0].id
-    assert "Liegestützen" in _texte(_block(plan_view(page, state, plan)))  # das Ziel geht vor
+    assert "Liegestützen" in _texte(_kopf(plan_view(page, state, plan)))  # das Ziel geht vor
     assert state.plan_ziel is None and state.plan_gezeigt[plan.id] == plan.items[0].id
     state.plan_ziel = "fremd"  # kein Item dieses Plans: wie ohne Ziel
-    assert "Liegestützen" in _texte(_block(plan_view(page, state, plan)))
+    assert "Liegestützen" in _texte(_kopf(plan_view(page, state, plan)))
 
 
 def test_nach_gemacht_bleibt_der_block_und_der_naechste_pfeil_ist_betont(page, state) -> None:
@@ -205,7 +212,7 @@ def test_nach_gemacht_bleibt_der_block_und_der_naechste_pfeil_ist_betont(page, s
     if inspect.isawaitable(ergebnis):
         asyncio.run(ergebnis)
     assert state.plan_gezeigt[plan.id] == plan.items[0].id  # kein Weiterblättern
-    assert "Liegestützen" in _texte(_block(ansicht)) and "1/2" in _texte(_mitte(ansicht).content)
+    assert "Liegestützen" in _texte(_kopf(ansicht)) and "1/2" in _texte(_mitte(ansicht).content)
     (rechts,) = _pfeile(ansicht)
     assert isinstance(rechts, ft.FilledTonalButton) and _texte(rechts.content) == ["Kniebeuge"]
     assert not any(t.startswith("Weiter:") for t in _texte(ansicht))
@@ -230,7 +237,7 @@ def test_gesamtplan_blatt_zeigt_alle_und_wechselt(page, state) -> None:
 
     asyncio.run(blatt.on_dismiss(None))
     assert state.plan_gezeigt[plan.id] == plan.items[2].id
-    assert "Wandsitz" in _texte(_block(ansicht))
+    assert "Wandsitz" in _texte(_kopf(ansicht))
 
 
 def test_blatt_zeile_ohne_uebung_ist_nicht_antippbar() -> None:

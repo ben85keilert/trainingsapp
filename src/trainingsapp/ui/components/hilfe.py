@@ -355,9 +355,10 @@ KNOPF_LEGENDE = """\
 - **Wie geplant** übernimmt das Ziel der Übung (oder des Plans).
 - **Uhr** (Stoppuhr, Timer) stoppt die Zeit; „zählt“ heißt, sie geht als Satz in den Eintrag.
 - **+Zahl** hängt einen Satz an, **Eintragen** nimmt Sätze × Wert.
-- **Notiz** schreibt einen Satz ins Tagebuch, das **Etikett** setzt die Variante.
-- **i** öffnet die Übungsseite; die **Uhr** am Block die Uhr dieser Übung — die Pille
-  **Timer** oben rechts ist das Werkzeug (Stoppuhr, Zeit, Vorlagen).
+- In der Zeile unter der Uhr: **Notiz** schreibt einen Satz ins Tagebuch, **Variante** setzt
+  die Variante, **Uhr** stellt die Uhr dieser Übung, **Verlauf** zeigt die Kurve, **Info**
+  öffnet die Übungsseite — die Pille **Timer** oben rechts ist das Werkzeug (Stoppuhr, Zeit,
+  Vorlagen).
 - **‹ ›** oder Wischen wechselt die Übung; **2/6** in der Mitte zeigt den Gesamtplan.
 """
 

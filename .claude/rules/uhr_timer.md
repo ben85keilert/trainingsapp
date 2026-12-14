@@ -17,7 +17,7 @@ Ausgelagert aus `CLAUDE.md` (11.11.2026); dort steht je Absatz die Kurzfassung m
   Die Uhr-Zeile ist `Uhr ▾ · Zeit · Takt · ▶` (`components/uhr.py`; der Name der Uhr öffnet seit
   9.12.2026 **gleich das Uhr-Blatt, kein Menü davor** — „Fokus öffnen, ohne zu starten“ und
   „Bereitstellen“ stehen unten im Blatt und übernehmen erst die Wahl, §4.2); **▶ öffnet den Fokus**
-  (`AppState.fokus_auto`, Vorgabe an, Schalter rechts in der Zeile von „Gemacht“, in der Einzelübung im Kopf über dem ▶), „Uhr aus“
+  (`AppState.fokus_auto`, Vorgabe an, Schalter im festen Kopf über dem ▶ — seit 14.12.2026 auch im Plan, der beim Üben die Seite der Einzelübung hat, P247), „Uhr aus“
   heißt **„Ohne Uhr“** (`core.timer.ohne_uhr`: Stoppuhr, die nicht zählt). Das ⏱ öffnet das
   **Uhr-Blatt** mit Geltung Für jetzt · In „Plan“ · Übung (`components/uhr_blatt.py`; Ben,
   17.11.2026, §4.1: beim Üben ist **„Für jetzt“ vorbelegt**, dort steht **„Timer stellen …“ in

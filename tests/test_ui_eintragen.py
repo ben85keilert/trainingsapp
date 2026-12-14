@@ -175,12 +175,14 @@ def test_ja_nein_und_freitext_gelten_fuer_den_offenen_eintrag(page, state) -> No
 
 
 def test_nur_beiwerk_steht_in_der_ausfuehrung(page, state) -> None:
-    """Ohne Mengen keine Karte „Eintragen“ — die Ausführung sagt im Kopf, für wen sie gilt;
-    der erste Wert beginnt einen Eintrag."""
+    """Ohne Mengen nur die Ausführung — sie sagt im Kopf, für wen sie gilt; der erste Wert
+    beginnt einen Eintrag. Die Karte „Eintragen“ trägt dann nur „Gemacht“, wie in der
+    Einzelübung (Ben, 14.12.2026: „Plan passt sich an Übung an“)."""
     plan, _item, _u = _plan(state, "scale")
     ansicht = plan_view(page, state, plan)
     texte = _texte(ansicht)
-    assert "EINTRAGEN" not in texte and "AUSFÜHRUNG" in texte
+    assert "AUSFÜHRUNG" in texte and texte.index("AUSFÜHRUNG") < texte.index("EINTRAGEN")
+    assert texte.index("EINTRAGEN") < texte.index("Gemacht")
     assert "gilt für den offenen Eintrag" in texte
     regler = next(x for x in _alle(ansicht) if isinstance(x, ft.Slider))
     regler.value = 3.0

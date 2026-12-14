@@ -53,14 +53,33 @@ Jetzt (`ui/views/plan.py`, Üben-Zweig):
 - **Ein Eintrag** baut nur den Block in derselben Liste neu (`auffrischen`), ein Wechsel
   der Übung rollt nach oben und löscht die gemerkte Scrollposition; die Beobachter der
   Uhrzeile des alten Blocks verfallen (`timer_beobachter["uhr_in_der_uebung"]`).
-- **Einzelübung** (`/training/<id>`) und **Nachtrag** haben einen Block ohne Pfeile;
-  **Bearbeiten** bleibt die ziehbare Liste aller Übungen.
+- **Der Plan übt mit der Seite der Einzelübung** (Ben, 14.12.2026: „Die Übungen in Plan
+  weichen immernoch von der Grundübung ab. Gleiche beide aneinander ab. Plan passt sich an
+  Übung an, überlege aber wo und warum es Sinn machen könnte, abzuweichen. Mir fällt dazu
+  nichts ein, was den unterschiedlichen Aufbau rechtfertigen würde“; Katalog P247): Unter
+  Pfeilen und Streifen steht dieselbe Seite wie unter `/training/<id>`
+  (`components/einzel_seite.py`, `views/plan.einzel_block`) — fest Bild, Name, Art und
+  Fokus-Schalter, darunter die Uhr-Zeile; im Scrollfeld Werkzeugzeile (Notiz · Variante ·
+  Medien · Uhr · Verlauf · Info), Ausführung, „Eintragen“ mit „Wie geplant“ und „Gemacht“ unten,
+  „Heute geleistet“. **Abweichungen, die bleiben**, weil es sie ohne Plan nicht gibt — kein
+  anderer Aufbau, nur ein Zusatz: Pfeile, Streifen, Griffleiste und „Workout · Liste“; „k. Mal
+  im Plan“ im Untertitel, wenn die Übung mehrmals darin steht; „Wie geplant“ mit dem Ziel der
+  Planübung; der Planname in der Titelleiste statt „Üben“. Der Satz „Ohne Plan — …“ steht nur
+  in der Einzelübung. **Weggefallen:** der getönte Kasten um den Block (grün, wenn heute
+  erledigt — das zeigen Streifen, Griffleiste und „Abschließen“), „Timer: …“ im Untertitel (der
+  Timer steht in der Uhr-Zeile), die Knopfreihe Gemacht · Notiz · Etikett oben, das ⏱ und das i
+  im Kopf des Blocks. Erwogen und verworfen: den Kopf im Plan scrollen zu lassen, weil über ihm
+  schon Pfeile und Streifen stehen (der Platz zum Scrollen ist rund 150 px kleiner als in der
+  Einzelübung) — die Uhr bleibt aber gerade beim Üben im Blick (P190), Gerätetest T176.
+- **Nachtrag** hat den Block ohne Pfeile; **Bearbeiten** bleibt die ziehbare Liste aller
+  Übungen (dort wird geordnet und eingestellt, nicht geübt).
 - **Entfernt (P1 entschieden):** `PLAN_DARSTELLUNGEN`, `plan_offen`, `parameter_wahl`, das
   Setting `plan_darstellung` (bleibt ungelesen in `setting` liegen), das Dropdown „Übungen im
   Plan“ in den Einstellungen, der `ScrollKey`-Sprung.
 
 Tests: `tests/test_ui_plan_navigation.py`, Streifen und Griffleiste in
-`tests/test_ui_nach_fokus.py`.
+`tests/test_ui_nach_fokus.py`, dieselbe Seite in `tests/test_ui_einzel_seite.py`
+(`test_der_plan_uebt_mit_derselben_seite`).
 
 ## B. Fokus — die Trainingsansicht zur laufenden Uhr
 

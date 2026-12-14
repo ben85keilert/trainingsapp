@@ -228,14 +228,30 @@ async def test_verwalten_fuehrt_zu_verlauf_und_uebungsseite(page, state) -> None
     assert page.routen == [f"/verlauf/{uebung.id}", f"/training/{uebung.id}/info"]
 
 
-def test_der_plan_behaelt_seinen_block(page, state) -> None:
+def test_der_plan_uebt_mit_derselben_seite(page, state) -> None:
+    """Beim Üben im Plan dieselbe Seite wie in der Einzelübung (Ben, 14.12.2026: „Gleiche beide
+    aneinander ab. Plan passt sich an Übung an“) — ohne den Satz „Ohne Plan“, der Plan bleibt
+    in der Titelleiste. Bearbeiten behält den Block."""
     uebung = _kraft(state)
     plan = Plan(name="Beine", subject_id=state.profil.id)
     state.plaene.speichern(plan)
     state.plaene.uebung_hinzufuegen(plan.id, uebung.id)
+    state.plaene.uebung_hinzufuegen(plan.id, uebung.id)  # zweimal im Plan
     geladen = state.plaene.laden(plan.id)
+    assert geladen is not None
     ansicht = plan_view(page, state, geladen)
-    assert _bereiche(ansicht) == [] and ansicht.appbar.title.value == "Beine"
-    texte = _texte(ansicht)
-    # Auch im Block steht „Heute geleistet“ unter „Eintragen“ (Ben, 14.12.2026)
-    assert texte.index("EINTRAGEN") < texte.index("Heute noch nichts eingetragen")
+    assert _bereiche(ansicht) == [
+        es.KOPF,
+        es.VERWALTEN,
+        es.AUSFUEHRUNG,
+        es.EINTRAGEN,
+        es.AKTIONEN,
+        es.HEUTE,
+    ]
+    assert ansicht.appbar.title.value == "Beine"
+    assert es.OHNE_PLAN not in _texte(ansicht)
+    # Was es nur im Plan gibt, steht im Kopf: die Stelle der Übung
+    assert any(t.endswith("1. Mal im Plan") for t in _texte(_daten(ansicht, es.KOPF)))
+    # Bearbeiten: der Block mit Einstellen, Entfernen, Pfeilen — keine Seite der Einzelübung
+    bearbeiten = plan_view(page, state, geladen, bearbeiten=True)
+    assert _bereiche(bearbeiten) == [] and "Einstellen" in _texte(bearbeiten)

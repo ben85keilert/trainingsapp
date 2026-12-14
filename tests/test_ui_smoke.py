@@ -699,8 +699,12 @@ def beinachse(page, welt):
 
 
 def _block(ansicht, name: str):
-    liste = next(c for c in ansicht.controls[0].content.controls if isinstance(c, ft.ListView))
-    return next(b for b in liste.controls if name in _texte(b))
+    """Die Übung, die der Plan zeigt — seit 14.12.2026 die Seite der Einzelübung (Ben: „Plan
+    passt sich an Übung an“): der feste Kopf mit dem Namen und die Liste darunter."""
+    spalte = ansicht.controls[0].content
+    kopf = next(x for x in _alle(spalte) if getattr(x, "data", None) == "einzel:kopf")
+    assert name in _texte(kopf)
+    return spalte
 
 
 def test_planblock_geleistet_unten_zahlentastatur_und_saetze(page, beinachse) -> None:
@@ -1111,9 +1115,8 @@ def test_i_symbol_holt_parameter_aus_dem_feldvorrat(page, welt) -> None:
     page.push_route = push_route
     block = _block(plan_view(page, state, plan), "Wandsitz")
     assert not any("Mehr" in t for t in _texte(block))  # „Mehr …“ ist weg
-    info = next(
-        c for c in _alle(block) if isinstance(c, ft.IconButton) and c.icon == ft.Icons.INFO_OUTLINE
-    )
+    # „Info“ in der Werkzeugzeile, wie in der Einzelübung (Ben, 14.12.2026)
+    info = next(c for c in _alle(block) if getattr(c, "data", None) == "verwalten:Info")
     asyncio.run(info.on_click())
     assert gesprungen[-1] == f"/plan/{plan.id}/info/{item.id}"
 

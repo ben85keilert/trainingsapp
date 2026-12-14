@@ -24,6 +24,12 @@ oben fest, was man im Blick behält. Von oben nach unten:
 5. **Heute geleistet** — was sich gesammelt hat, darunter statt darüber: die Eingabe bleibt
    stehen, während man Satz um Satz sammelt; der jüngste Eintrag zuerst.
 
+**Auch der Plan übt so** (Ben, 14.12.2026: „Die Übungen in Plan weichen immernoch von der
+Grundübung ab. Gleiche beide aneinander ab. Plan passt sich an Übung an“): Beim Üben im Plan
+steht dieselbe Seite unter den Pfeilen und dem Streifen; dazu kommt nur, was es ohne Plan nicht
+gibt — „2. Mal im Plan“ im Kopf, „Wie geplant“ mit dem Ziel der Planübung —, und der Satz
+„Ohne Plan — …“ fehlt. Bearbeiten und Nachtragen behalten den Block (`views/plan.py`).
+
 Keine HRV-Kacheln und keine Kurven (Ben: „HRV braucht es dort nicht, weil man eh leicht hin und
 her wechseln kann“). Hier wird nur gezeichnet; was ein Knopf tut, gibt `views/plan.py` herein —
 dieselben Funktionen wie im Block des Plans.
@@ -215,9 +221,9 @@ def bereich(inhalt: ft.Control, kennung: str) -> ft.Control:
     return ft.Container(content=inhalt, data=kennung)
 
 
-def spalte(teile: Sequence[ft.Control]) -> ft.Control:
+def spalte(teile: Sequence[ft.Control], hinweis: str | None = OHNE_PLAN) -> ft.Control:
     """Die scrollende Spalte: die Karten untereinander, mit dem Rand der Seite; darunter der
-    Satz, wohin die Einträge gehen."""
+    Satz, wohin die Einträge gehen (``hinweis``; im Plan keiner)."""
     return ft.Container(
         padding=ft.Padding.only(left=RAND, right=RAND, top=4, bottom=24),
         content=ft.Column(
@@ -225,10 +231,16 @@ def spalte(teile: Sequence[ft.Control]) -> ft.Control:
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,
             controls=[
                 *teile,
-                ft.Container(
-                    padding=ft.Padding.symmetric(horizontal=4),
-                    data=HINWEIS,
-                    content=ft.Text(OHNE_PLAN, size=12, opacity=0.6),
+                *(
+                    [
+                        ft.Container(
+                            padding=ft.Padding.symmetric(horizontal=4),
+                            data=HINWEIS,
+                            content=ft.Text(hinweis, size=12, opacity=0.6),
+                        )
+                    ]
+                    if hinweis
+                    else []
                 ),
             ],
         ),

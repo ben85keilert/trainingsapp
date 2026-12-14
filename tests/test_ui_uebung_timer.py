@@ -181,7 +181,7 @@ async def test_starten_laufen_fertig_gemacht(umgebung) -> None:
     assert "LÄUFE HEUTE" in texte and "eingetragen" in texte
 
 
-async def test_uhr_neben_dem_i_im_plan(umgebung) -> None:
+async def test_uhr_in_der_werkzeugzeile_im_plan(umgebung) -> None:
     from trainingsapp.ui.views.plan import plan_view
 
     state, _, _ = umgebung
@@ -200,19 +200,14 @@ async def test_uhr_neben_dem_i_im_plan(umgebung) -> None:
     for item in gespeichert.items:  # eine Übung je Bild (7.11.2026): je Block eine Uhr
         state.plan_gezeigt[gespeichert.id] = item.id
         ansicht = plan_view(Seite(), state, gespeichert)
-        uhren = [
-            x
-            for x in _alle(ansicht)
-            if isinstance(x, ft.IconButton) and x.icon in (ft.Icons.TIMER, ft.Icons.TIMER_OUTLINED)
-        ]
-        tipps += [(u.icon, u.tooltip) for u in uhren]
+        # Seit 14.12.2026 wie in der Einzelübung: „Uhr“ in der Werkzeugzeile, der Timer steht
+        # in der Uhr-Zeile darüber (Ben: „Plan passt sich an Übung an“)
+        uhren = [x for x in _alle(ansicht) if getattr(x, "data", None) == "verwalten:Uhr"]
+        tipps += [u.tooltip for u in uhren]
         if item is gespeichert.items[0]:
-            assert any("Timer: Halten 3 × 10 s" in t for t in _texte(ansicht))
+            assert any("Halten 3 × 10 s" in t for t in _texte(ansicht))
     # Das ⏱ öffnet das Uhr-Blatt (Ben, 8.11.2026, `docs/plan_uhr_fokus.md` §4)
-    assert tipps == [
-        (ft.Icons.TIMER, "Uhr einstellen"),
-        (ft.Icons.TIMER_OUTLINED, "Uhr einstellen"),
-    ]
+    assert tipps == ["Uhr einstellen", "Uhr einstellen"]
 
 
 async def test_editor_baut_eine_folge_mit_zaehlt(umgebung) -> None:

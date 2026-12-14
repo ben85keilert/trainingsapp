@@ -1,5 +1,10 @@
 """Planansicht — Route `/plan/<id>`: abhaken oder bearbeiten.
 
+**Beim Üben steht seit 14.12.2026 die Seite der Einzelübung** (`einzel_block`,
+`components/einzel_seite.py`; Ben: „Plan passt sich an Übung an“, `docs/plan_planblock.md` A).
+Der Block, den das Folgende beschreibt, bleibt für Bearbeiten und Nachtragen; seine Teile
+(Ausführung, Eintragen, Heute geleistet) nutzt die Seite der Einzelübung mit.
+
 Jede Übung ist ein Block mit beschrifteten Knöpfen; die Zeile selbst reagiert
 nicht auf Tippen, das war auf dem Handy zu unsicher. Von oben nach unten
 („Heute geleistet“ stand bis 14.12.2026 als Erstes im Block — Ben, 14.10.2026: „Betone das
@@ -471,6 +476,9 @@ def plan_view(
     #: Eine Übung für sich üben: eigene Anordnung (`components/einzel_seite.py`) — der
     #: Nachtrag einer Übung ohne Plan behält den Block
     einzeln = einzel and nachtrag is None and not bearbeiten
+    #: Beim Üben im Plan dieselbe Seite wie in der Einzelübung (Ben, 14.12.2026: „Plan passt
+    #: sich an Übung an“) — nur Bearbeiten und Nachtragen behalten den Block
+    wie_einzeln = einzeln or ueben
     #: Kopf, Uhr-Zeile und Zählzeile der Einzelübung — fest über der Liste (`einzel_block`)
     einzel_kopf = ft.Container(
         padding=ft.Padding.only(left=einzel_seite.RAND, right=einzel_seite.RAND, top=8, bottom=8),
@@ -2418,7 +2426,14 @@ def plan_view(
         Verwalten. Dieselben Teile und Handler wie der Block — nur anders gestellt."""
         t = uebungs_teile(item, uebung, ziel)
         untertitel = "  ·  ".join(
-            x for x in (", ".join(uebung.typen), ", ".join(uebung.regionen)) if x
+            x
+            for x in (
+                ", ".join(uebung.typen),
+                ", ".join(uebung.regionen),
+                # Im Plan: welche Stelle, wenn die Übung mehrmals darin steht
+                f"{stelle[item.id]}. Mal im Plan" if not einzel and uebung.id in mehrfach else "",
+            )
+            if x
         )
         # Der Schalter „▶ öffnet den Fokus“ steht über dem ▶ der Uhr-Zeile (P145)
         rechts = [fokus_schalter()] if t.uhr.zeile is not None else []
@@ -2461,7 +2476,7 @@ def plan_view(
             )
         )
         karten.append(einzel_seite.bereich(geleistet_tafel(uebung, item, t.st), einzel_seite.HEUTE))
-        return einzel_seite.spalte(karten)
+        return einzel_seite.spalte(karten, einzel_seite.OHNE_PLAN if einzel else None)
 
     def block(index: int, item: PlanItem) -> ft.Control:
         # Kein ``key`` an den Blöcken (Ben, 17.10.2026): `auffrischen` setzt neue Blöcke in
@@ -2478,7 +2493,7 @@ def plan_view(
         n = item.id in fertig_ids
         # Ein Zielwert für ein Feld, das die Übung nicht mehr hat, ruht (P188)
         ziel = ziel_text(uebung, ziel_wirksam(item, uebung))
-        if einzeln:
+        if wie_einzeln:
             return einzel_block(item, uebung, ziel)
         # Beim Nachtragen steht die Übung schon im Kopf der Seite (Skizze G1)
         inhalt: list[ft.Control] = [kopfzeile(uebung, item)] if nachtrag is None else []

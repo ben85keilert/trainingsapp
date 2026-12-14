@@ -481,8 +481,9 @@ def test_karte_ohne_pfeil_weiter_springt_zur_offenen_uebung(page, state) -> None
     ansicht = plan_view(page, state, state.plaene.laden(plan.id))
     liste = next(x for x in _alle(ansicht) if isinstance(x, ft.ListView))
     assert len(liste.controls) == 2  # Abstand und der eine Block
-    block = liste.controls[1].content.controls[-1]
-    assert "Kniebeuge" in _texte(block) and "Wandsitz" not in _texte(block)
+    # Der Name steht im festen Kopf über der Liste (Seite der Einzelübung, Ben 14.12.2026)
+    kopf = next(x for x in _alle(ansicht) if getattr(x, "data", None) == "einzel:kopf")
+    assert "Kniebeuge" in _texte(kopf) and "Wandsitz" not in _texte(kopf)
     # Die Pfeile stehen fest über der Liste (8.11.2026) und heißen wie die Nachbarn
     pfeile = next(x for x in _alle(ansicht) if isinstance(x, ft.Container) and x.data == "pfeile")
     assert "2/3" in _texte(pfeile) and "2/3" not in _texte(liste)
@@ -646,7 +647,8 @@ def test_planname_und_notizdialog_speichern_am_richtigen_ort(page, state) -> Non
     alt = state.sitzungen.eintrag_notiz_setzen(session, uebung, "Knie eng", state.heute())
     ansicht = plan_view(page, state, state.plaene.laden(plan.id))
     page.dialoge.clear()
-    _knopf(ansicht, "Notiz").on_click()
+    # „Notiz“ in der Werkzeugzeile, wie in der Einzelübung (Ben, 14.12.2026)
+    next(x for x in _alle(ansicht) if getattr(x, "data", None) == "verwalten:Notiz").on_click()
     dialog = page.dialoge[-1]
     assert isinstance(dialog, ft.AlertDialog) and dialog.content.value == "Knie eng"
     # Inzwischen schließt sich der Eintrag (Timer, oder die Frist „bleibt offen“ ist um)

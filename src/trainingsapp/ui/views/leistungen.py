@@ -149,6 +149,9 @@ class _Leistungen:
             anfang = (form.werte(), eintrag.note.strip())
             bezug = state.bezuege.zu_eintrag(eintrag) if state.bezuege is not None else None
             self.karten.append(_Karte(eintrag, session, form, notiz, anfang, bezug))
+        # Nach der Uhr, der jüngste zuletzt (`karten[-1]` bekommt Anhänge ohne Ziel) —
+        # gezeichnet wird umgekehrt (`zeichnen`)
+        self.karten.sort(key=lambda k: (k.eintrag.started_at is not None, k.eintrag.started_at))
         # Fotos und Videos — eine Abfrage für alle Karten
         je_eintrag = state.anhaenge.je_eintraegen(
             [*(k.eintrag.id for k in self.karten), *(e.id for e in self.uebrige)]
@@ -394,9 +397,11 @@ class _Leistungen:
         leer: list[ft.Control] = (
             [] if self.im_lauf else [ft.Text(_kopftext(0, self.tag, self.heute), opacity=0.7)]
         )
-        self.liste.controls = [
-            self.karte_bauen(i, k) for i, k in enumerate(self.karten, start=erste)
-        ] or leer
+        # Neu ist oben, wie „Heute geleistet“ im Plan und in der Übung (Ben, 14.12.2026: „Die
+        # Leistungen in der Übung und der Edit der Einträge … sind unterschiedlich sortiert …
+        # Neu ist oben“) — die Nummer bleibt die Stelle am Tag, oben steht die höchste
+        nummeriert = list(enumerate(self.karten, start=erste))
+        self.liste.controls = [self.karte_bauen(i, k) for i, k in reversed(nummeriert)] or leer
         self.kopf.value = _kopftext(len(self.karten), self.tag, self.heute)
         for c in (self.liste, self.kopf):
             with contextlib.suppress(Exception):  # vor dem ersten Anzeigen

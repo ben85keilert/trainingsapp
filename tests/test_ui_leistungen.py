@@ -80,12 +80,13 @@ def test_alle_eintraege_auf_einmal_bearbeiten(page, welt) -> None:
     ansicht = leistungen_view(page, state, route, uebung)
     notizen = _felder(ansicht, "Notiz")
     haltezeiten = _felder(ansicht, "Haltezeit je Satz")
-    assert [n.value for n in notizen] == ["gut", ""]  # beide Einträge, nicht nur der letzte
-    assert [h.value for h in haltezeiten] == ["2x45s", "30s"]
+    # beide Einträge, nicht nur der letzte — neu ist oben (Ben, 14.12.2026)
+    assert [n.value for n in notizen] == ["", "gut"]
+    assert [h.value for h in haltezeiten] == ["30s", "2x45s"]
 
-    notizen[0].value = "gut, links enger"
-    notizen[1].value = "rechts auch"
-    haltezeiten[1].value = "2x30"
+    notizen[1].value = "gut, links enger"
+    notizen[0].value = "rechts auch"
+    haltezeiten[0].value = "2x30"
 
     antworten: list[bool] = []
 
@@ -120,7 +121,7 @@ def test_eintrag_loeschen_nach_rueckfrage(page, welt) -> None:
         if isinstance(c, ft.IconButton) and c.icon == ft.Icons.DELETE_OUTLINE
     ]
     assert len(papierkorb) == 2
-    papierkorb[1].on_click()
+    papierkorb[0].on_click()  # der jüngste steht oben
     (frage,) = page.dialoge
     frage.open = True  # wie nach page.show_dialog
     frage.actions[-1].on_click()  # „Löschen“
@@ -165,9 +166,9 @@ def test_blatt_schliessen_speichert_was_lesbar_ist(page, welt) -> None:
     assert isinstance(blatt, ft.BottomSheet)
     notizen = _blatt_felder(blatt, "Notiz")
     haltezeiten = _blatt_felder(blatt, "Haltezeit je Satz")
-    assert [n.value for n in notizen] == ["gut", ""]
-    notizen[1].value = "rechts enger"
-    haltezeiten[0].value = "viel"  # unlesbar — bleibt, wie es war
+    assert [n.value for n in notizen] == ["", "gut"]  # neu ist oben
+    notizen[0].value = "rechts enger"
+    haltezeiten[1].value = "viel"  # unlesbar — bleibt, wie es war
     asyncio.run(blatt.on_dismiss(None))  # nach unten gewischt
     eintraege = _heute(state, uebung)
     assert [e.note for e in eintraege] == ["gut", "rechts enger"]
@@ -190,12 +191,12 @@ def test_blatt_abbrechen_verwirft_speichern_prueft(page, welt) -> None:
 
     blatt = leistungen_blatt(page, state, uebung)
     blatt.open = True
-    _blatt_felder(blatt, "Haltezeit je Satz")[1].value = "viel"
+    _blatt_felder(blatt, "Haltezeit je Satz")[0].value = "viel"
     _blatt_knopf(blatt, "Speichern").on_click()
     assert blatt.open  # bleibt offen, sagt warum
     fehler = [c for c in _alle(blatt) if isinstance(c, ft.Text) and c.visible and c.value]
     assert any("Unlesbar" in c.value for c in fehler)
-    _blatt_felder(blatt, "Haltezeit je Satz")[1].value = "40"
+    _blatt_felder(blatt, "Haltezeit je Satz")[0].value = "40"
     _blatt_knopf(blatt, "Speichern").on_click()
     assert not blatt.open
     asyncio.run(blatt.on_dismiss(None))
@@ -212,8 +213,8 @@ def test_bearbeiten_fuellt_leere_felder_nicht_mit_der_vorgabe(page, welt) -> Non
     route = f"/plan/{plan.id}/leistungen/{uebung.id}"
     ansicht = leistungen_view(page, state, route, uebung)
     haltezeiten = _felder(ansicht, "Haltezeit je Satz")
-    assert [h.value for h in haltezeiten] == ["2x45s", "30s", ""]  # leer bleibt leer
-    _felder(ansicht, "Notiz")[2].value = "nur abgehakt"
+    assert [h.value for h in haltezeiten] == ["", "30s", "2x45s"]  # leer bleibt leer
+    _felder(ansicht, "Notiz")[0].value = "nur abgehakt"
 
     async def confirm_pop(soll: bool) -> None:
         pass

@@ -323,8 +323,17 @@ def welt(con):
 
 
 def _wadenheben(con) -> Exercise:
-    u = ExerciseRepo(con).laden(seed_id("wadenheben"))
+    """„Wadenheben“ aus dem Seed, mit Wiederholungen je Satz (3 × 15) — ohne `spec` im Paket
+    hat sie seit 17.12.2026 keine Felder (`core.pakete.OHNE_SPEC`), die Tests hier brauchen
+    welche."""
+    from trainingsapp.core.result_spec import SPEC_SAETZE_WDH, ResultSpec
+
+    repo = ExerciseRepo(con)
+    u = repo.laden(seed_id("wadenheben"))
     assert u is not None
+    if not u.result_spec.fields:
+        u.result_spec = ResultSpec.from_dict(SPEC_SAETZE_WDH.to_dict())
+        repo.speichern(u)
     return u
 
 
@@ -1055,7 +1064,7 @@ def test_planuebung_folgt_der_uebung(con) -> None:
 
     seed_einspielen(con)
     uebungen, plaene = ExerciseRepo(con), PlanRepo(con)
-    u = uebungen.laden(seed_id("wadenheben"))
+    u = _wadenheben(con)
     u.default_target = {"reps": [15, 15, 15]}
     uebungen.speichern(u)
 

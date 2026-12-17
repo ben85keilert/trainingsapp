@@ -379,6 +379,22 @@ def test_uebernehmen_findet_zur_vorlage_zurueck_und_ergaenzt_skalar_neben_tabell
     assert gelesen.uebungen[1].zaehlt_als == "duration"
 
 
+def test_uebernehmen_ohne_felder_schreibt_keine_spec(tmp_path) -> None:
+    """Ohne Felder (nur abhaken) steht weder ``spec`` noch ``result_spec`` da — und so gelesen
+    hat die Übung wieder keine (Ben, 17.12.2026: ohne Angabe keine Felder, nicht `saetze_wdh`)."""
+
+    def aendern(roh):
+        roh["exercises"][1]["result_spec"] = {"layout": "single", "fields": []}
+
+    export, datei = _export(tmp_path, QIGONG, aendern)
+    zeilen, fehler = uebernehmen(export, datei)
+    assert fehler == [] and _ohne_basiszeile(zeilen) == ["Lotus: Parameter"]
+    lotus = datei.read_text("utf-8").split('key = "lotus"')[1]
+    assert "spec" not in lotus
+    gelesen = paket_lesen(tomllib.loads(datei.read_text("utf-8")))
+    assert [len(u.result_spec.fields) for u in gelesen.uebungen] == [1, 0]
+
+
 def test_uebernehmen_schreibt_beschleunigung_als_inline_tabelle(tmp_path) -> None:
     """Die Karte „Beschleunigungssensor“ (Paketfeld ``beschleunigung``) kommt als eine Zeile
     ins TOML und geht zurück zur Vorgabe, indem die Zeile wegfällt."""

@@ -88,13 +88,18 @@ Ben: „da jede Übung eine Atemkomponente haben kann“).
 
 | Einstellung | Werte | Vorgabe |
 |---|---|---|
-| **Wiederholungen** (kleiner Schalter) | an · aus; nur bei einem Feld der Art `reps` | an, wenn es ein solches Feld gibt |
+| **Wiederholungen** (kleiner Schalter) | an · aus; ohne Feld der Art `reps` bringt das Zählen eins mit (17.12.2026) | an, wenn es ein solches Feld gibt oder eine Bewegung gewählt ist |
 | **Atmung** (kleiner Schalter) | an · aus; in jeder Übung | an bei Typ „Atmung“, sonst aus |
 | Bewegung (nur Wiederholungen) | „Automatisch“ (Hauptachse, wie der Prototyp heute); Vorlagen später (P126) | Automatisch |
 | Zählt in (nur bei mehreren Wdh.-Feldern) | `reps`, `reps_2` … unter den Namen ihrer Karten | das erste Wdh.-Feld |
 
-Sind beide Schalter aus, gibt es an dieser Übung keinen Knopf. Ohne Feld `reps` ist
-„Wiederholungen“ ausgegraut, und das (i) erklärt warum.
+Sind beide Schalter aus, gibt es an dieser Übung keinen Knopf. Ohne Feld `reps` war
+„Wiederholungen“ bis 17.12.2026 ausgegraut. Seitdem zählt der Sensor auch dann (Ben: „kann bei
+beschleunigung nicht gezählt werden auch ohne manuelle Wdh?“): Ist der Schalter an — von Hand
+oder, ohne Wahl, weil eine Bewegung gewählt ist wie `beschleunigung = { vorlage = "kniebeuge" }`
+im Paket —, bringt das Zählen das Feld `reps` mit, und der Eintrag bekommt es dazu
+(`core.zaehlen.zaehlt_ohne_feld`, `core.standards.mit_feldern`). In einer Planübung mit eigener
+Parameterwahl ohne Wiederholungen bleibt es beim Alten.
 
 **Atmung bei bewegten Übungen** misst der Prototyp heute nur in den ruhigen Stücken, denn die
 Bewegung überdeckt die Atemwelle. In den Sätzen bleibt eine Lücke statt einer falschen Zahl. Die

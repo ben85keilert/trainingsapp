@@ -278,7 +278,10 @@ Vertragsdokument); Einzelheiten gehören in `.claude/rules/<thema>.md` mit `path
 
 - **ResultSpec = flexible Notation.** Jede Übung bringt eine `ResultSpec`
   (`core/result_spec.py`) mit, aus der die Eingabemaske erzeugt wird — „3x15", „45°",
-  „30 s halten" sind derselbe Mechanismus. Felder kommen aus dem `FELDVORRAT`; das
+  „30 s halten" sind derselbe Mechanismus. **Ohne Angabe keine Felder** (Ben, 17.12.2026:
+  Paket ohne `spec`, neue Übung — nur abhaken); was beim Üben gefragt ist (Kapitelbedingung,
+  Sensor), bringt sein Feld in eine Kopie (`core.standards.mit_feldern`), nie in die Übung.
+  Felder kommen aus dem `FELDVORRAT`; das
   Satzfeld (`SET_LIST`) speichert eine Liste je Satz und nimmt die Notation aus
   `docs/notation.md` entgegen (`3x15`, `30`, `15/15/20`, `+20`). Hierarchie: Übung →
   Plan → Eintrag; die **Planübung folgt der Übung**, bis man im Plan etwas ändert (Ben,

@@ -179,6 +179,37 @@ def test_sammeln_und_abschliessen(page, state) -> None:
     assert zeile.horizontal_alignment == ft.CrossAxisAlignment.STRETCH
 
 
+def test_laufendes_kapitel_bietet_sein_feld_an(page, state) -> None:
+    """Ben, 17.12.2026: „wenn etwas gefragt wird, dies zumindest im Verlauf der Übung
+    anklickbar“ — eine Übung ohne Parameter bietet die Wiederholungen an, solange ein Kapitel
+    sie zählt; gespeichert wird die erweiterte Kopie im Eintrag, nie die Übung. Danach wieder
+    nur abhaken."""
+    from trainingsapp.core.kurse import SUMME, Bedingung, Kapitel, Kurs
+
+    uebung = Exercise(name="Aufstehen", result_spec=ResultSpec(layout=Layout.SINGLE, fields=[]))
+    state.uebungen.speichern(uebung)
+    kapitel = Kapitel(titel="Üben", bedingung=Bedingung(SUMME, uebung.id, "reps", 10))
+    kurs = Kurs(name="Erste Schritte", kapitel=[kapitel])
+    state.kurse.speichern(kurs)
+
+    def ansicht():
+        return plan_view(page, state, einzel_plan(uebung), einzel=True)
+
+    assert "+10" not in _texte(ansicht()), "nicht begonnen: nur abhaken"
+    state.kurse.starten(kurs, state.profil.id)
+    _knopf(ansicht(), "+10").on_click()
+    (eintrag,) = _heute(state, uebung)
+    assert eintrag.result["reps"] == [10]
+    assert [f.key for f in eintrag.spec_snapshot.fields] == ["reps"]
+    assert state.uebungen.laden(uebung.id).result_spec.fields == []
+    staende = state.kurse.staende(state.profil.id, kurs.id)
+    assert state.kurse.stand(kapitel, state.profil.id, staende).erfuellt
+
+    state.kurse.kapitel_abschliessen(kurs, kapitel, state.profil.id)
+    a = ansicht()
+    assert "+10" not in _texte(a) and _knopf(a, "Abschließen"), "der offene Eintrag bleibt"
+
+
 def test_nur_abhaken(page, state) -> None:
     uebung = Exercise(name="Spaziergang", result_spec=ResultSpec(layout=Layout.SINGLE, fields=[]))
     state.uebungen.speichern(uebung)

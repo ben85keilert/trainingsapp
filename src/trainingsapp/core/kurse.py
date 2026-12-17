@@ -676,6 +676,53 @@ def aktuelles(kurs: Kurs, staende: Mapping[str, Kapitelstand]) -> Kapitel | None
     return next((k for k in kurs.kapitel if stati[k.id] == AKTUELL), None)
 
 
+def gefragte_felder(
+    kurse: Iterable[Kurs], staende: Mapping[str, Mapping[str, Kapitelstand]]
+) -> dict[str, list[str]]:
+    """Übungs-ID → die Felder, nach denen die **laufenden Kapitel** fragen: die Bedingung
+    ``summe`` („10 Wiederholungen Aufstehen vom Stuhl“) eines Kapitels, das erreicht und noch
+    nicht abgeschlossen ist, oder das gerade dran ist (``staende``: Kurs-ID → Kapitel-ID → Stand,
+    `data.kurse.KursRepo.alle_staende`). Nicht begonnene Kurse fragen nichts.
+
+    Ben, 17.12.2026: „kann man die Übungsausführung insofern absichern, als dass wenn etwas
+    gefragt wird, dies zumindest im Verlauf der Übung anklickbar ist? … Das Ziel in einem Kurs
+    für eine Übung legt somit die Mindestanforderungen in die Übung mit rein“ — beim Üben bietet
+    die Karte „Eintragen“ das Feld an (`core.standards.mit_feldern`), solange das Kapitel läuft;
+    abhaken geht weiter. Die Übung selbst ändert sich nicht.
+
+    >>> b = Bedingung(art=SUMME, exercise_id="aufstehen", feld="reps", soll=10)
+    >>> k = Kurs(id="k", kapitel=[Kapitel(titel="Lesen"), Kapitel(titel="Üben", bedingung=b)])
+    >>> lesen, ueben = k.kapitel
+    >>> gefragte_felder([k], {})
+    {}
+    >>> erst = {"k": {lesen.id: Kapitelstand(lesen.id, jetzt())}}
+    >>> gefragte_felder([k], erst)
+    {}
+    >>> fertig = Kapitelstand(lesen.id, jetzt(), abgeschlossen=jetzt())
+    >>> gefragte_felder([k], {"k": {lesen.id: fertig, ueben.id: Kapitelstand(ueben.id, jetzt())}})
+    {'aufstehen': ['reps']}
+    >>> durch = Kapitelstand(ueben.id, jetzt(), abgeschlossen=jetzt())
+    >>> gefragte_felder([k], {"k": {lesen.id: fertig, ueben.id: durch}})
+    {}
+    """
+    ergebnis: dict[str, list[str]] = {}
+    for kurs in kurse:
+        st = staende.get(kurs.id) or {}
+        if not begonnen(st):
+            continue
+        dran = aktuelles(kurs, st)
+        for kapitel in kurs.kapitel:
+            stand = st.get(kapitel.id)
+            laeuft = stand is not None and stand.abgeschlossen is None
+            b = kapitel.bedingung
+            if not (laeuft or kapitel is dran) or b.art != SUMME or not b.exercise_id:
+                continue
+            felder = ergebnis.setdefault(b.exercise_id, [])
+            if b.feld and b.feld not in felder:
+                felder.append(b.feld)
+    return ergebnis
+
+
 def naechstes(kurs: Kurs, kapitel: Kapitel) -> Kapitel | None:
     """Das Kapitel nach diesem — ``None`` am Ende.
 

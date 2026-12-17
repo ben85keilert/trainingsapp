@@ -135,6 +135,7 @@ from trainingsapp.core.standards import (
     abweichungen,
     aktive_felder,
     chips_fuer,
+    mit_feldern,
     mit_plan_spec,
     varianten_an,
     ziel_wirksam,
@@ -461,7 +462,14 @@ def plan_view(
     vom_timer = _vom_timer(state, tages_eintraege)
     #: Der letzte Eintrag je Übung, sobald einmal gefragt (`auspraegung_vorgabe`)
     letzte: dict[str, SessionEntry | None] = {}
-    katalog = {u.id: u for u in state.uebungen.alle(mit_archivierten=True)}
+    #: Was die laufenden Kapitel fragen (Ben, 17.12.2026): beim Üben lässt es sich eintragen,
+    #: auch wenn die Übung den Parameter nicht hat (`core.kurse.gefragte_felder`) — die
+    #: Übungen hier sind dann erweiterte Kopien, gespeichert wird nie aus ihnen
+    gefragt = {} if bearbeiten else state.kurse.gefragte_felder(state.profil.id)
+    katalog = {
+        u.id: mit_feldern(u, gefragt.get(u.id, ()))
+        for u in state.uebungen.alle(mit_archivierten=True)
+    }
     #: Die wievielte Stelle ihrer Übung jede Planübung ist — und was heute erledigt ist
     stelle = vorkommen(plan.items)
     fertig_ids = erledigte(plan.items, anzahl)
@@ -910,13 +918,14 @@ def plan_view(
                 auspraegung_setzen(item, var.VARIANTE, name or None)
 
             def neu(name: str) -> None:
-                aktuell = katalog[item.exercise_id]
+                # Aus der Datenbank, nicht aus `katalog`: dort stehen auch die gefragten Felder
+                aktuell = state.uebungen.laden(item.exercise_id) or katalog[item.exercise_id]
                 liste = [*var.varianten(aktuell.result_spec), var.Variante(name)]
                 gespeichert = replace(
                     aktuell, result_spec=var.mit_varianten(aktuell.result_spec, liste)
                 )
                 state.uebungen.speichern(gespeichert)
-                katalog[gespeichert.id] = gespeichert
+                katalog[gespeichert.id] = mit_feldern(gespeichert, gefragt.get(gespeichert.id, ()))
                 waehlen(name)
                 page.show_dialog(
                     ft.SnackBar(ft.Text(f"{aktuell.name}: Variante „{name}“ angelegt"))

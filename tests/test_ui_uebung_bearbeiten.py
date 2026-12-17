@@ -246,10 +246,32 @@ def test_beschreibung_in_abschnitten_mit_editor_an_ort_und_stelle(page, state) -
     assert page.dialoge[-1].content.value == "Gespeichert"
 
 
+def _mit_wiederholungen(state, key: str):
+    """Eine Übung aus dem Seed mit Wiederholungen je Satz — ohne `spec` im Paket hat sie seit
+    17.12.2026 keine Felder (`core.pakete.OHNE_SPEC`)."""
+    from trainingsapp.core.result_spec import SPEC_SAETZE_WDH, ResultSpec
+
+    u = state.uebungen.laden(seed_id(key))
+    u.result_spec = ResultSpec.from_dict(SPEC_SAETZE_WDH.to_dict())
+    state.uebungen.speichern(u)
+    return u
+
+
+def test_neue_uebung_beginnt_ohne_parameter(page, state) -> None:
+    """Ben, 17.12.2026: „Die meisten user brauchen keine Sätze“ — eine neue Übung hat keinen
+    Parameter eingeschaltet und wird so gespeichert (nur abhaken)."""
+    ansicht = uebung_bearbeiten(page, state, None)
+    assert not [x for x in _alle(ansicht) if isinstance(x, ft.Chip) and x.selected]
+    next(x for x in _alle(ansicht) if isinstance(x, ft.TextField) and x.label == "Name").value = "X"
+    _speichern(ansicht)
+    neu = next(u for u in state.uebungen.alle() if u.name == "X")
+    assert neu.result_spec.fields == []
+
+
 def test_parameter_als_knoepfe_mit_karten_namen_chips_und_ziel(page, state) -> None:
     """Punkt 3, 4, 6, 7: Oben ein Knopf je Vorratsfeld, darunter je eingeschaltetem eine
     Karte mit eigenem Namen, Chips (✕ nimmt einen ungenutzten aus der Wahl) und dem Ziel."""
-    u = state.uebungen.laden(seed_id("kniebeuge"))
+    u = _mit_wiederholungen(state, "kniebeuge")
     ansicht = uebung_bearbeiten(page, state, u)
     texte = _texte(ansicht)
     assert "PARAMETER" in texte and "VORGABE FÜR PLÄNE" not in texte
@@ -323,7 +345,7 @@ def test_mehrfachfelder_einer_art_und_zaehlt_als(page, state) -> None:
     from trainingsapp.core.timer_eintrag import Gelaufen, ergebnis
     from trainingsapp.core.uebung_timer import zaehlt_als
 
-    u = state.uebungen.laden(seed_id("kniebeuge"))
+    u = _mit_wiederholungen(state, "kniebeuge")
     ansicht = uebung_bearbeiten(page, state, u)
     _chip(ansicht, "Haltezeit").on_select()  # Haltezeit an
     plus = next(

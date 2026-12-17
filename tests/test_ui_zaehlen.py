@@ -323,10 +323,11 @@ def test_bewegung_waehlt_die_vorlage_und_laesst_unbekannte_in_ruhe(formular) -> 
     assert state.uebungen.laden(fremd.id).beschleunigung == SensorWahl(vorlage="liegestuetz")
 
 
-def test_zaehlt_in_bei_zwei_feldern_und_ausgegraut_ohne_feld(formular) -> None:
+def test_zaehlt_in_bei_zwei_feldern_und_ohne_feld(formular) -> None:
     """Zwei Wiederholungsfelder (P106): „Zählt in“ unter den Namen der Karten — die Wahl des
-    ersten bleibt leer. Ohne Wiederholungsfeld ist der Schalter ausgegraut; Atmung beim Typ
-    „Atmung“ von selbst an."""
+    ersten bleibt leer. Ohne Wiederholungsfeld ist der Schalter aus, aber nicht mehr ausgegraut
+    (Ben, 17.12.2026: das Zählen bringt sein Feld mit); Atmung beim Typ „Atmung“ von selbst
+    an."""
     from trainingsapp.ui.views.uebung_bearbeiten import uebung_bearbeiten
 
     page, state = formular
@@ -350,10 +351,18 @@ def test_zaehlt_in_bei_zwei_feldern_und_ausgegraut_ohne_feld(formular) -> None:
     atem = _kniebeuge(state, "Box Breathing", "duration", typen=["Atmung"])
     ansicht = uebung_bearbeiten(page, state, atem)
     schalter = {x.label: x for x in _alle(ansicht) if isinstance(x, ft.Switch)}
-    assert schalter["Wiederholungen"].disabled and not schalter["Wiederholungen"].value
+    assert not schalter["Wiederholungen"].disabled and not schalter["Wiederholungen"].value
     assert schalter["Atmung"].value
     asyncio.run(_knopf(ansicht, "Speichern").on_click())
     assert state.uebungen.laden(atem.id).beschleunigung == SensorWahl()
+
+    # Eingeschaltet ohne Feld: eine eigene Wahl — gezählt wird in „Wiederholungen“
+    ansicht = uebung_bearbeiten(page, state, state.uebungen.laden(atem.id))
+    schalter = {x.label: x for x in _alle(ansicht) if isinstance(x, ft.Switch)}
+    schalter["Wiederholungen"].value = True
+    schalter["Wiederholungen"].on_change()
+    asyncio.run(_knopf(ansicht, "Speichern").on_click())
+    assert state.uebungen.laden(atem.id).beschleunigung == SensorWahl(wiederholungen=True)
 
 
 def test_uebungsseite_zeigt_den_sensor_nur_wenn_er_an_ist(formular) -> None:

@@ -100,13 +100,19 @@ def test_uebung_hat_von_haus_aus_die_vorgabe() -> None:
 
 
 def test_wiederholungen_folgen_dem_feld_der_art_reps() -> None:
-    """Vorgabe: an, wenn es ein Feld der Art ``reps`` gibt (auch ``reps_2``, P106) — ohne
-    eins nie, auch nicht ausdrücklich eingeschaltet (der Schalter ist dann ausgegraut)."""
+    """Vorgabe: an, wenn es ein Feld der Art ``reps`` gibt (auch ``reps_2``, P106). Ohne eins
+    seit 17.12.2026 (Ben: „kann bei beschleunigung nicht gezählt werden auch ohne manuelle
+    Wdh?“), wenn die Karte es will — eingeschaltet oder eine Bewegung gewählt; das Zählen bringt
+    ``reps`` mit. Bis dahin nie, der Schalter war ausgegraut."""
     assert hat_wdh_feld(_uebung("reps")) and wiederholungen_an(_uebung("reps"))
     assert hat_wdh_feld(_uebung("weight", "reps_2")) and wiederholungen_an(_uebung("reps_2"))
     assert not hat_wdh_feld(_uebung("hold")) and not wiederholungen_an(_uebung("hold"))
     assert not wiederholungen_an(_uebung("reps", beschleunigung=SensorWahl(wiederholungen=False)))
-    assert not wiederholungen_an(_uebung("hold", beschleunigung=SensorWahl(wiederholungen=True)))
+    eingeschaltet = _uebung("hold", beschleunigung=SensorWahl(wiederholungen=True))
+    assert wiederholungen_an(eingeschaltet) and zaehlt_in(eingeschaltet) == "reps"
+    kniebeuge = _uebung(beschleunigung=SensorWahl(vorlage="kniebeuge"))
+    assert wiederholungen_an(kniebeuge) and wdh_felder(kniebeuge) == ["reps"]
+    assert not wiederholungen_an(_uebung(beschleunigung=SensorWahl(atmung=True)))
 
 
 def test_atmung_folgt_dem_typ() -> None:

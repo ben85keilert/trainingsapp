@@ -406,6 +406,36 @@ def test_stand_summe_zaehlt_ab_kapitelstart_nur_die_eigene_uebung(con, profil) -
     assert repo.stand(ueben, profil.id, staende).erfuellt
 
 
+def test_laufendes_kapitel_bringt_sein_feld_mit(con, profil) -> None:
+    """Ben, 17.12.2026: Was ein Kapitel zählt, lässt sich beim Üben eintragen, auch wenn die
+    Übung (ohne Parameter im Paket) nur abgehakt wird — solange das Kapitel läuft. Die Übung
+    selbst bleibt ohne Feld; der Eintrag zählt für die Bedingung."""
+    from trainingsapp.core.standards import mit_feldern
+
+    repo, uebungen, sitzungen = KursRepo(con), ExerciseRepo(con), SessionRepo(con)
+    nur_abhaken = Exercise(name="Aufstehen")
+    uebungen.speichern(nur_abhaken)
+    k = kurs_mit_plan(nur_abhaken.id)
+    repo.speichern(k)
+    lesen, ueben, _ = k.kapitel
+    assert repo.gefragte_felder(profil.id) == {}, "nicht begonnen: nichts gefragt"
+    repo.starten(k, profil.id)
+    assert repo.gefragte_felder(profil.id) == {}, "das erste Kapitel fragt nichts"
+    repo.kapitel_abschliessen(k, lesen, profil.id)
+    gefragt = repo.gefragte_felder(profil.id)
+    assert gefragt == {nur_abhaken.id: ["reps"]}
+
+    beim_ueben = mit_feldern(nur_abhaken, gefragt[nur_abhaken.id])
+    session = sitzungen.session_fuer(profil.id, None, datetime.now(UTC).astimezone().date())
+    sitzungen.eintrag_anlegen(session, beim_ueben, {"reps": [60, 40]})
+    staende = repo.staende(profil.id, k.id)
+    assert repo.stand(ueben, profil.id, staende).erfuellt
+    assert uebungen.laden(nur_abhaken.id).result_spec.fields == []
+
+    repo.kapitel_abschliessen(k, ueben, profil.id)
+    assert repo.gefragte_felder(profil.id) == {}, "abgeschlossen: wieder nur abhaken"
+
+
 def test_stand_messung_sieht_aufzeichnungen(con, profil) -> None:
     repo = KursRepo(con)
     k = Kurs(name="M", kapitel=[Kapitel(titel="Messen", bedingung=Bedingung(MESSUNG, soll=5))])

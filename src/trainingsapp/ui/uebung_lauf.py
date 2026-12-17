@@ -57,7 +57,7 @@ from trainingsapp.core.models import (
 from trainingsapp.core.parameter import kontextfelder
 from trainingsapp.core.plaene import auspraegung_vorgabe, einzel_plan
 from trainingsapp.core.result_spec import basis_key, format_wert, ist_leer
-from trainingsapp.core.standards import aktive_felder, mit_plan_spec
+from trainingsapp.core.standards import aktive_felder, mit_feldern, mit_plan_spec
 from trainingsapp.core.takt import zaehlender_takt
 from trainingsapp.core.timer import TimerLauf, TimerProfil
 from trainingsapp.core.timer_eintrag import (
@@ -801,6 +801,10 @@ def _eintragen(
             if not k or k in werte or (k == feld and wdh):
                 continue  # ohne Feld nichts — die Übung hat keins für Wiederholungen
             werte[k] = v
+        # Was gezählt oder gefragt ist, auch ohne den Parameter (Ben, 17.12.2026): Der Sensor
+        # zählt auch ohne Wiederholungsfeld, ein Kapitel fragt nach einem Feld, das die Übung
+        # nicht hat — die Kopie im Eintrag bekommt es dazu (`core.standards.mit_feldern`)
+        uebung = mit_feldern(uebung, werte)
         if TEIL_UHR not in teile and not wdh:
             continue  # nichts gezählt — und keine Uhr, die „gemacht“ eintrüge
         von_s = min((z.von_s for z in gruppen_zeiten), default=0.0) if getrennt else 0.0

@@ -30,6 +30,14 @@ from trainingsapp.ui.views.workout_eintrag import (  # noqa: E402
 def state(tmp_path):
     s = AppState.starten(tmp_path / "app.db")
     s.neu_zeichnen = lambda: None
+    # Wiederholungen je Satz: Ohne `spec` im Paket haben diese Übungen seit 17.12.2026 keine
+    # Felder (`core.pakete.OHNE_SPEC`), die Tests hier tragen Sätze ein
+    from trainingsapp.core.result_spec import SPEC_SAETZE_WDH, ResultSpec
+
+    for key in ("kniebeuge",):
+        u = s.uebungen.laden(seed_id(key))
+        u.result_spec = ResultSpec.from_dict(SPEC_SAETZE_WDH.to_dict())
+        s.uebungen.speichern(u)
     yield s
     s.schliessen()
 

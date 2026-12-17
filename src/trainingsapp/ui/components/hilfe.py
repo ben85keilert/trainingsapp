@@ -15,7 +15,7 @@
   Überschrift von „Übung bearbeiten“ standen.
 - **Beschleunigungssensor** (`BESCHLEUNIGUNG_MD`, Ben 4.11.2026, `docs/plan_beschleunigung.md`
   §3.4): was gemessen wird, welche Geräte es können, dass es ein Prototyp ist, dass im Alltag
-  nur Ergebnisse gespeichert werden — und warum „Wiederholungen“ ausgegraut sein kann.
+  nur Ergebnisse gespeichert werden — und wohin die Wiederholungen ohne eigenen Parameter gehen.
 - **GPS** (`GPS_MD`, Ben 13.11.2026, `docs/plan_gps.md` §12): was die Karte „GPS“ einer Übung
   einschaltet, was die Rechenart bestimmt und wofür die Tempo-Stufen da sind.
 """
@@ -184,9 +184,9 @@ Sensor plus Korrektur. „Fertig“ und das Abhaken der Übung tragen die Zahl a
 offenen Eintrag; „Zählen abbrechen“, eine andere Übung oder eine Minute ohne Bewegung tragen
 nichts ein — der Lauf steht dann unter „Läufe heute“ und lässt sich dort eintragen.
 
-**Wiederholungen** gibt es nur bei einer Übung mit einem Parameter der Art
-„Wiederholungen“ — ohne ihn ist der Schalter ausgegraut: Der Sensor wüsste nicht, wohin mit
-der Zahl. Hat die Übung mehrere, wählst du unter „Zählt in“, welches.
+**Wiederholungen** zählt der Sensor in den Parameter der Art „Wiederholungen“. Hat die Übung
+keinen, bringt das Zählen ihn mit: Der Eintrag bekommt die Wiederholungen dazu, die Übung
+selbst bleibt, wie sie ist. Hat sie mehrere, wählst du unter „Zählt in“, welches.
 
 **Bewegung** ist die Vorlage, nach der der Sensor zählt: **Automatisch** nimmt die
 Hauptachse der Bewegung und passt zu jedem Gerät; **Kniebeuge** nimmt die Neigung des

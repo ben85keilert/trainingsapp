@@ -449,8 +449,8 @@ def halbe_text(halbe: int) -> str:
 
 
 def hat_wdh_feld(uebung: Exercise, item: PlanItem | None = None) -> bool:
-    """Ob die Übung ein Feld der Art ``reps`` hat — ohne ist „Wiederholungen“ ausgegraut. Mit
-    ``item``: ob diese Planübung eins anbietet (`wdh_felder`).
+    """Ob die Übung ein Feld der Art ``reps`` hat — oder das Zählen eins mitbringt
+    (`zaehlt_ohne_feld`). Mit ``item``: ob diese Planübung eins anbietet (`wdh_felder`).
 
     >>> from trainingsapp.core.models import Exercise, PlanItem
     >>> from trainingsapp.core.result_spec import ResultSpec, vorrat_feld
@@ -460,9 +460,7 @@ def hat_wdh_feld(uebung: Exercise, item: PlanItem | None = None) -> bool:
     >>> hat_wdh_feld(planke), hat_wdh_feld(planke, PlanItem(felder=["hold", "reps"]))
     (False, True)
     """
-    if item is not None:
-        return bool(wdh_felder(uebung, item))
-    return any(basis_key(f.key) == WDH_ART for f in uebung.result_spec.fields)
+    return bool(wdh_felder(uebung, item))
 
 
 def wdh_felder(uebung: Exercise, item: PlanItem | None = None) -> list[str]:
@@ -477,6 +475,14 @@ def wdh_felder(uebung: Exercise, item: PlanItem | None = None) -> list[str]:
     (['reps', 'reps_2'], ['reps_2'])
     >>> wdh_felder(u, PlanItem(felder=[]))
     []
+
+    Hat die Übung keins, aber soll an ihr gezählt werden (`zaehlt_ohne_feld`), bringt das Zählen
+    ``reps`` mit — die Zahl kommt vom Sensor, der Eintrag bekommt das Feld dazu
+    (`core.standards.mit_feldern`):
+
+    >>> kniebeuge = Exercise(beschleunigung=SensorWahl(vorlage="kniebeuge"))
+    >>> wdh_felder(kniebeuge), wdh_felder(kniebeuge, PlanItem()), wdh_felder(Exercise())
+    (['reps'], ['reps'], [])
     """
     if item is None:
         felder = list(uebung.result_spec.fields)
@@ -485,7 +491,37 @@ def wdh_felder(uebung: Exercise, item: PlanItem | None = None) -> list[str]:
         from .standards import aktive_felder
 
         felder = aktive_felder(item, uebung)
-    return [f.key for f in felder if basis_key(f.key) == WDH_ART]
+    keys = [f.key for f in felder if basis_key(f.key) == WDH_ART]
+    if not keys and zaehlt_ohne_feld(uebung, item):
+        return [WDH_ART]
+    return keys
+
+
+def zaehlt_ohne_feld(uebung: Exercise, item: PlanItem | None = None) -> bool:
+    """Soll an der Übung gezählt werden, auch ohne ein Feld der Art ``reps``? (Ben, 17.12.2026:
+    „kann bei beschleunigung nicht gezählt werden auch ohne manuelle Wdh?“) Ja, wenn die Karte
+    „Beschleunigungssensor“ es will: „Wiederholungen“ eingeschaltet, oder — ohne Wahl — eine
+    Bewegung gewählt (Vorlage oder Bewegungstyp, wie ``beschleunigung = { vorlage =
+    "kniebeuge" }`` im Paket). Nicht in einer Planübung mit eigener Parameterwahl: Wer dort die
+    Wiederholungen nicht anbietet, will sie nicht (P79, „nur abhaken“).
+
+    >>> from trainingsapp.core.models import Exercise, PlanItem
+    >>> zaehlt_ohne_feld(Exercise(beschleunigung=SensorWahl(wiederholungen=True)))
+    True
+    >>> zaehlt_ohne_feld(Exercise(beschleunigung=SensorWahl(atmung=True)))
+    False
+    >>> k = Exercise(beschleunigung=SensorWahl(vorlage="kniebeuge"))
+    >>> zaehlt_ohne_feld(k), zaehlt_ohne_feld(k, PlanItem(felder=[]))
+    (True, False)
+    >>> zaehlt_ohne_feld(k, PlanItem(acc=SensorWahl(wiederholungen=False)))
+    False
+    """
+    if item is not None and item.felder is not None:
+        return False
+    wahl = wirksame_wahl(uebung, item)
+    if wahl.wiederholungen is not None:
+        return wahl.wiederholungen
+    return (bool(wahl.vorlage) and wahl.vorlage != VORLAGE_AUTO) or bool(wahl.signal)
 
 
 def wirksame_wahl(uebung: Exercise, item: PlanItem | None = None) -> SensorWahl:
@@ -506,8 +542,9 @@ def wirksame_wahl(uebung: Exercise, item: PlanItem | None = None) -> SensorWahl:
 
 
 def wiederholungen_an(uebung: Exercise, item: PlanItem | None = None) -> bool:
-    """Ob an der Übung Wiederholungen gezählt werden — nie ohne Wiederholungsfeld, sonst wie
-    gewählt; ohne Wahl an. Mit ``item`` zählt, was die Planübung anbietet (P79: keiner = nur
+    """Ob an der Übung Wiederholungen gezählt werden — nie ohne Wiederholungsfeld (das das
+    Zählen auch mitbringen kann, `zaehlt_ohne_feld`), sonst wie gewählt; ohne Wahl an. Mit
+    ``item`` zählt, was die Planübung anbietet (P79: keiner = nur
     abhaken): ohne Wiederholungsfeld dort nie, mit einem, das nur der Plan hat, wie gewählt —
     und gewählt ist, was die Planübung einstellt (`wirksame_wahl`, A6).
 
@@ -519,8 +556,10 @@ def wiederholungen_an(uebung: Exercise, item: PlanItem | None = None) -> bool:
     >>> wiederholungen_an(Exercise(result_spec=wdh, beschleunigung=SensorWahl(False)))
     False
     >>> halten = ResultSpec(fields=[vorrat_feld("hold")])
-    >>> wiederholungen_an(Exercise(result_spec=halten, beschleunigung=SensorWahl(True)))
+    >>> wiederholungen_an(Exercise(result_spec=halten))
     False
+    >>> wiederholungen_an(Exercise(result_spec=halten, beschleunigung=SensorWahl(True)))
+    True
     >>> u = Exercise(result_spec=wdh)
     >>> wiederholungen_an(u, PlanItem(felder=["weight"])), wiederholungen_an(u, PlanItem(felder=[]))
     (False, False)

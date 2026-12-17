@@ -241,8 +241,10 @@ def _paketpruefung(state: AppState, kurs: Kurs) -> tuple[list[str], list[str]]:
     Paket weitergeben."""
     roh = {
         "paket": {"name": "Prüfpaket"},
+        # mit ihren Feldern: ohne `result_spec` hätte eine Übung im Paket seit 17.12.2026 keine
         "exercises": [
-            {"key": u.id, "name": u.name} for u in state.uebungen.alle(mit_archivierten=True)
+            {"key": u.id, "name": u.name, "result_spec": u.result_spec.to_dict()}
+            for u in state.uebungen.alle(mit_archivierten=True)
         ],
         "kurse": [kurs_stand(kurs)],
     }

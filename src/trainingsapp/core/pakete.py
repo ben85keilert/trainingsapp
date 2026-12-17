@@ -102,8 +102,11 @@ NAMENSRAUM = uuid.UUID("6f1c2b3a-7d4e-4a5b-9c8d-1e2f3a4b5c6d")
 #: früheren Namen (= ``paket_id("Grundausstattung")``)
 GRUNDAUSSTATTUNG = "2c1194ea-67ba-536d-aa7d-bf74bc3c73d4"
 
-#: Eingabe ohne Angabe im Paket: Wiederholungen je Satz (wie beim Seed bisher)
-STANDARD_SPEC = "saetze_wdh"
+#: Eingabe ohne ``spec`` und ``result_spec`` im Paket: keine Felder, die Übung wird nur abgehakt
+#: (Ben, 17.12.2026: „Die meisten user brauchen keine Sätze“ — bis dahin galt `saetze_wdh`,
+#: 3 × 15). Was ein Plan, ein Kursziel oder das Zählen braucht, bringen sie beim Üben selbst mit
+#: (`core.standards.mit_feldern`); feste Parameter setzt das Paket von Hand (`spec = "…"`).
+OHNE_SPEC = ResultSpec(layout=Layout.SINGLE)
 
 #: Kein Paket heißt so — eigene Übungen gehören zu keinem Paket (Ben, 14.10.2026)
 _EIGENE = {"eigene", "eigene übungen"}
@@ -1069,7 +1072,16 @@ def _bedingung_lesen(roh: Any, schluessel: Mapping[str, str]) -> Bedingung:
 
 
 def _uebung_lesen(eintrag: Any, paket: str) -> tuple[Exercise, str]:
-    """Eine Übung aus der Datei — samt Schlüssel (leer, wenn keiner da ist)."""
+    """Eine Übung aus der Datei — samt Schlüssel (leer, wenn keiner da ist). Ohne ``spec`` und
+    ``result_spec`` hat sie keine Felder (`OHNE_SPEC`).
+
+    >>> u, _ = _uebung_lesen({"name": "Sit-ups"}, "Standard")
+    >>> u.result_spec.fields
+    []
+    >>> u, _ = _uebung_lesen({"name": "Planke", "spec": "halten"}, "Standard")
+    >>> [f.key for f in u.result_spec.fields]
+    ['hold']
+    """
     if not isinstance(eintrag, dict):
         raise ValueError("kein Eintrag mit Feldern")
     name = " ".join(str(eintrag.get("name") or "").split())
@@ -1081,11 +1093,13 @@ def _uebung_lesen(eintrag: Any, paket: str) -> tuple[Exercise, str]:
             spec = ResultSpec.from_dict(_objekt(eintrag["result_spec"], "result_spec"))
         except (KeyError, TypeError, ValueError, AttributeError, OverflowError) as grund:
             raise ValueError("die Parameter (result_spec) sind unlesbar") from grund
-    else:
-        kurz = str(eintrag.get("spec") or STANDARD_SPEC)
+    elif eintrag.get("spec"):
+        kurz = str(eintrag["spec"])
         if kurz not in VORLAGEN:
             raise ValueError(f"unbekannte Eingabe „{kurz}“")
         spec = ResultSpec.from_dict(VORLAGEN[kurz][1].to_dict())  # Kopie, nicht die Vorlage
+    else:
+        spec = ResultSpec.from_dict(OHNE_SPEC.to_dict())  # nur abhaken
     _spec_zahlen_pruefen(spec)
     limit_spec = _objekt(eintrag.get("limit_spec", {}), "limit_spec")
     _werte_pruefen(limit_spec, "limit_spec")

@@ -68,6 +68,7 @@ from ..core.kurse import (
     aktuelles,
     bedingung_stand,
     eigenes_uebernehmen,
+    gefragte_felder,
     medien_from_list,
     medien_to_list,
     naechstes,
@@ -327,6 +328,11 @@ class KursRepo:
                 uebersprungen=bool(r["skipped"]),
             )
         return ergebnis
+
+    def gefragte_felder(self, subject_id: str) -> dict[str, list[str]]:
+        """Übungs-ID → die Felder, nach denen die laufenden Kapitel des Profils fragen
+        (`core.kurse.gefragte_felder`) — beim Üben bietet die Karte „Eintragen“ sie an."""
+        return gefragte_felder(self.alle(), self.alle_staende(subject_id))
 
     def starten(self, kurs: Kurs, subject_id: str) -> Kapitel | None:
         """Beginnt den Kurs: erreicht das erste Kapitel (legt dessen Pläne an). Ein Kurs mit

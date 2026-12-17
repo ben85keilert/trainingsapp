@@ -153,8 +153,16 @@ def test_neue_uebung_ohne_namen_fragt(page, state) -> None:
     ansicht = uebung_bearbeiten(page, state, None)
     assert _zurueck(page, ansicht) == [True]  # leer geöffnet, leer verlassen
 
-    beschreibung = _felder(ansicht)[1]
-    beschreibung.value = "Nur eine Beschreibung"
+    # Eine neue Übung beginnt ohne Parameter (17.12.2026) — „Wiederholungen“ einschalten ist
+    # eine Änderung ohne Namen
+    wdh = next(
+        x
+        for x in _alle(ansicht)
+        if isinstance(x, ft.Chip)
+        and isinstance(x.label, ft.Text)
+        and x.label.value == "Wiederholungen"
+    )
+    wdh.on_select()
     assert _zurueck(page, ansicht) == [False]
     (frage,) = page.dialoge
     assert "Ein Name muss sein." in frage.content.value

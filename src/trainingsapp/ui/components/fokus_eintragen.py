@@ -29,7 +29,7 @@ from trainingsapp.core.einheit import AUSFUEHRUNG_SCHLUESSEL, Ereignis
 from trainingsapp.core.models import Exercise, PlanItem
 from trainingsapp.core.plaene import einzel_plan
 from trainingsapp.core.result_spec import FieldSpec, FieldType, skala_titel, wert_text
-from trainingsapp.core.standards import chips_fuer, mit_plan_spec, ziel_von
+from trainingsapp.core.standards import chips_fuer, mit_feldern, mit_plan_spec, ziel_von
 from trainingsapp.core.tagesfelder import zahl
 from trainingsapp.core.timer_eintrag import eingaben, gelaufene_zeiten, satz_nummer, stelle
 from trainingsapp.core.uebung_timer import ausfuehrungsfelder
@@ -322,13 +322,18 @@ class EintragenKarte:
     ) -> None:
         self.page = page
         self.state = state
+        # Was das laufende Kapitel fragt, lässt sich auch hier eintragen (Ben, 17.12.2026,
+        # `core.kurse.gefragte_felder`) — eine erweiterte Kopie, gespeichert wird sie nie
+        gefragt = state.kurse.gefragte_felder(state.profil.id)
+        uebung = mit_feldern(uebung, gefragt.get(uebung.id, ()))
         self.uebung = uebung
         self.item = item
         self.aendern = aendern
         planuebung = item if item is not None else einzel_plan(uebung).items[0]
-        self.u = mit_plan_spec(planuebung, uebung)
-        self.felder = ausfuehrungsfelder(self.u.result_spec)
         self.wdh_feld = zl.zaehlt_in(uebung, item)
+        # Zählt der Sensor ohne Wiederholungsfeld, bringt er es mit (`core.zaehlen.wdh_felder`)
+        self.u = mit_feldern(mit_plan_spec(planuebung, uebung), [self.wdh_feld or ""])
+        self.felder = ausfuehrungsfelder(self.u.result_spec)
         ziel = ziel_von(planuebung, self.u).get(self.wdh_feld or "")
         erstes = ziel[0] if isinstance(ziel, list) and ziel else ziel
         self.ziel: int | None = int(erstes) if isinstance(erstes, int | float) else None

@@ -34,7 +34,7 @@ der Aufrufer.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import replace
 from typing import Any
 
@@ -217,6 +217,41 @@ def mit_plan_spec(item: PlanItem, uebung: Exercise) -> Exercise:
     """Die Übung, wie die Planübung sie sieht — Einträge bekommen so die erweiterte Kopie."""
     spec = plan_spec(item, uebung)
     return uebung if spec is uebung.result_spec else replace(uebung, result_spec=spec)
+
+
+def mit_feldern(uebung: Exercise, keys: Iterable[str]) -> Exercise:
+    """Die Übung samt den Feldern ``keys``, die gefragt sind, die sie aber nicht anbietet — aus
+    dem Feldvorrat, als Kopie, mit Kennzahl (wie `plan_spec`). Unbekanntes fällt weg; fehlt
+    nichts, kommt die Übung selbst zurück.
+
+    **Was gefragt ist, lässt sich beim Üben eintragen** (Ben, 17.12.2026): Seit eine Übung ohne
+    Parameter im Paket nur abgehakt wird (`core.pakete.OHNE_SPEC`), bringen die Fragen ihr Feld
+    selbst mit — die Bedingung des laufenden Kapitels (`core.kurse.gefragte_felder`), das Zählen
+    mit dem Sensor (`core.zaehlen.wdh_felder`) und, im Eintrag, jeder Wert, der kommt. In die
+    Übung gelangt dabei nichts; der Eintrag speichert die erweiterte Kopie.
+
+    >>> u = mit_feldern(Exercise(name="Aufstehen"), ["reps", "gibts_nicht"])
+    >>> [f.key for f in u.result_spec.fields], u.result_spec.chart_metrics
+    (['reps'], ['reps'])
+    >>> mit_feldern(u, ["reps"]) is u
+    True
+    """
+    spec = uebung.result_spec
+    neu = [
+        FieldSpec.from_dict(f.to_dict())  # eine Kopie, nicht das Feld des Vorrats
+        for key in dict.fromkeys(keys)
+        if spec.field_by_key(key) is None and (f := vorrat_feld(key)) is not None
+    ]
+    if not neu:
+        return uebung
+    return replace(
+        uebung,
+        result_spec=replace(
+            spec,
+            fields=[*spec.fields, *neu],
+            chart_metrics=[*spec.chart_metrics, *kennzahl_keys(neu)],
+        ),
+    )
 
 
 def waehlbare_felder(uebung: Exercise) -> tuple[list[FieldSpec], list[FieldSpec]]:
@@ -614,6 +649,7 @@ __all__ = [
     "chips_fuer",
     "eigene_chips",
     "eigenes",
+    "mit_feldern",
     "mit_plan_spec",
     "parameter_keys",
     "plan_spec",

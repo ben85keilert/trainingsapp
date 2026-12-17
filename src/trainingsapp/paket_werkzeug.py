@@ -2006,8 +2006,14 @@ def _timer_fuers_toml(profile: list[dict[str, Any]], uebung: str) -> list[dict[s
 
 def _feld_setzen(block: Any, feld: str, wert: Any, uebung: Exercise) -> None:
     """Ein Feld des Paketstands in den TOML-Block schreiben — fehlt der Wert, fällt das
-    Feld weg (Vorgabe). Parameter, die einer Vorlage entsprechen, werden `spec = "…"`."""
+    Feld weg (Vorgabe). Parameter, die einer Vorlage entsprechen, werden `spec = "…"`; ohne
+    Felder (nur abhaken) steht weder ``spec`` noch ``result_spec`` da — das liest die App seit
+    17.12.2026 als „keine Felder“ (`core.pakete.OHNE_SPEC`), vorher als `saetze_wdh`."""
     if feld == "result_spec":
+        if not (wert or {}).get("fields"):
+            block.pop("result_spec", None)
+            block.pop("spec", None)
+            return
         for kurz, (_, vorlage) in VORLAGEN.items():
             if vorlage.to_dict() == wert:
                 block.pop("result_spec", None)

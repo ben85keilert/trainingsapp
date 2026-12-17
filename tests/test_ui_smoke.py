@@ -1218,6 +1218,14 @@ def test_was_die_uebung_hat_bieten_alle_plaene_an(page, welt) -> None:
     assert ansicht.route == f"{basis}/hinzufuegen/neu"
     texte = _texte(ansicht)
     assert "STANDARD FÜR PLÄNE" not in texte and "VORGABE FÜR PLÄNE" not in texte
+    # Eine neue Übung beginnt ohne Parameter (Ben, 17.12.2026) — „Wiederholungen“ an
+    next(
+        x
+        for x in _alle(ansicht)
+        if isinstance(x, ft.Chip)
+        and isinstance(x.label, ft.Text)
+        and x.label.value == "Wiederholungen"
+    ).on_select()
     # Das Ziel steht auf der Karte des Parameters (2.11.2026) — ohne Wert zu, ein Tipp auf
     # „Ziel setzen …“ öffnet es (8.11.2026)
     assert [x.label for x in _alle(ansicht) if isinstance(x, ft.TextField)].count("Ziel") == 0

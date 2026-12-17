@@ -503,9 +503,9 @@ def uebung_bearbeiten(
             aktiv[art].append(key)
     for art, keys in aktiv.items():
         aktiv[art] = instanzen(art, keys)
-    if uebung is None:
-        instanz_anlegen("reps")
-        aktiv["reps"] = ["reps"]
+    # Eine neue Übung beginnt ohne Parameter — nur abhaken (Ben, 17.12.2026: „Die meisten user
+    # brauchen keine Sätze“; bis dahin mit „Wiederholungen“). Wer etwas eintragen will,
+    # schaltet es ein.
 
     def aktive_keys() -> list[str]:
         """Alle eingeschalteten Felder in der Ordnung des Vorrats, je Art nach Nummer."""
@@ -1527,9 +1527,12 @@ def uebung_bearbeiten(
         return [k for k in aktive_keys() if basis_key(k) == WDH_ART]
 
     def acc_vorgabe(schluessel: str) -> bool:
-        """Was gilt, solange nichts umgelegt ist — aus den Feldern und Typen von jetzt."""
+        """Was gilt, solange nichts umgelegt ist — aus den Feldern und Typen von jetzt. Ohne
+        Wiederholungsfeld zählt die Übung, wenn eine Bewegung gewählt ist — das Zählen bringt
+        sein Feld dann mit (`core.zaehlen.zaehlt_ohne_feld`, Ben 17.12.2026)."""
         if schluessel == "wiederholungen":
-            return bool(wdh_keys())
+            bewegung = str(bewegung_wahl.value or VORLAGE_AUTO)
+            return bool(wdh_keys()) or bewegung != VORLAGE_AUTO or bool(typ_wahl.value)
         return atmung_an(Exercise(typen=typen_lesen()))
 
     def acc_umschalten(schluessel: str, schalter_: ft.Switch) -> None:
@@ -1704,11 +1707,14 @@ def uebung_bearbeiten(
             zaehlt_in_wahl.selected = [keys[0]]
 
     def acc_zeichnen() -> None:
-        """Schalter, „Bewegung“ und „Zählt in“ nach dem Stand — ohne Feld der Art „reps“ ist
-        „Wiederholungen“ ausgegraut (warum: im (i)). Der Stand in einem Satz."""
+        """Schalter, „Bewegung“ und „Zählt in“ nach dem Stand — ohne Feld der Art „reps“ zählt
+        der Sensor in „Wiederholungen“, das der Eintrag dazubekommt (Ben, 17.12.2026; bis dahin
+        war der Schalter ausgegraut). Der Stand in einem Satz."""
         keys = wdh_keys()
-        wdh_schalter.disabled = not keys
-        wdh_schalter.value = bool(keys) and acc_wahl["wiederholungen"] is not False
+        wdh_gewaehlt = acc_wahl["wiederholungen"]
+        wdh_schalter.value = (
+            acc_vorgabe("wiederholungen") if wdh_gewaehlt is None else bool(wdh_gewaehlt)
+        )
         gewaehlt = acc_wahl["atmung"]
         atmung_schalter.value = acc_vorgabe("atmung") if gewaehlt is None else bool(gewaehlt)
         wdh = bool(wdh_schalter.value)

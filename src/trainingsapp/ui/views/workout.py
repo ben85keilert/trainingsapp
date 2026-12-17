@@ -30,7 +30,7 @@ from trainingsapp.core.models import Exercise, Plan
 from trainingsapp.core.plaene import erledigte
 from trainingsapp.core.plan_durchlauf import Schritt, schritte_fuer
 from trainingsapp.core.result_spec import FieldSpec, FieldType
-from trainingsapp.core.standards import mit_plan_spec
+from trainingsapp.core.standards import mit_feldern, mit_plan_spec
 from trainingsapp.core.timer import dauer_text
 from trainingsapp.core.timer_eintrag import eingaben as person_eingaben
 from trainingsapp.core.uebung_timer import ausfuehrungsfelder
@@ -105,7 +105,12 @@ def workout_view(
 ) -> ft.View:
     """Die Seite — ``route``: ``/plan/<id>`` (Workout-Plan) oder ``/plan/<id>/workout``;
     ``browser``: der Dienst für Links eines freigeschalteten Inhalts (`components/links`)."""
-    katalog = {u.id: u for u in state.uebungen.alle(mit_archivierten=True)}
+    # Was die laufenden Kapitel fragen, lässt sich eintragen (`core.kurse.gefragte_felder`)
+    gefragt = state.kurse.gefragte_felder(state.profil.id)
+    katalog = {
+        u.id: mit_feldern(u, gefragt.get(u.id, ()))
+        for u in state.uebungen.alle(mit_archivierten=True)
+    }
     schritte = schritte_fuer(plan, katalog)
     #: der gezeichnete Ablauf (G2, `docs/plan_verzweigungen.md` §8): Kanten statt Planfolge
     gezeichnet = plan.ablauf.an

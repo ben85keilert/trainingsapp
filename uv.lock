@@ -2527,7 +2527,7 @@ wheels = [
 
 [[package]]
 name = "trainingsapp"
-version = "0.3.114"
+version = "0.3.115"
 source = { editable = "." }
 default-groups = ["dev", "flet-dev"]
 dependencies = [

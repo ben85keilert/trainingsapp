@@ -99,17 +99,20 @@ def ziel_von(item: PlanItem, uebung: Exercise) -> dict[str, Any]:
 
 
 def ziel_wirksam(item: PlanItem, uebung: Exercise) -> dict[str, Any]:
-    """Das Ziel der Planübung, soweit es zu den Parametern passt, die jetzt gelten: Ein
-    Zielwert für ein Feld, das die Übung nicht (mehr) hat — nach „Übung bearbeiten“ oder
-    weil eine andere **Stellung** gilt (P188) —, **ruht**. Er bleibt an der Planübung
-    stehen und gilt wieder, sobald das Feld zurück ist; gezeigt und eingetragen wird er
-    solange nicht.
+    """Das Ziel der Planübung, soweit es zu den Parametern passt, die jetzt gelten.
+
+    Folgt die Planübung bei den Parametern der Übung, bringt das Ziel sein Feld mit
+    (`zusatzfelder`, Ben 17.12.2026) — auch nach „Übung bearbeiten“ oder in einer anderen
+    **Stellung** (P188). Es **ruht** nur, wenn die Planübung ihre Parameter selbst gewählt hat
+    und das Feld nicht dabei ist, oder wenn es das Feld nicht im Feldvorrat gibt: Dann bleibt
+    es an der Planübung stehen und gilt wieder, sobald das Feld zurück ist; gezeigt und
+    eingetragen wird es solange nicht.
 
     >>> u = Exercise(result_spec=ResultSpec(fields=[vorrat_feld("reps")]))
     >>> ziel_wirksam(PlanItem(target={"reps": [12, 12], "hold": [45]}), u)
+    {'reps': [12, 12], 'hold': [45]}
+    >>> ziel_wirksam(PlanItem(felder=["reps"], target={"reps": [12, 12], "hold": [45]}), u)
     {'reps': [12, 12]}
-    >>> ziel_wirksam(PlanItem(target={"hold": [45]}), u)
-    {}
     >>> ziel_wirksam(PlanItem(felder=["reps", "weight"], target={"weight": 20}), u)
     {'weight': 20}
     """
@@ -180,11 +183,26 @@ def zusatzfelder(item: PlanItem, uebung: Exercise) -> list[FieldSpec]:
     >>> u = Exercise(result_spec=ResultSpec(fields=[vorrat_feld("reps")]))
     >>> [f.key for f in zusatzfelder(PlanItem(felder=["reps", "weight", "gibts_nicht"]), u)]
     ['weight']
+
+    **Ein Ziel bringt sein Feld mit** (Ben, 17.12.2026: „auch Ziele sollen ihr Feld
+    mitbringen“) — das der Planübung oder, ohne eigenes, das der Übung (`ziel_von`), solange
+    die Planübung bei den Parametern der Übung folgt (``felder`` ist ``None``). Hat sie ihre
+    Parameter selbst gewählt, gilt die Wahl: Ein Ziel für ein abgewähltes Feld ruht
+    (`ziel_wirksam`), sonst ließe es sich im Plan nicht abwählen.
+
+    >>> nur_abhaken = Exercise(default_target={"reps": [10]})
+    >>> [f.key for f in zusatzfelder(PlanItem(), nur_abhaken)]
+    ['reps']
+    >>> [f.key for f in zusatzfelder(PlanItem(target={"hold": [30], "gibts_nicht": 1}), u)]
+    ['hold']
+    >>> zusatzfelder(PlanItem(felder=[], target={"hold": [30]}), u)
+    []
     """
     spec = uebung.result_spec
+    keys = ziel_von(item, uebung) if item.felder is None else item.felder
     return [
         f
-        for key in item.felder or []
+        for key in dict.fromkeys(keys)
         if spec.field_by_key(key) is None and (f := vorrat_feld(key)) is not None
     ]
 
@@ -227,7 +245,8 @@ def mit_feldern(uebung: Exercise, keys: Iterable[str]) -> Exercise:
     **Was gefragt ist, lässt sich beim Üben eintragen** (Ben, 17.12.2026): Seit eine Übung ohne
     Parameter im Paket nur abgehakt wird (`core.pakete.OHNE_SPEC`), bringen die Fragen ihr Feld
     selbst mit — die Bedingung des laufenden Kapitels (`core.kurse.gefragte_felder`), das Zählen
-    mit dem Sensor (`core.zaehlen.wdh_felder`) und, im Eintrag, jeder Wert, der kommt. In die
+    mit dem Sensor (`core.zaehlen.wdh_felder`), das Ziel (`zusatzfelder`) und, im Eintrag,
+    jeder Wert, der kommt. In die
     Übung gelangt dabei nichts; der Eintrag speichert die erweiterte Kopie.
 
     >>> u = mit_feldern(Exercise(name="Aufstehen"), ["reps", "gibts_nicht"])

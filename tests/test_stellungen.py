@@ -207,8 +207,12 @@ def test_update_des_grundpakets_behaelt_die_stellung(con) -> None:
 
 def test_planuebung_ruht_wo_das_feld_in_der_stellung_fehlt(con) -> None:
     """Eine Einstellung der Planübung („nur hier“) für ein Feld, das die geltende Stellung
-    nicht hat, zeigt nicht ins Leere: Ziel und Chips ruhen und gelten wieder, sobald die
-    Stellung mit dem Feld zurück ist. An der Planübung wird nichts geändert."""
+    nicht hat, zeigt nicht ins Leere. Folgt die Planübung bei den Parametern der Übung, bringt
+    ihr Ziel das Feld mit (Ben, 17.12.2026: „auch Ziele sollen ihr Feld mitbringen“); hat sie
+    ihre Parameter selbst gewählt, ruhen Ziel und Chips und gelten wieder, sobald die Stellung
+    mit dem Feld zurück ist. An der Planübung wird nichts geändert."""
+    from dataclasses import replace
+
     from trainingsapp.core.models import PlanItem
     from trainingsapp.core.plaene import ziel_ohne_kontext
     from trainingsapp.core.standards import aktive_keys, eigene_chips, ziel_von, ziel_wirksam
@@ -229,13 +233,17 @@ def test_planuebung_ruht_wo_das_feld_in_der_stellung_fehlt(con) -> None:
     assert _felder(knie) == ["hold"]
     assert ziel_wirksam(item, knie) == {"hold": [45, 45]}
     assert eigene_chips(item, knie) == {"hold": [20, 40]}
-    # Standard hat keine Haltezeit: Ziel und Chips der Planübung ruhen
+    # Standard hat keine Haltezeit: Das Ziel bringt sie mit, die Übung bleibt ohne
     pakete.stellung_waehlen(knie_id, STANDARD)
     knie = uebungen.laden(knie_id)
-    assert "hold" not in _felder(knie) and "hold" not in aktive_keys(item, knie)
-    assert ziel_wirksam(item, knie) == {} and ziel_ohne_kontext(item, knie) == {}
-    assert eigene_chips(item, knie) == {}
-    assert ziel_von(item, knie) == {"hold": [45, 45]}  # steht weiter an der Planübung
+    assert "hold" not in _felder(knie) and "hold" in aktive_keys(item, knie)
+    assert ziel_wirksam(item, knie) == {"hold": [45, 45]}
+    # … hat die Planübung ihre Parameter ohne Haltezeit gewählt, ruhen Ziel und Chips
+    gewaehlt = replace(item, felder=[k for k in _felder(knie) if k != "hold"])
+    assert "hold" not in aktive_keys(gewaehlt, knie)
+    assert ziel_wirksam(gewaehlt, knie) == {} and ziel_ohne_kontext(gewaehlt, knie) == {}
+    assert eigene_chips(gewaehlt, knie) == {}
+    assert ziel_von(gewaehlt, knie) == {"hold": [45, 45]}  # steht weiter an der Planübung
     # Zurück: es gilt wieder
     pakete.stellung_waehlen(knie_id, paket.id)
-    assert ziel_wirksam(item, uebungen.laden(knie_id)) == {"hold": [45, 45]}
+    assert ziel_wirksam(gewaehlt, uebungen.laden(knie_id)) == {"hold": [45, 45]}

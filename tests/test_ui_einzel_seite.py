@@ -210,6 +210,21 @@ def test_laufendes_kapitel_bietet_sein_feld_an(page, state) -> None:
     assert "+10" not in _texte(a) and _knopf(a, "Abschließen"), "der offene Eintrag bleibt"
 
 
+def test_ziel_bringt_sein_feld_mit(page, state) -> None:
+    """Ben, 17.12.2026: „auch Ziele sollen ihr Feld mitbringen“ — eine Übung ohne Parameter
+    mit Ziel 2 × 10 bietet die Wiederholungen an; die Übung selbst bleibt ohne Feld."""
+    uebung = Exercise(
+        name="Aufstehen",
+        result_spec=ResultSpec(layout=Layout.SINGLE, fields=[]),
+        default_target={"reps": [10, 10]},
+    )
+    state.uebungen.speichern(uebung)
+    _knopf(plan_view(page, state, einzel_plan(uebung), einzel=True), "+10").on_click()
+    (eintrag,) = _heute(state, uebung)
+    assert eintrag.result["reps"] == [10]
+    assert state.uebungen.laden(uebung.id).result_spec.fields == []
+
+
 def test_nur_abhaken(page, state) -> None:
     uebung = Exercise(name="Spaziergang", result_spec=ResultSpec(layout=Layout.SINGLE, fields=[]))
     state.uebungen.speichern(uebung)

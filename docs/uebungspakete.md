@@ -305,7 +305,9 @@ media = [{ uri = "https://…", title = "Reha-Video" }]   # auch datei = "…" (
     (`PaketRepo.stellungen_angleichen`). Die Übung selbst — und was man in einer Stellung an
     ihr geändert hat — liegt weiter je Gerät (`exercise` hat keine Profilspalte).
   - **Pläne und Verlauf:** Einträge halten ihre Kopie der Parameter — nichts ändert sich.
-    Ein Ziel der Planübung für ein Feld, das die geltende Stellung nicht hat, **ruht**
+    Ein Ziel der Planübung für ein Feld, das die geltende Stellung nicht hat, bringt das Feld
+    mit, solange die Planübung bei den Parametern der Übung folgt (Ben, 17.12.2026,
+    `core.standards.zusatzfelder`). Hat sie ihre Parameter selbst gewählt, **ruht** es
     (`core.standards.ziel_wirksam`): Es bleibt an der Planübung und gilt wieder, sobald das
     Feld zurück ist.
 - **Gespeichert** je Paket und Übung (`exercise_addon`): Deaktivieren und Entfernen nehmen die
@@ -418,7 +420,7 @@ Je Übung:
 | `key` | nein | für Pakete von Hand: ID = UUIDv5 aus Paket-ID und Schlüssel (ohne `id` und `key` zählt der Name) |
 | `description`, `icon_key` | nein | Symbolnamen wie im Editor (`ui/components/icons.py`) |
 | `typen`, `regionen` | nein | Listen von Namen |
-| `spec` | nein | Kurzname einer Vorlage: `saetze_wdh` (3 × 15), `halten`, `wdh_oder_halten`, `winkel`, `benchmark_zeit`. **Fehlen `spec` und `result_spec`, hat die Übung keine Felder** und wird nur abgehakt (Ben, 17.12.2026: „Die meisten user brauchen keine Sätze“; bis dahin galt `saetze_wdh`, ältere Apps lesen es weiter so). Was beim Üben gefragt ist, bringt sein Feld selbst mit: eine Planübung mit eigenen Parametern, ein Test, die Bedingung `summe` des laufenden Kapitels (`core.kurse.gefragte_felder`) und das Zählen mit dem Sensor (`core.zaehlen.zaehlt_ohne_feld`) — der Eintrag speichert die erweiterte Kopie, die Übung bleibt, wie sie ist |
+| `spec` | nein | Kurzname einer Vorlage: `saetze_wdh` (3 × 15), `halten`, `wdh_oder_halten`, `winkel`, `benchmark_zeit`. **Fehlen `spec` und `result_spec`, hat die Übung keine Felder** und wird nur abgehakt (Ben, 17.12.2026: „Die meisten user brauchen keine Sätze“; bis dahin galt `saetze_wdh`, ältere Apps lesen es weiter so). Was beim Üben gefragt ist, bringt sein Feld selbst mit: eine Planübung mit eigenen Parametern, ein Ziel (`ziel` der Übung oder der Planübung, `core.standards.zusatzfelder`), ein Test, die Bedingung `summe` des laufenden Kapitels (`core.kurse.gefragte_felder`) und das Zählen mit dem Sensor (`core.zaehlen.zaehlt_ohne_feld`) — der Eintrag speichert die erweiterte Kopie, die Übung bleibt, wie sie ist |
 | `result_spec` | nein | die vollständige Eingabe (`ResultSpec.to_dict()`), geht vor `spec`; schreibt der Export |
 | `limit_spec`, `default_target` | nein | Objekte wie in der Datenbank |
 | `timer[]` | nein | Timer-Profile der Übung (Ben, 17.10.2026; `docs/plan_einheit.md`, Stufe 3): je Profil `name`, `abschnitte[]` (`name`, `dauer_s`, `klang`, `zaehlt` — fehlt `zaehlt`, zählt der Abschnitt; seit 8.11.2026 wahlweise `ausfuehrung` = Tabelle Feld → Wert, etwa `{ variant = "links", weight = 10 }` — die Ausführung dieser Runde, eingetragen je Ausführung, nur `variant`, `weight`, `angle`, `side`; ältere Apps übergehen sie, `docs/plan_uhr_fokus.md` §3), `runden`, für eine Folge `teil_name` und `teile[]` (`name`, `runden`, `abschnitte[]`). `id` schreibt der Export; ohne sie eine feste aus Übung und Stelle. Fehlt `timer`, gilt eine Timer-Regel im `limit_spec` als Einzeltimer. Im Drei-Wege-Abgleich ein Feld |

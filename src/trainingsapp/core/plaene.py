@@ -313,10 +313,11 @@ def ziel_ohne_kontext(item: PlanItem, uebung: Exercise) -> dict[str, Any]:
     >>> ziel_ohne_kontext(PlanItem(target={"angle": 90, "hold": [30]}), Exercise(result_spec=spec))
     {'hold': [30]}
 
-    Ein Zielwert für ein Feld, das die Übung nicht mehr hat, ruht
+    Ein Zielwert für ein Feld, das die Planübung abgewählt hat, ruht
     (`core.standards.ziel_wirksam`):
 
-    >>> ziel_ohne_kontext(PlanItem(target={"hold": [30], "reps": [8]}), Exercise(result_spec=spec))
+    >>> ruht = PlanItem(felder=["angle", "hold"], target={"hold": [30], "reps": [8]})
+    >>> ziel_ohne_kontext(ruht, Exercise(result_spec=spec))
     {'hold': [30]}
     """
     keys = {f.key for f in kontextfelder(uebung.result_spec)}

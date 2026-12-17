@@ -52,8 +52,9 @@ version = 1
 id = "2c1194ea-67ba-536d-aa7d-bf74bc3c73d4"
 name = "Standard"
 beschreibung = "Die wichtigsten Übungen zum Einstieg: Atmung, Mobilisation, Dehnung, Kräftigung, Gleichgewicht und Messwerte zum Vergleichen."
-version = "0.7.0"
-neuigkeiten = "Neu: der Kurs „Erste Schritte“ zur Bedienung der App. Acht Kapitel zeigen die Reiter, wie du eine Übung findest und etwas einträgst, Pläne, den Verlauf und wo Pakete und Hilfe liegen. In der Animation der Sit-ups bleibt das Becken am Boden liegen, und die Hände liegen seitlich am Kopf. Bei Beckenheben, Becken kippen, Drehdehnlage und Beinabduktion liegen die Hände flach am Boden."
+version = "0.8.0"
+neuigkeiten = "Neu: Animationen für Katzenbuckel und Pferderücken, Vierfüßlerstand diagonal, Hüftbeuger dehnen, Gesäßmuskel dehnen, Oberschenkelvorderseite dehnen, Trizeps dehnen und Unterarm dehnen."
+# 0.7.0: Neu: der Kurs „Erste Schritte“ zur Bedienung der App. Acht Kapitel zeigen die Reiter, wie du eine Übung findest und etwas einträgst, Pläne, den Verlauf und wo Pakete und Hilfe liegen. In der Animation der Sit-ups bleibt das Becken am Boden liegen, und die Hände liegen seitlich am Kopf. Bei Beckenheben, Becken kippen, Drehdehnlage und Beinabduktion liegen die Hände flach am Boden.
 # 0.6.1: Übungen mit Animation zeigen ein Standbild der Figur statt des Symbols, und die Animationen beginnen, wo es sie gibt, mit der schrägen Ansicht.
 # 0.6.0: Die Figur in den Animationen ist schmaler in den Schultern; Hände und Arme bei Klimmzügen, Kobra, Liegestützen, Seitstütz und Kindhaltung sind berichtigt, die Drehdehnlage ist von oben zu sehen, und Wadenheben, Planke und Seitstütz zeigen zuerst die schräge Ansicht.
 # 0.5.0: Zwölf weitere Übungen zeigen beim Üben eine Animation, darunter Liegestützen, Ausfallschritt, Klimmzüge und einige Dehnungen; bei Seitstütz, Einbeinstand und Wandsitz ist der Atem zu sehen. Die 4-7-8-Atmung hat ihren Takt.
@@ -162,6 +163,12 @@ typen = ["Mobilisation"]
 regionen = ["Rücken"]
 icon_key = "sync_alt"
 description = "Im Vierfüßlerstand abwechselnd Rundrücken und Hohlkreuz, langsam und über die ganze Bewegungsbahn."
+# Animation im Fokus: ../simulation-research/bewegungen/brustwirbel_mobilisation/ (Vierfüßlerstand; Hinweg = Hohlkreuz → Rundrücken)
+media = [
+  { datei = "medien/standard/brustwirbel_mobilisation_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/brustwirbel_mobilisation_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/brustwirbel_mobilisation_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "offenes_buch"
@@ -239,6 +246,12 @@ typen = ["Dehnung"]
 regionen = ["Hüfte"]
 icon_key = "directions_walk"
 description = "Ausfallschritt, Becken aufrichten, Gesäß anspannen. Der Zug gehört vorn in die Hüfte, nicht in den Rücken."
+# Animation im Fokus: ../simulation-research/bewegungen/hueftbeuger_dehnung/ (Ausfallschritt im Stand; Hinweg = Becken aufrichten)
+media = [
+  { datei = "medien/standard/hueftbeuger_dehnung_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/hueftbeuger_dehnung_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/hueftbeuger_dehnung_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "gesaess_dehnung"
@@ -247,6 +260,12 @@ typen = ["Dehnung"]
 regionen = ["Hüfte"]
 icon_key = "self_improvement"
 description = "Rückenlage, einen Fuß über das andere Knie legen. Das untere Bein zur Brust ziehen, bis im Gesäß ein Zug entsteht. Je Seite."
+# Animation im Fokus: ../simulation-research/bewegungen/gesaess_dehnung/ (Rückenlage; Hinweg = rechtes Bein zur Brust)
+media = [
+  { datei = "medien/standard/gesaess_dehnung_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/gesaess_dehnung_oben.png", title = "Von oben", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/gesaess_dehnung_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "oberschenkel_vorderseite_dehnung"
@@ -255,6 +274,12 @@ typen = ["Dehnung"]
 regionen = ["Bein", "Hüfte"]
 icon_key = "accessibility"
 description = "Im Stand die Ferse zum Gesäß ziehen, die Knie zeigen nach unten, Becken aufrichten. Bei Bedarf an der Wand festhalten. Je Seite."
+# Animation im Fokus: ../simulation-research/bewegungen/oberschenkel_vorderseite_dehnung/ (Stand; Hinweg = linke Ferse zum Gesäß)
+media = [
+  { datei = "medien/standard/oberschenkel_vorderseite_dehnung_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/oberschenkel_vorderseite_dehnung_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/oberschenkel_vorderseite_dehnung_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "oberschenkel_rueckseite_dehnung"
@@ -343,6 +368,12 @@ typen = ["Dehnung"]
 regionen = ["Arm", "Hand"]
 icon_key = "back_hand"
 description = "Einen Arm gestreckt nach vorn, Handfläche nach oben. Mit der anderen Hand die Finger nach unten und zum Körper ziehen, bis innen am Unterarm ein Zug entsteht; danach mit der Handfläche nach unten für die Außenseite. Je Seite."
+# Animation im Fokus: ../simulation-research/bewegungen/unterarm_dehnung/ (Stand; Hinweg = Finger zum Körper ziehen, nur die Innenseite)
+media = [
+  { datei = "medien/standard/unterarm_dehnung_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/unterarm_dehnung_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/unterarm_dehnung_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "trizeps_dehnung"
@@ -351,6 +382,12 @@ typen = ["Dehnung"]
 regionen = ["Arm", "Schulter"]
 icon_key = "accessibility_new"
 description = "Einen Arm heben und beugen, die Hand liegt zwischen den Schulterblättern. Die andere Hand schiebt den Ellbogen sanft hinter den Kopf; der Rücken bleibt gerade, kein Hohlkreuz. Je Seite."
+# Animation im Fokus: ../simulation-research/bewegungen/trizeps_dehnung/ (Stand; Hinweg = linker Arm hinter den Kopf)
+media = [
+  { datei = "medien/standard/trizeps_dehnung_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/trizeps_dehnung_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/trizeps_dehnung_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "langsitz"
@@ -534,6 +571,12 @@ typen = ["Kräftigung"]
 regionen = ["Rumpf", "Rücken"]
 icon_key = "sports_gymnastics"
 description = "Einen Arm und das gegenüberliegende Bein lang ausstrecken, ohne dass Becken oder Rücken ausweichen. Kurz halten, wechseln."
+# Animation im Fokus: ../simulation-research/bewegungen/vierfuessler_diagonal/ (Vierfüßlerstand; Hinweg = linker Arm und rechtes Bein ausstrecken)
+media = [
+  { datei = "medien/standard/vierfuessler_diagonal_seite.png", title = "Von der Seite", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/vierfuessler_diagonal_schraeg.png", title = "Von schräg vorn", rolle = "bewegung", license = "eigene Grafik" },
+  { datei = "medien/standard/vierfuessler_diagonal_bild.png", title = "Standbild", rolle = "symbol", license = "eigene Grafik" },
+]
 
 [[exercises]]
 key = "situps"

@@ -1,0 +1,8 @@
+# Was in einer App-Version neu ist — eine Zeile je Version, für den Block „Neuigkeiten“ unter
+# „Heute“ (`core/neuigkeiten.py`, `docs/plan_tutorials.md` §2). Gezeigt wird nur der Eintrag
+# der laufenden Version, einmal, bis er weggeklickt ist. Eine Version ohne Eintrag zeigt nichts.
+# Ein Satz, der sagt, was man jetzt tun kann — keine Liste von Korrekturen.
+
+[[version]]
+version = "0.3.116"
+text = "Neu: Tutorials zum Durchtippen (Einstellungen, ganz oben) und dieser Block für Neuigkeiten."

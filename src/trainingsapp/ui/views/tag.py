@@ -93,6 +93,7 @@ from trainingsapp.ui.components import ziele as zl
 from trainingsapp.ui.components.anhang_reihe import anhang_reihe
 from trainingsapp.ui.components.dialoge import Nachher, schliessen
 from trainingsapp.ui.components.layout import sicher
+from trainingsapp.ui.components.neuigkeiten import neuigkeiten_block
 from trainingsapp.ui.components.notizeditor import Textnotiz
 from trainingsapp.ui.components.scroll import scroll_merken
 from trainingsapp.ui.components.tagesfeld_blatt import tagesfeld_blatt
@@ -108,6 +109,7 @@ from trainingsapp.ui.components.zeitstrahl import zeitpunkt
 from trainingsapp.ui.components.zum_tag import EINSTELLUNGEN as TAGESFELDER_ROUTE
 from trainingsapp.ui.components.zum_tag import zum_tag_block
 from trainingsapp.ui.state import AppState
+from trainingsapp.ui.tutorial import anker
 from trainingsapp.ui.views.anhang import anhang_route
 from trainingsapp.ui.views.leistungen import leistungen_blatt
 from trainingsapp.ui.views.nachtragen import nachtragen_knopf, nachtragen_route
@@ -874,15 +876,19 @@ def tagesansicht(
                         ),
                     ],
                 ),
-                ft.Row(
-                    wrap=True,
-                    spacing=6,
-                    run_spacing=6,
-                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
-                    controls=[
-                        ft.Text("Noch offen:", size=12, opacity=0.7),
-                        *(chip(plan, i) for i in k.offen),
-                    ],
+                anker(
+                    state,
+                    "heute.offen",
+                    ft.Row(
+                        wrap=True,
+                        spacing=6,
+                        run_spacing=6,
+                        vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                        controls=[
+                            ft.Text("Noch offen:", size=12, opacity=0.7),
+                            *(chip(plan, i) for i in k.offen),
+                        ],
+                    ),
                 ),
                 ft.Text(
                     "Antippen: gemacht · gedrückt halten: Nachtragen, Üben, Verlauf",
@@ -961,13 +967,13 @@ def tagesansicht(
         reihenfolge = [k for k in karten if k.zustand != FERTIG] + [
             k for k in karten if k.zustand == FERTIG
         ]
-        return [
-            abschnitt(titel, anderer_plan()),
-            *(
-                volle_karte(k) if d.ist_heute and k.zustand in (NEU, UNTERWEGS) else kurze_karte(k)
-                for k in reihenfolge
-            ),
+        plankarten = [
+            volle_karte(k) if d.ist_heute and k.zustand in (NEU, UNTERWEGS) else kurze_karte(k)
+            for k in reihenfolge
         ]
+        if plankarten:  # Tutorial: der erste Plan des Tages
+            plankarten[0] = anker(state, "heute.steht_an", plankarten[0], radius=18)
+        return [abschnitt(titel, anderer_plan()), *plankarten]
 
     # -- Gemacht ---------------------------------------------------------------------------
 
@@ -1142,7 +1148,10 @@ def tagesansicht(
                     else "An diesem Tag ist nichts eingetragen."
                 )
             )
-        teile.extend(gemacht_zeile(g) for g in reihen)
+        zeilen = [gemacht_zeile(g) for g in reihen]
+        if zeilen:  # Tutorial: der erste Eintrag des Tages
+            zeilen[0] = anker(state, "heute.gemacht", zeilen[0], radius=16)
+        teile.extend(zeilen)
         if reihen:
             teile.append(_hinweis(zl.HILFE))
         return teile
@@ -1222,14 +1231,19 @@ def tagesansicht(
         d = daten()
         return [
             ft.Container(height=4),
-            zum_tag_block(
-                page,
+            anker(
                 state,
-                tag_jetzt(),
-                d.felder,
-                d.werte,
-                auffrischen=auffrischen,
-                notiz=tagesnotiz().control() if mit_notiz else None,
+                "heute.zum_tag",
+                zum_tag_block(
+                    page,
+                    state,
+                    tag_jetzt(),
+                    d.felder,
+                    d.werte,
+                    auffrischen=auffrischen,
+                    notiz=tagesnotiz().control() if mit_notiz else None,
+                ),
+                radius=18,
             ),
         ]
 
@@ -1622,7 +1636,12 @@ def tagesansicht(
     # -- Zusammensetzen --------------------------------------------------------------------
 
     def aufbauen() -> list[ft.Control]:
-        teile = [kopf(), umschalter()]
+        teile = [
+            anker(state, "heute.kopf", kopf()),
+            anker(state, "heute.darstellung", umschalter(), radius=20),
+        ]
+        if basis == "":  # nur auf „Heute“: Neuigkeiten und der Verweis auf die Tutorials
+            teile += neuigkeiten_block(page, state, auffrischen)
         if state.tag_darstellung == ZEITLEISTE:
             return teile + zeitleiste_teile()
         return teile + plan_teile() + gemacht_teile() + notiz_teile() + zum_tag_teile()

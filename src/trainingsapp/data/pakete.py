@@ -1912,10 +1912,12 @@ class PaketRepo:
         p = paket
         self.con.execute(
             "INSERT INTO package "
-            "(id, name, description, version, installed_at, updated_at, update_mode) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
+            "(id, name, description, version, installed_at, updated_at, update_mode, news) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
             "name = excluded.name, description = excluded.description, "
             "version = COALESCE(excluded.version, package.version), "
+            # der Text gehört zur Version (Migration 076): ohne Version bleibt der alte stehen
+            "news = CASE WHEN excluded.version IS NULL THEN package.news ELSE excluded.news END, "
             "removed_at = CASE WHEN ? THEN NULL ELSE package.removed_at END, "
             "updated_at = CASE WHEN ? THEN excluded.updated_at ELSE package.updated_at END",
             (
@@ -1926,6 +1928,7 @@ class PaketRepo:
                 stempel,
                 stempel,
                 self.update_vorgabe,  # nur beim Anlegen — ein Update lässt den Modus stehen
+                p.neuigkeiten or None,
                 installieren,
                 geschrieben,
             ),
@@ -1946,6 +1949,7 @@ class PaketRepo:
             name=r["name"],
             beschreibung=r["description"],
             version=r["version"],
+            neuigkeiten=r["news"] or "",
             installiert=datetime.fromisoformat(r["installed_at"]),
             aktualisiert=datetime.fromisoformat(r["updated_at"]),
             entfernt=datetime.fromisoformat(r["removed_at"]) if r["removed_at"] else None,

@@ -83,7 +83,7 @@ import sys
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import date
-from typing import Any
+from typing import Any, cast
 
 import flet as ft
 
@@ -99,6 +99,7 @@ from trainingsapp.core.timer import EINMAL
 from trainingsapp.ui import app_update, ausrichtung, navigation
 from trainingsapp.ui import einheit as einheit_ui
 from trainingsapp.ui import plan_ablauf as plan_ablauf_ui
+from trainingsapp.ui import tutorial as tutorial_ui
 from trainingsapp.ui.browserspeicher import Browserspeicher, PyodideZugang
 from trainingsapp.ui.components import diagnose_punkt, marken_leiste
 from trainingsapp.ui.components.dialoge import dialog_offen
@@ -198,6 +199,7 @@ from trainingsapp.ui.views.timer import (
     toene_laden,
 )
 from trainingsapp.ui.views.timer_zuordnen import timer_zuordnen_view
+from trainingsapp.ui.views.tutorials import tutorials_view
 from trainingsapp.ui.views.uebung_bearbeiten import uebung_bearbeiten
 from trainingsapp.ui.views.uebung_detail import uebung_detail
 from trainingsapp.ui.views.uebung_timer import (
@@ -411,14 +413,22 @@ def hauptansicht(page: ft.Page, state: AppState) -> ft.View:
                     padding=ft.Padding.only(left=4, right=4),
                     content=ft.Text(state.profil.name, size=13, opacity=0.8),
                 ),
-                ft.IconButton(
-                    ft.Icons.SETTINGS_OUTLINED, tooltip="Einstellungen", on_click=zu_einstellungen
+                tutorial_ui.anker(
+                    state,
+                    "haupt.einstellungen",
+                    ft.IconButton(
+                        ft.Icons.SETTINGS_OUTLINED,
+                        tooltip="Einstellungen",
+                        on_click=zu_einstellungen,
+                    ),
+                    radius=20,
                 ),
             ],
         ),
         # Die Leiste gehört der View, nicht dem Inhalt: So setzt Flutter den
         # runden Knopf darüber und hält beides aus der Android-Systemleiste.
-        navigation_bar=leiste,
+        # Tutorial: mit dem Rahmen kommt ein Stack um die Leiste zurück, sonst sie selbst
+        navigation_bar=cast(Any, tutorial_ui.anker(state, "haupt.navigation", leiste, radius=0)),
         controls=[*label, koerper],
         can_pop=False,
         on_confirm_pop=zurueck_auf_der_startseite,
@@ -440,7 +450,12 @@ def hauptansicht(page: ft.Page, state: AppState) -> ft.View:
             or einheit_ui.heute_reiter(state) != einheit_ui.REITER_EINHEIT
         ):
             # Nachtragen (Ben, 18.10.2026) — nur im Tag, nicht über der Einheit
-            ansicht.floating_action_button = nachtragen_knopf(page, state, None, "")
+            ansicht.floating_action_button = cast(
+                Any,
+                tutorial_ui.anker(
+                    state, "haupt.nachtragen", nachtragen_knopf(page, state, None, ""), radius=18
+                ),
+            )
         else:
             ansicht.floating_action_button = None
 
@@ -597,6 +612,8 @@ def main(page: ft.Page, browserspeicher: Browserspeicher | None = None) -> None:
         supported_locales=[deutsch], current_locale=deutsch
     )
 
+    # Was ein abgebrochenes Tutorial liegen ließ (Beispieldaten im Cache), ist weg
+    tutorial_ui.aufraeumen()
     state = AppState.starten()
     # Web-Fassung: Das Datenverzeichnis liegt im Browser (`ui/browserspeicher.py`); geholt ist
     # es schon (`einstieg`), hier beginnt das Schreiben — nur wenn sich etwas geändert hat
@@ -720,6 +737,16 @@ def main(page: ft.Page, browserspeicher: Browserspeicher | None = None) -> None:
         state.installieren = FletInstallieren(on_ergebnis=install_ergebnis)
         page.services.append(state.installieren)
         app_update.aufraeumen()
+    # Lage eines Controls messen (Tutorials, Lichtkegel — `ui/tutorial.py`) ebenso; ohne die
+    # Erweiterung zeichnet das Tutorial den Rahmen
+    try:
+        from flet_lage import FletLage
+        from flet_lage import verfuegbar as lage_verfuegbar
+    except ImportError:
+        lage_verfuegbar = None
+    if lage_verfuegbar is not None and lage_verfuegbar(page):
+        state.lage = FletLage()
+        page.services.append(state.lage)
     # Uhr am Handgelenk über die Mediensteuerung (hrv-watch `flet_medien`, Ben 26.10.2026):
     # Seiten aus `core.uhr_seiten`, Tasten des Bands blättern und setzen Marken
     try:
@@ -1151,6 +1178,9 @@ def main(page: ft.Page, browserspeicher: Browserspeicher | None = None) -> None:
         ):
             beobachter.clear()
         state.zaehl_anzeigen.clear()  # die Zählzeilen melden sich beim Bauen neu an
+        # Tutorial: Die Ankerpunkte melden sich neu an; wer am Ziel eines Schritts angekommen
+        # ist, steht im nächsten (`ui/tutorial.py`)
+        tutorial_ui.vor_dem_bauen(page, state)
         state.nach_fokus_oeffner.clear()  # ebenso, wer das Blatt nach dem Fokus zeigt
         # Was läuft, zeigt dieser Aufbau — `einheit_ui.anzeige_takt` zeichnet neu, wenn sich
         # das ändert (vor dem Bauen gesetzt: ein Fehler beim Bauen soll nicht jede Sekunde
@@ -1208,6 +1238,9 @@ def main(page: ft.Page, browserspeicher: Browserspeicher | None = None) -> None:
             # Die Marken-Leiste liegt ebenso im Overlay; die Ansicht bekommt unten Platz
             marken_leiste.platz_einsetzen(page, state)
             marken_leiste.aktualisieren(page, state)
+        # Tutorial: Band oder Lichtkegel liegen ebenso im Overlay
+        with suppress(Exception):
+            tutorial_ui.nach_dem_bauen(page, state)
         page.update()
         # Beendete ein Start eben ein Zählen einer anderen Übung: „Kniebeuge · 12 Wdh. nicht
         # eingetragen“ mit „Eintragen“ — erst jetzt, auf der fertigen Ansicht, nie über einem
@@ -1249,6 +1282,8 @@ def main(page: ft.Page, browserspeicher: Browserspeicher | None = None) -> None:
                 ablegen(lambda: einstellungen_daten(page, state))
             elif teile[1:2] == ["hilfe"]:
                 ablegen(lambda: einstellungen_hilfe(page, state))
+            elif teile[1:2] == ["tutorials"]:
+                ablegen(lambda: tutorials_view(page, state))
             elif teile[1:2] == ["herzfrequenz"]:
                 ablegen(lambda: einstellungen_herzfrequenz(page, state))
             elif teile[1:2] == ["profile"]:

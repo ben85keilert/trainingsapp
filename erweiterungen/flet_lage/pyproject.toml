@@ -1,0 +1,21 @@
+[project]
+name = "flet-lage"
+version = "0.1.0"
+description = "Flet-Erweiterung: wo ein Control auf dem Bildschirm liegt (für den Lichtkegel der Tutorials)"
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "Praxis Ebert" }]
+# Nur flet — das Messen ist Dart. Version im Gleichschritt mit der App (flet==1.0.*).
+dependencies = ["flet>=1.0.3"]
+
+# Wie flet_ble: der Flutter-Teil landet im Wheel unter flutter/flet_lage, wo
+# serious_python beim `flet build` Erweiterungen sucht.
+[tool.setuptools.package-data]
+"flutter.flet_lage" = ["**/*"]
+
+[tool.setuptools]
+license-files = []
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"

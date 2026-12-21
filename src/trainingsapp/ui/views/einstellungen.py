@@ -24,6 +24,10 @@ Inhalte und Daten     Pakete                          `/einstellungen/pakete`
 App                   Hilfe und Über                  `/einstellungen/hilfe`
 ====================  ==============================  ===================================
 
+Darüber, ganz oben, die Gruppe „Einstieg“ mit der Zeile „Tutorials“ (`views/tutorials.py`,
+Ben 21.12.2026). Der Schalter „Auf der Startseite zeigen“ steht auf ihrer Seite, nicht hier —
+die Hauptseite zeigt nur Menüzeilen.
+
 Die neuen Seiten (Übungen, Timer und Takt, Daten und Sicherung, Hilfe und Über) stehen in
 `einstellungen_seiten.py`, die Darstellung in `einstellungen_darstellung.py`. `MENUE` ist
 die Liste der Zeilen — `tests/test_ui_einstellungen.py` prüft, dass jede Seite gebaut wird
@@ -49,6 +53,7 @@ from trainingsapp.ui.components.layout import sicher
 from trainingsapp.ui.components.links import oeffnen as link_oeffnen
 from trainingsapp.ui.components.scroll import scroll_merken
 from trainingsapp.ui.state import AppState
+from trainingsapp.ui.views import tutorials
 from trainingsapp.ui.views.timer import timer_knopf
 
 
@@ -157,6 +162,7 @@ def _hilfe(state: AppState) -> str:
     )
 
 
+EINSTIEG = "Einstieg"
 PERSON = "Person"
 UEBEN = "Üben"
 MESSEN = "Messen"
@@ -167,6 +173,8 @@ RECHTLICHES = "Rechtliches"
 #: Das Menü in seiner Reihenfolge: erst wer, dann was man täglich tut, dann die Messung,
 #: dann Inhalte und Daten, zuletzt die App selbst
 MENUE: tuple[Zeile, ...] = (
+    # Ganz oben (Ben, 21.12.2026)
+    Zeile(EINSTIEG, "Tutorials", ft.Icons.SCHOOL_OUTLINED, tutorials.ROUTE, tutorials.untertitel),
     Zeile(PERSON, "Profil", ft.Icons.PERSON_OUTLINE, "/einstellungen/profile", _profil),
     Zeile(
         PERSON,

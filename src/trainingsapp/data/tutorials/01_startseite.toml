@@ -1,0 +1,60 @@
+# Tutorial „Die Startseite“ — das Muster für alle weiteren (`docs/plan_tutorials.md` §3).
+#
+# Je Schritt: `anker` (worauf er zeigt; die Ansicht meldet den Namen an), `art` („kegel“ =
+# Lichtkegel, nur erklären, Vorgabe · „rahmen“ = Rahmen und Textband, die App bleibt bedienbar),
+# `text`. Dazu nach Bedarf `route` und `reiter` (wo der Schritt steht; gilt weiter, bis ein
+# Schritt etwas anderes nennt), `band` („oben“ | „unten“: wo das Band steht, wenn die Lage
+# nicht gemessen ist) und `weiter` (eine Route — ist die Person dort, geht es von selbst weiter).
+# Beispieldaten: `ui/tutorial_daten.py`.
+
+id = "startseite"
+titel = "Die Startseite"
+text = "Was heute ansteht, was gemacht ist, Notizen und Werte zum Tag"
+minuten = 3
+
+[[schritt]]
+anker = "heute.kopf"
+text = "Die Startseite zeigt den heutigen Tag. Der Pfeil geht einen Tag zurück, der Kalender springt zu jedem anderen Tag."
+
+[[schritt]]
+anker = "heute.darstellung"
+text = "„Übersicht“ ordnet den Tag nach Plänen und Einträgen, „Zeitleiste“ nach der Uhrzeit."
+
+[[schritt]]
+anker = "heute.steht_an"
+text = "Unter „Steht an“ liegen die Pläne für heute. Die Morgenrunde ist begonnen: zwei von drei Übungen sind gemacht. „Weiter“ öffnet den Plan bei der nächsten offenen Übung."
+
+[[schritt]]
+anker = "heute.offen"
+art = "rahmen"
+text = "Probier es aus: Tippe auf „Beckenheben (Brücke)“. Damit ist die Übung für heute abgehakt. Es sind Beispieldaten, deinen eigenen Einträgen passiert nichts."
+
+[[schritt]]
+anker = "heute.gemacht"
+band = "oben"
+text = "Unter „Gemacht“ steht jeder Eintrag von heute mit Uhrzeit, Plan und Notiz. Ein Tipp auf die Zeile öffnet die Einträge der Übung. Das Symbol rechts oder gedrückt halten zeigt alle Wege zu ihr."
+
+[[schritt]]
+anker = "heute.zum_tag"
+band = "oben"
+text = "„Zum Tag“ sammelt, was zu keiner Übung gehört: Notizen und eigene Werte, hier „Kaffee“. Welche Werte es gibt, legst du in den Einstellungen unter „Tagesfelder“ fest."
+
+[[schritt]]
+anker = "heute.zum_tag"
+art = "rahmen"
+band = "oben"
+text = "Probier es aus: Tippe auf „+ Notiz“ und schreib einen Satz. Gespeichert wird von selbst, „Fertig“ schließt die Notiz."
+
+[[schritt]]
+anker = "haupt.nachtragen"
+band = "oben"
+text = "„Nachtragen“ trägt eine Übung ein, die du schon gemacht hast, auch mit früherer Uhrzeit."
+
+[[schritt]]
+anker = "haupt.navigation"
+band = "oben"
+text = "Unten wechselst du den Bereich: „Übungen“ mit Katalog, Plänen und Kursen, „Messung“ und „Verlauf“."
+
+[[schritt]]
+anker = "haupt.einstellungen"
+text = "Das Zahnrad öffnet die Einstellungen. Dort stehen ganz oben die Tutorials. „Fertig“ bringt dich zurück zu deinen eigenen Daten."

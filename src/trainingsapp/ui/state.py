@@ -25,6 +25,7 @@ from hrv_core.regeln import Korrekturregeln
 
 from trainingsapp.config import (
     anhaengeverzeichnis,
+    app_version,
     datenbankpfad,
     datenverzeichnis,
     importverzeichnis,
@@ -35,6 +36,7 @@ from trainingsapp.config import (
     streckenverzeichnis,
     web_vorgabe,
 )
+from trainingsapp.core import neuigkeiten as nk
 from trainingsapp.core.anhaenge import ZEITRAUM_VORGABE as ANHAENGE_ZEITRAUM_VORGABE
 from trainingsapp.core.darstellung import (
     HELLIGKEITEN,
@@ -690,6 +692,16 @@ class AppState:
     hf_erholung_merk: dict[Any, Any] = field(default_factory=dict)
     #: ein Verbindungsaufbau läuft (`views.messung.verbinden`) — kein zweiter daneben (H70)
     verbindet: bool = False
+    #: Tutorials (`ui/tutorial.py`, `docs/plan_tutorials.md`): das laufende
+    #: (`ui.tutorial.Tutoriallauf`, ``None`` = keines), die Ankerpunkte der gebauten Ansichten
+    #: (Name → Control; jeder Aufbau meldet sie neu an) und das Control im Overlay (Band oder
+    #: Lichtkegel)
+    tutorial: Any = None
+    tutorial_anker: dict[str, Any] = field(default_factory=dict)
+    tutorial_overlay: Any = None
+    #: Lage eines Controls messen (`flet_lage.FletLage`, nur in der gebauten App und der
+    #: gebauten Web-Fassung) — ohne sie wird aus dem Lichtkegel der Rahmen
+    lage: Any = None
     neu_zeichnen: Callable[[], None] = field(default=lambda: None)
     #: Neu zeichnen, **ohne dass die Person es ausgelöst hat** (Laufendes erscheint oder
     #: verschwindet, Hell/Dunkel wechselt): wartet, solange oben ein Formular ungespeicherte
@@ -1200,6 +1212,68 @@ class AppState:
         except ValueError:
             return {}
         return daten if isinstance(daten, dict) else {}
+
+    # -- Neuigkeiten und Tutorials (`docs/plan_tutorials.md`) -------------------------------
+
+    def tutorials_startseite(self) -> bool:
+        """Steht der Verweis auf die Tutorials auf der Startseite? Vorgabe ja."""
+        return self.einstellungen.lesen(SettingRepo.TUTORIALS_STARTSEITE, "1") == "1"
+
+    def tutorials_startseite_setzen(self, an: bool) -> None:
+        self.einstellungen.setzen(SettingRepo.TUTORIALS_STARTSEITE, "1" if an else "0")
+
+    def tutorials_gesehen(self) -> set[str]:
+        """Die Tutorials (IDs), die auf diesem Gerät bis zum Ende durchgegangen sind."""
+        return set(nk.weg_lesen(self.einstellungen.lesen(SettingRepo.TUTORIALS_GESEHEN)))
+
+    def tutorial_gesehen_merken(self, tutorial_id: str) -> None:
+        self.einstellungen.setzen(
+            SettingRepo.TUTORIALS_GESEHEN,
+            json.dumps(sorted(self.tutorials_gesehen() | {tutorial_id})),
+        )
+
+    def neuigkeiten(self) -> list[nk.Neuigkeit]:
+        """Die Zeilen des Blocks „Neuigkeiten“ unter „Heute“ — ohne die weggeklickten.
+
+        Der Verweis auf die Tutorials hängt an seinem Schalter. Alles andere folgt der
+        Einstellung „Benachrichtigung“ (Einstellungen → Updates): „aus“ zeigt nichts, „Nur
+        Updates“ die Texte installierter Pakete und der App, „alles“ auch Pakete der Quellen,
+        die hier noch nicht installiert sind. Beim ersten Mal gilt, was öffentliche Pakete
+        bis dahin sagten, als bekannt — sonst begänne jede Installation mit alten Texten.
+        """
+        zeilen = nk.tutorial_hinweis(self.tutorials_startseite())
+        stufe = self.benachrichtigung()
+        if stufe == "aus":
+            return zeilen
+        pakete = nk.aus_paketen(p for p, _ in self.pakete.alle())
+        roh = self.einstellungen.lesen(SettingRepo.NEUIGKEITEN_WEG)
+        if roh is None:
+            roh = nk.weg_merken([], [n.schluessel for n in pakete if n.art == nk.PAKET])
+            self.einstellungen.setzen(SettingRepo.NEUIGKEITEN_WEG, roh)
+        zeilen += pakete
+        if stufe == "alles" and self.updates is not None:
+            zeilen += nk.neue_pakete(self.updates.pruefung.neue)
+        zeilen += nk.zur_app(app_version()[0])
+        return nk.offene(zeilen, nk.weg_lesen(roh))
+
+    def neuigkeit_weg(self, schluessel: str) -> None:
+        """Eine Zeile wegklicken: Ihr Stand erscheint nicht wieder. Beim Verweis auf die
+        Tutorials stellt das den Schalter aus."""
+        if schluessel == nk.TUTORIAL_SCHLUESSEL:
+            self.tutorials_startseite_setzen(False)
+            return
+        weg = nk.weg_lesen(self.einstellungen.lesen(SettingRepo.NEUIGKEITEN_WEG))
+        self.einstellungen.setzen(SettingRepo.NEUIGKEITEN_WEG, nk.weg_merken(weg, [schluessel]))
+
+    def neuigkeit_zurueck(self, schluessel: str) -> None:
+        """„Rückgängig“ nach dem Wegklicken."""
+        if schluessel == nk.TUTORIAL_SCHLUESSEL:
+            self.tutorials_startseite_setzen(True)
+            return
+        weg = nk.weg_lesen(self.einstellungen.lesen(SettingRepo.NEUIGKEITEN_WEG))
+        self.einstellungen.setzen(
+            SettingRepo.NEUIGKEITEN_WEG, nk.weg_merken([s for s in weg if s != schluessel], [])
+        )
 
     def updates_label(self) -> str | None:
         """Text für das Label unter dem Zahnrad — ``None``, wenn es nichts (Neues) zu sagen gibt.

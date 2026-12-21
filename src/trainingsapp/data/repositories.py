@@ -898,6 +898,13 @@ class SettingRepo:
     KAPITEL_BILDER = "kapitel_bilder_aus_dem_netz"
     #: Label unter dem Zahnrad: "aus" | "updates" (Vorgabe) | "alles" (auch Neuigkeiten)
     BENACHRICHTIGUNG = "benachrichtigung"
+    #: Neuigkeiten auf der Startseite (`core/neuigkeiten.py`): die weggeklickten Schlüssel
+    #: (JSON-Liste); fehlt der Schlüssel, hat dieses Gerät den Block noch nie gezeigt
+    NEUIGKEITEN_WEG = "neuigkeiten_weg"
+    #: Tutorials (`docs/plan_tutorials.md`): "1" (Vorgabe) = der Verweis steht auf der
+    #: Startseite; und welche schon bis zum Ende durchgegangen sind (JSON-Liste der IDs)
+    TUTORIALS_STARTSEITE = "tutorials_startseite"
+    TUTORIALS_GESEHEN = "tutorials_gesehen"
     #: JSON {schlüssel: stand} — was das Label schon gezeigt hat (`AppState.updates_label`)
     UPDATES_GESEHEN = "updates_gesehen"
     #: "1" = der einmalige Hinweis, dass die App beim Start Quellen fragt, wurde gezeigt

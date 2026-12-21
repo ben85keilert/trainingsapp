@@ -62,6 +62,17 @@ test = [
 geraetetest = "T139"
 
 [[abzweigung]]
+datei = "src/trainingsapp/ui/tutorial.py"
+stellen = 1
+was = """Tutorials (`docs/plan_tutorials.md` §4): Beim Tausch auf die Beispieldaten bleibt das \
+Feld `browserspeicher` am Zustand (Liste `BEHALTEN`) — der Speicher im Browser gehört der \
+Sitzung. Die Beispieldaten selbst liegen im Temp-Verzeichnis (`config.tutorialverzeichnis`), \
+nicht im Datenverzeichnis, das mit der IndexedDB abgeglichen wird."""
+test = [
+    "tests/test_ui_tutorial.py::test_browserspeicher_bleibt_beim_tausch_und_beispieldaten_liegen_ausserhalb",
+]
+
+[[abzweigung]]
 datei = "src/trainingsapp/ui/state.py"
 stellen = 3
 was = """Vorgaben aus dem Web-Profil (`config.WEB.vorgaben`): Das erste Profil heißt „Gast“, \

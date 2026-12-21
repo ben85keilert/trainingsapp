@@ -14,9 +14,11 @@ einer beim Bauen gesetzten Konstante. Alles Editionsabhängige läuft über
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import os
 import sys
+import tempfile
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -282,11 +284,55 @@ def datenverzeichnis() -> Path:
     (Scoped Storage). Flet stellt es über ``FLET_APP_STORAGE_DATA`` bereit;
     auf dem Desktop nehmen wir das übliche Nutzerverzeichnis.
     """
+    if _UMLEITUNG is not None:
+        return _UMLEITUNG
+    return _eigenes_datenverzeichnis()
+
+
+def _eigenes_datenverzeichnis() -> Path:
     if vorgabe := os.environ.get("TRAININGSAPP_DATA_DIR"):
         return Path(vorgabe)
     if flet_dir := os.environ.get("FLET_APP_STORAGE_DATA"):
         return Path(flet_dir)
     return Path.home() / ".trainingsapp"
+
+
+#: Solange ein Tutorial läuft, zeigt `datenverzeichnis` hierhin (`datenverzeichnis_umleiten`)
+_UMLEITUNG: Path | None = None
+
+
+def datenverzeichnis_umleiten(pfad: Path | None) -> None:
+    """Alles, was die App schreibt, in einen anderen Ordner lenken — ``None`` hebt es auf.
+
+    Für die Tutorials (`ui/tutorial.py`, `docs/plan_tutorials.md` §4): Sie spielen mit
+    Beispieldaten in einer eigenen Datenbank, und was die Person dabei anlegt (Einträge,
+    Anhänge, Messdateien), darf nie neben ihren echten Daten landen. Datenbank, Messungen,
+    Strecken, Anhänge, Medien und Import hängen alle an `datenverzeichnis` — eine Stelle
+    genügt. Gilt für den ganzen Prozess: nur umlenken, solange nichts läuft, das schreibt.
+    """
+    global _UMLEITUNG
+    _UMLEITUNG = pfad
+
+
+def tutorialverzeichnis() -> Path:
+    """Wohin die Beispieldaten eines Tutorials kommen: in den **Cache** der App
+    (``FLET_APP_STORAGE_TEMP``), sonst ins Temp-Verzeichnis des Systems — nie ins
+    Datenverzeichnis (im Browser läge es sonst in der IndexedDB, am Handy im Backup).
+    Der Ordner wird nach dem Tutorial und beim Start der App gelöscht.
+
+    Im Temp-Verzeichnis trägt er eine Kennung des eigenen Datenverzeichnisses: Zwei Apps mit
+    verschiedenen Daten (Entwicklung neben einem Foto-Server) räumen einander nichts weg, und
+    jede findet beim Start, was sie selbst liegen ließ.
+    """
+    if temp := os.environ.get("FLET_APP_STORAGE_TEMP"):
+        return Path(temp) / "Tutorial"
+    kennung = hashlib.sha256(str(_eigenes_datenverzeichnis()).encode()).hexdigest()[:10]
+    return Path(tempfile.gettempdir()) / f"trainingsapp-tutorial-{kennung}"
+
+
+def datenverzeichnis_umgeleitet() -> bool:
+    """Läuft in diesem Prozess gerade ein Tutorial mit umgelenktem Datenverzeichnis?"""
+    return _UMLEITUNG is not None
 
 
 def datenbankpfad() -> Path:

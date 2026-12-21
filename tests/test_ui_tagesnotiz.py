@@ -25,6 +25,10 @@ def state(tmp_path, monkeypatch):
     monkeypatch.setenv("TRAININGSAPP_DATA_DIR", str(tmp_path))
     s = AppState.starten(tmp_path / "app.db")
     s.neu_zeichnen = lambda: None
+    # Ohne den Block „Neuigkeiten“ (21.12.2026): Seine Zeilen stehen über den Notizen und sind
+    # antippbar wie eine Notizkarte — diese Datei prüft die Notizen (`test_ui_neuigkeiten.py`)
+    s.tutorials_startseite_setzen(False)
+    s.benachrichtigung_setzen("aus")
     yield s
     s.schliessen()
 

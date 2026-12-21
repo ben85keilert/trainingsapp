@@ -447,6 +447,11 @@ Vertragsdokument); Einzelheiten gehören in `.claude/rules/<thema>.md` mit `path
   bei mehreren Abschnitten gilt je Abschnitt nur sein eigener Takt** (Ben, 14.12.2026, §12).
   Ein Soll ist keine Messung. Das Bild der Bewegung geht **nie in Paket, Export oder Sync**.
 
+- **Tutorials und Neuigkeiten** (Ben, 21.12.2026, Vertrag `docs/plan_tutorials.md`; Einzelheiten
+  in `.claude/rules/tutorials.md`): Ein Tutorial ist eine Datei, die Ansicht meldet nur Anker an;
+  es läuft auf **Beispieldaten im eigenen Ordner**, nie auf den Daten der Person. Neuigkeiten
+  kommen aus Quellen, **kein Inhalt im Quelltext**; `data/neu.toml` beim Versions-Commit ergänzen.
+
 - **Geräte-Port pull-basiert.** `devices/base.py`: alle Quellen (bleak/Desktop,
   spätere Flet-Extension/Mobil, Simulator) *pushen*; der Konsument *pullt* per `async for`
   über eine begrenzte `asyncio.Queue`. Messwerte und Status laufen getrennt — Batterie

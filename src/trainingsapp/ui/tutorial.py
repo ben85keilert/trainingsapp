@@ -575,6 +575,23 @@ def nach_dem_bauen(page: Any, state: AppState) -> None:
         page.run_task(_band_nachziehen, page, state, t, t.zeichnung, punkt)
 
 
+def nachgemeldet(page: Any, state: AppState) -> None:
+    """Eine Ansicht hat ihren Inhalt erst nach dem Aufbau gefüllt (die Auswertung einer Messung
+    liest ihre Datei in einem Thread): Ihre Ankerpunkte stehen erst jetzt — Sperre bzw. Band
+    noch einmal legen."""
+    t = state.tutorial
+    if t is None or not t.am_ort:
+        return
+    lage_da = state.lage is not None
+    t.zeichnung += 1
+    if t.sperrt(lage_da):
+        page.run_task(_sperre_zeichnen, page, state, t, t.zeichnung)
+        return
+    punkt = state.tutorial_anker.get(t.anker_name()) if t.lauf.schritt.anker else None
+    if punkt is not None and lage_da and not t.sperre_aus:
+        page.run_task(_band_nachziehen, page, state, t, t.zeichnung, punkt)
+
+
 async def _entsperren(state: AppState, t: Tutoriallauf) -> None:
     """Die Sperre abbestellen — antwortet die Erweiterung nicht, gibt die Schicht nach drei
     Sekunden ohne Blase selbst auf."""
@@ -1032,6 +1049,7 @@ __all__ = [
     "ende_karte",
     "laeuft_etwas",
     "nach_dem_bauen",
+    "nachgemeldet",
     "starten",
     "vor_dem_bauen",
     "weg_zeilen",

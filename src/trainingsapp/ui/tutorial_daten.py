@@ -26,6 +26,7 @@ from hrv_core.recording import Beat, Recording, speichern
 
 from trainingsapp import config
 from trainingsapp.core import tagesfelder as tf
+from trainingsapp.core.ablauf import Ablauf
 from trainingsapp.core.models import DayNote, HrvRecording, Plan, PlanItem
 from trainingsapp.data.seed import SPECS, seed_id
 
@@ -39,6 +40,7 @@ PLATZHALTER: dict[str, str] = {
     "kraft_kniebeuge": str(uuid.uuid5(_RAUM, "planuebung:kraft:kniebeuge")),
     "kraft_planke": str(uuid.uuid5(_RAUM, "planuebung:kraft:planke")),
     "kraft_beckenheben": str(uuid.uuid5(_RAUM, "planuebung:kraft:beckenheben")),
+    "zirkel": str(uuid.uuid5(_RAUM, "plan:zirkel")),
     "messung": str(uuid.uuid5(_RAUM, "messung:ruhe")),
 }
 #: Die Übungen der Morgenrunde (Schlüssel im Paket „Standard“)
@@ -86,6 +88,24 @@ def _kraftrunde(state: Any, profil: str, heute: date) -> None:
     state.sitzungen.eintrag_anlegen(
         session, knie, {"reps": [10, 10, 8]}, "letzter Satz schwer", started_at=_um(tag, 18)
     )
+
+
+def _zirkel(state: Any, profil: str, heute: date) -> None:
+    """Ein Workout für das Tutorial „Einen Plan bauen“: dieselben drei Übungen, als Ablauf
+    (er folgt der Liste) — der Plan-Editor zeigt damit den Reiter „Ablauf“."""
+    plan = Plan(
+        id=PLATZHALTER["zirkel"],
+        name="Zirkel",
+        subject_id=profil,
+        wochentage=[(heute.weekday() + 5) % 7],  # nie heute
+    )
+    plan.items = [
+        PlanItem(plan_id=plan.id, exercise_id=seed_id(key), order=i) for i, key in enumerate(KRAFT)
+    ]
+    state.plaene.speichern(plan)
+    # wie „Art des Plans → Workout“ (`views/ablauf.ablauf_einschalten`)
+    state.plaene.ablauf_setzen(plan.id, Ablauf(an=True))
+    state.plaene.workout_setzen(plan.id, True, plan.uebergang_hart)
 
 
 def _beispielmessung(state: Any, profil: str, heute: date) -> None:
@@ -179,6 +199,7 @@ def einspielen(state: Any) -> dict[str, str]:
     state.tageswerte.hinzufuegen(kaffee, heute, _um(heute, 8, 15), wert=1)
     state.tageswerte.einmal_setzen(essen, heute, note="Mittags Gemüse")
     _kraftrunde(state, profil, heute)
+    _zirkel(state, profil, heute)
     _beispielmessung(state, profil, heute)
     return dict(PLATZHALTER)
 

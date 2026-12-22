@@ -1,0 +1,87 @@
+# Tutorial „Einen Plan bauen“ — der Plan-Editor: Name, Tage, Übungen, Liste oder Workout, der
+# Reiter „Ablauf“. Format und Arten der Schritte: Kopf von `01_startseite.toml`. Beispieldaten:
+# `ui/tutorial_daten.py` (Plan „Zirkel“: ein Workout, dessen Ablauf der Liste folgt).
+
+id = "plan_bauen"
+titel = "Einen Plan bauen"
+text = "Name, Tage, Übungen — als Liste oder als Workout mit Ablauf"
+minuten = 5
+
+[[schritt]]
+ort = "Heute"
+art = "ziel"
+anker = "haupt.nav.uebungen"
+band = "oben"
+text = "Ein Plan bündelt Übungen, die zusammengehören. Wir sehen uns einen von innen an. Tippe unten auf „Übungen“."
+
+[[schritt]]
+reiter = "uebungen"
+tab = "katalog"
+ort = "Übungen › Übungen"
+art = "ziel"
+anker = "uebungen.reiter.plaene"
+text = "Tippe oben auf „Pläne“."
+
+[[schritt]]
+tab = "plaene"
+ort = "Übungen › Pläne"
+anker = "haupt.neu"
+band = "oben"
+text = "Der runde Knopf legt einen neuen Plan an: Du gibst ihm einen Namen und holst Übungen hinein. Wir nehmen einen, der schon gefüllt ist."
+
+[[schritt]]
+art = "ziel"
+anker = "plaene.titel.{zirkel}"
+text = "Ein Tipp auf den Namen öffnet einen Plan zum Bearbeiten. Tippe auf „Zirkel“."
+
+[[schritt]]
+route = "/plaene/{zirkel}"
+ort = "Zirkel · Bearbeiten"
+anker = "planedit.tage"
+text = "Oben stehen Name und Wochentage: An diesen Tagen erscheint der Plan unter „Heute“. Der Schalter „Aktiv“ lässt ihn ruhen, ohne dass etwas verloren geht. Jede Änderung gilt sofort."
+
+[[schritt]]
+anker = "planedit.uebung"
+band = "oben"
+text = "Jede Übung im Plan ist ein Block. „Einstellen“ legt fest, was nur in diesem Plan gilt, etwa das Ziel. Griff und Pfeile ändern die Reihenfolge. Ganz unten holt „Übung hinzufügen“ weitere aus dem Vorrat."
+
+[[schritt]]
+anker = "planedit.art"
+band = "oben"
+text = "Zwei Arten: Eine „Liste“ hakst du frei ab, in jeder Reihenfolge. Ein „Workout“ führt Schritt für Schritt durch den Plan. Der Zirkel ist ein Workout, darum gibt es oben den Reiter „Ablauf“."
+
+[[schritt]]
+anker = "planedit.reiter"
+text = "Die Reiter des Plans: „Uhren“ zeigt, welche Uhr zu welcher Übung gehört. „Medien“ sammelt Bilder und Videos. „Ablauf“ gibt es nur beim Workout."
+
+[[schritt]]
+art = "ziel"
+anker = "planedit.reiter.ablauf"
+text = "Tippe auf „Ablauf“."
+
+[[schritt]]
+route = "/plaene/{zirkel}/ablauf"
+ort = "Zirkel · Ablauf"
+anker = "ablauf.bild"
+band = "oben"
+text = "Der Ablauf als Bild: von „Start“ nach unten, Übung für Übung. Am Anfang folgt er einfach der Liste. Die Nummern sind die Stellen im Plan."
+
+[[schritt]]
+anker = "ablauf.bild"
+band = "oben"
+text = "Jede Übung hat unter sich einen Punkt. Ziehst du ihn auf eine andere Übung, entsteht ein Weg dorthin. Ein Tipp auf den Punkt eines Wegs stellt ein, wann es weitergeht: frei, nach Zeit oder nach Wiederholungen."
+
+[[schritt]]
+anker = "ablauf.palette"
+text = "Die Reihe oben ist der Vorrat: Antippen oder ins Bild ziehen setzt eine Übung ein. „Frage“ setzt eine Verzweigung: Je nach Antwort geht es auf einem anderen Weg weiter."
+
+[[schritt]]
+art = "frei"
+anker = "ablauf.bild"
+band = "oben"
+text = "Sieh dich um, wenn du magst: Tippe eine Übung im Bild an oder zieh an einem Punkt. Es sind Beispieldaten. Das „?“ neben der Suche erklärt alles im Einzelnen. Dann „Weiter“."
+
+[[schritt]]
+anker = "ablauf.bild"
+band = "oben"
+text = "Geübt wird ein Workout wie jeder Plan: „Trainieren“ in der Planliste startet es, die App führt dann von Übung zu Übung. „Fertig“ bringt dich zurück zu deinen eigenen Daten."

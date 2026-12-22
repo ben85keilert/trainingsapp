@@ -22,7 +22,9 @@ from trainingsapp.ui import tutorial as tutorial_ui  # noqa: E402
 from trainingsapp.ui.app import hauptansicht  # noqa: E402
 from trainingsapp.ui.state import AppState  # noqa: E402
 from trainingsapp.ui.tutorial_daten import PROFILNAME  # noqa: E402
+from trainingsapp.ui.views.ablauf import ablauf_view  # noqa: E402
 from trainingsapp.ui.views.einstellungen import MENUE, einstellungen  # noqa: E402
+from trainingsapp.ui.views.messung_detail import messung_detail_view  # noqa: E402
 from trainingsapp.ui.views.plan import plan_view  # noqa: E402
 from trainingsapp.ui.views.tutorials import (  # noqa: E402
     ROUTE,
@@ -38,6 +40,15 @@ ORTE = {
     r"/": hauptansicht,
     r"/einstellungen": lambda p, s: einstellungen(p, s, ft.UrlLauncher()),
     r"/plan/([^/]+)": lambda p, s, plan_id: plan_view(p, s, s.plaene.laden(plan_id)),
+    r"/plaene/([^/]+)": lambda p, s, plan_id: plan_view(
+        p, s, s.plaene.laden(plan_id), bearbeiten=True
+    ),
+    r"/plaene/([^/]+)/ablauf": lambda p, s, plan_id: ablauf_view(
+        p, s, s.plaene.laden(plan_id), f"/plaene/{plan_id}"
+    ),
+    r"/messung/([^/]+)": lambda p, s, messung_id: messung_detail_view(
+        p, s, s.hrv.laden(messung_id)
+    ),
 }
 
 
@@ -110,6 +121,8 @@ def alle(wurzel):
         "actions",
         "navigation_bar",
         "floating_action_button",
+        "header",  # Kopf und Fuß der ziehbaren Liste (Plan-Editor)
+        "footer",
     ):
         kind = getattr(wurzel, name, None)
         for k in kind if isinstance(kind, list) else [kind] if kind is not None else []:
@@ -139,6 +152,16 @@ def knopf(wurzel, name: str):
 
 def lauf(coro):
     return asyncio.run(coro)
+
+
+def abholen(page) -> None:
+    """Was eine Ansicht nach dem Aufbau nachreicht — die Auswertung einer Messung liest ihre
+    Datei in einem Thread und füllt sich erst dann."""
+    while page.aufgaben:
+        aufgaben = list(page.aufgaben)
+        page.aufgaben.clear()
+        for aufgabe in aufgaben:
+            lauf(aufgabe)
 
 
 def _anzahl(state, tabelle: str) -> int:
@@ -271,6 +294,7 @@ def test_jeder_ankerpunkt_der_dateien_meldet_sich_an_seinem_ort(page, state) -> 
         for i, schritt in enumerate(tutorial.schritte):
             stelle = f"{tutorial.id}, Schritt {i + 1}"
             assert ansicht_bauen(page, state), f"{stelle}: für {page.route} fehlt der Bauer in ORTE"
+            abholen(page)
             assert state.tutorial.am_ort, f"{stelle}: die App steht woanders"
             if schritt.anker:
                 name = state.tutorial.anker_name()

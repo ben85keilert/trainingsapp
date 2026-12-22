@@ -80,6 +80,7 @@ from trainingsapp.core.models import Exercise, Media, Plan
 from trainingsapp.core.standards import eigenes
 from trainingsapp.core.uebung_timer import timer_fuer
 from trainingsapp.core.uebungsfilter import paket_wahl
+from trainingsapp.ui import tutorial as tutorial_ui
 from trainingsapp.ui.components import ablaufbild as abbild
 from trainingsapp.ui.components import medien_stellen
 from trainingsapp.ui.components.blatt import blatt_spalte
@@ -2021,9 +2022,9 @@ def ablauf_view(page: Any, state: AppState, plan: Plan, basis: str) -> ft.View:
         controls=[
             reiter_platz,
             einfuehrung,
-            palette,
+            tutorial_ui.anker(state, "ablauf.palette", palette),
             warnung,
-            rahmen,
+            tutorial_ui.anker(state, "ablauf.bild", rahmen, radius=14),
             unten,
             werkzeug_leiste,
         ],

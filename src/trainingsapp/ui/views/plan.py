@@ -166,7 +166,7 @@ from trainingsapp.ui.components.linkvideo import alle_laden, videolinks
 from trainingsapp.ui.components.material import material_blatt, material_knopf, plan_knopf
 from trainingsapp.ui.components.modus_wahl import LISTE, modus_wahl
 from trainingsapp.ui.components.neu_laden import herkunft, neu_laden_blatt
-from trainingsapp.ui.components.plan_reiter import plan_reiter
+from trainingsapp.ui.components.plan_reiter import REITER, plan_reiter
 from trainingsapp.ui.components.planblatt import PlanZeile, gesamtplan_blatt
 from trainingsapp.ui.components.plangriff import griffleiste
 from trainingsapp.ui.components.plangriff import halter as griff_platz
@@ -3167,7 +3167,22 @@ def plan_view(
         kopf = [
             # Reiter Plan · Uhren (· Ablauf) — immer da, nicht nur in den Unteransichten (Ben,
             # 8.11.2026: „Geht man zurück, sind die Reiter weg“)
-            plan_reiter(page, route, "", ablauf_an=plan.ablauf.an),
+            tutorial_ui.anker(
+                state,
+                "planedit.reiter",
+                plan_reiter(page, route, "", ablauf_an=plan.ablauf.an),
+                radius=0,
+                # je Reiter ein eigener Ankerpunkt: „planedit.reiter.ablauf“ …
+                teile={
+                    f"planedit.reiter.{schluessel or 'plan'}": (
+                        i / len(REITER),
+                        0.0,
+                        1 / len(REITER),
+                        1.0,
+                    )
+                    for i, (schluessel, _text) in enumerate(REITER)
+                },
+            ),
             ft.TextField(
                 label="Name des Plans",
                 value=plan.name,
@@ -3180,7 +3195,7 @@ def plan_view(
                 value=plan.aktiv,
                 on_change=aktiv_wechseln,
             ),
-            tage,
+            tutorial_ui.anker(state, "planedit.tage", tage),
             ft.Text(
                 f"Steht an: {tage_text(plan.wochentage)}. An anderen Tagen erscheint er nicht "
                 "auf „Heute“, lässt sich aber über „Heute trainieren“ aufnehmen.",
@@ -3188,7 +3203,7 @@ def plan_view(
                 opacity=0.7,
             ),
             # Liste oder Workout — „Workout“ bringt den Reiter „Ablauf“ (10.11.2026)
-            modus_zeile(page, state, plan),
+            tutorial_ui.anker(state, "planedit.art", modus_zeile(page, state, plan)),
             ft.Text(
                 "„Einstellen“ legt Ziel und Eingabe je Übung fest. Reihenfolge: am Griff ziehen "
                 "oder mit den Pfeilen. Eine Übung darf mehrmals im Plan stehen.",
@@ -3231,7 +3246,10 @@ def plan_view(
     def listeninhalt() -> list[ft.Control]:
         if bearbeiten:
             # Kopf und Fuß sind Kopf- und Fußzeile der ziehbaren Liste — alle Blöcke
-            return [block(i, item) for i, item in enumerate(plan.items)]
+            alle = [block(i, item) for i, item in enumerate(plan.items)]
+            if alle:  # Tutorial: der erste Block steht für alle
+                alle[0] = tutorial_ui.anker(state, "planedit.uebung", alle[0], radius=14)
+            return alle
         bloecke = [uebungsteil()] if plan.items else []
         # Unter der festen Pfeilzeile reicht ein kleiner Abstand
         oben = [kopf_box] if kopf else [ft.Container(height=4 if navigierbar else 8)]

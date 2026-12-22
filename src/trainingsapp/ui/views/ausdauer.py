@@ -142,6 +142,7 @@ from trainingsapp.devices.gps import GpsQuelle
 from trainingsapp.devices.messlauf import ZWISCHEN_ZUSATZ
 from trainingsapp.devices.strecke_baustein import StreckeBaustein
 from trainingsapp.ui import einheit as einheit_ui
+from trainingsapp.ui import tutorial as tutorial_ui
 from trainingsapp.ui.ausrichtung import querformat
 from trainingsapp.ui.components.abfahren import Abfahrkurve, Strich
 from trainingsapp.ui.components.dialoge import Erledigt, Nachher, reste_dialog, schliessen
@@ -921,20 +922,32 @@ def ausdauer_inhalt(page: ft.Page, state: AppState, *, eingebettet: bool = False
                 "er kommt in die Startleiste, und alles startet gemeinsam."
             )
         inhalt.controls = [
-            karte(
-                titel("Training", *([timer_knopf(page, state, "ausdauer")] if eingebettet else [])),
-                sportwahl,
-                gps_schalter,
-                karte_schalter,
-                geraet_zeile(),
-                knoepfe,
-                hinweis(dazu),
+            tutorial_ui.anker(
+                state,
+                "gps.training",
+                karte(
+                    titel(
+                        "Training", *([timer_knopf(page, state, "ausdauer")] if eingebettet else [])
+                    ),
+                    sportwahl,
+                    gps_schalter,
+                    karte_schalter,
+                    geraet_zeile(),
+                    knoepfe,
+                    hinweis(dazu),
+                ),
+                radius=16,
             ),
-            hinweis(
-                "Die Strecke bleibt auf dem Handy (Ordner „Strecken“) — nicht im "
-                "Messungs-Export, nie in einer Synchronisation. Hinaus geht sie nur, "
-                "wenn du in der Auswertung „GPX exportieren“ tippst. Nur die Karte holt "
-                "ihre Kacheln online (abschaltbar)."
+            tutorial_ui.anker(
+                state,
+                "gps.hinweis",
+                hinweis(
+                    "Die Strecke bleibt auf dem Handy (Ordner „Strecken“) — nicht im "
+                    "Messungs-Export, nie in einer Synchronisation. Hinaus geht sie nur, "
+                    "wenn du in der Auswertung „GPX exportieren“ tippst. Nur die Karte holt "
+                    "ihre Kacheln online (abschaltbar)."
+                ),
+                radius=8,
             ),
         ]
 

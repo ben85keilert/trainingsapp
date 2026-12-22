@@ -146,6 +146,7 @@ from trainingsapp.core.tagesbilanz import buendeln
 from trainingsapp.core.timer import name_aus_notiz as abschnittsname
 from trainingsapp.core.zeitangabe import DAUER, UHR
 from trainingsapp.ui import ausrichtung
+from trainingsapp.ui import tutorial as tutorial_ui
 from trainingsapp.ui.components.abschnitte import liste_rollen, raender_text, rand_zeile
 from trainingsapp.ui.components.analyse import Analyse, Analysefenster, verlaufsdaten
 from trainingsapp.ui.components.bereich import BereichEditor, band, schatten
@@ -4441,14 +4442,20 @@ def _aufbauen(
     normal_inhalt = ft.Column(
         spacing=12,
         controls=[
-            ft.Container(
-                padding=ft.Padding.symmetric(horizontal=4),
-                content=ft.Column(
-                    spacing=4, controls=[titel_box, kopf_text, hinweis_text, sidecar_text]
+            # Ankerpunkte der Tutorials — sie entstehen erst jetzt, nach dem Lesen der Datei
+            # (`tutorial_ui.nachgemeldet` unten)
+            tutorial_ui.anker(
+                state,
+                "aufzeichnung.kopf",
+                ft.Container(
+                    padding=ft.Padding.symmetric(horizontal=4),
+                    content=ft.Column(
+                        spacing=4, controls=[titel_box, kopf_text, hinweis_text, sidecar_text]
+                    ),
                 ),
             ),
-            sicht_knopf,
-            hf_sicht.control,
+            tutorial_ui.anker(state, "aufzeichnung.sicht", sicht_knopf, radius=20),
+            tutorial_ui.anker(state, "aufzeichnung.herzfrequenz", hf_sicht.control, radius=16),
             hrv_teil,
             atem_box,
             ekg_box,
@@ -4461,6 +4468,7 @@ def _aufbauen(
     view.on_confirm_pop = zurueck_im_vollbild
     gebaut.append(view)
     zurueck_pruefen()
+    tutorial_ui.nachgemeldet(page, state)
 
 
 # ---------------------------------------------------------------------------

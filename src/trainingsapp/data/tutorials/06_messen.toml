@@ -1,0 +1,88 @@
+# Tutorial „Messen“ — Gurte und Uhren, Simulator, GPS, Timer, Aufzeichnungen, Herzfrequenz und
+# HRV an einer Beispielmessung. Format und Arten der Schritte: Kopf von `01_startseite.toml`.
+# Beispieldaten: `ui/tutorial_daten.py` (Messung „Ruhe am Abend“, fünf Minuten, gerechnet).
+# Keine Wertung der Messwerte in den Texten (`docs/recht/00_zweckbestimmung.md`).
+
+id = "messen"
+titel = "Messen"
+text = "Gurte und Uhren, GPS, Timer, Herzfrequenz und HRV"
+minuten = 6
+
+[[schritt]]
+ort = "Heute"
+art = "ziel"
+anker = "haupt.nav.messung"
+band = "oben"
+text = "Gemessen wird mit einem Pulsgurt, mit GPS und mit der Uhr. Alles dazu liegt im Bereich „Messung“. Tippe unten darauf."
+
+[[schritt]]
+reiter = "messung"
+tab = "live"
+ort = "Messung › Live"
+anker = "messung.reiter"
+text = "Drei Reiter: „Live“ verbindet Gurt oder Uhr und zeigt, was gerade gemessen wird. „GPS“ ist für Gehen, Laufen und Radfahren. „Aufzeichnungen“ sammelt, was gespeichert ist."
+
+[[schritt]]
+anker = "live.verbinden"
+text = "Gurte und Uhren kommen über Bluetooth. Ein Brustgurt liefert jeden Herzschlag einzeln, das braucht die HRV. Ein optischer Sensor am Arm ist ungenauer, eine Uhr sendet nur den Puls. „Geräte suchen“ findet sie."
+
+[[schritt]]
+art = "frei"
+anker = "live.simulator"
+text = "Ohne Gerät geht es auch: Tippe auf „Simulator wie H10“. Er spielt einen Brustgurt nach. Sieh dir an, was erscheint: Herzfrequenz, Kacheln, Kurven. „Trennen“ beendet ihn wieder. Dann „Weiter“."
+
+[[schritt]]
+anker = "haupt.timer"
+text = "Die Uhren: „Timer“ öffnet Stoppuhr und Timer von überall. „Bereitstellen“ legt dort eine Uhr in die Startleiste, dann starten Uhr, Training und Messung gemeinsam."
+
+[[schritt]]
+art = "ziel"
+anker = "messung.reiter.gps"
+text = "Weiter zum GPS: Tippe oben auf „GPS“."
+
+[[schritt]]
+tab = "gps"
+ort = "Messung › GPS"
+anker = "gps.training"
+text = "Ein Training mit Strecke: Sportart wählen, „Training starten“. Die App zeichnet Weg und Tempo auf, mit verbundenem Gurt auch Herzfrequenz und HRV. Ohne GPS, auf dem Laufband oder in der Halle, zählt die Zeit."
+
+[[schritt]]
+anker = "gps.hinweis"
+band = "oben"
+text = "Deine Strecken bleiben auf dem Gerät: nicht im Export der Messungen, nie in einer Synchronisation. Hinaus geht eine Strecke nur, wenn du sie selbst als GPX exportierst."
+
+[[schritt]]
+art = "ziel"
+anker = "messung.reiter.aufzeichnungen"
+text = "Was gespeichert ist, liegt unter „Aufzeichnungen“. Tippe oben darauf."
+
+[[schritt]]
+tab = "aufzeichnungen"
+ort = "Messung › Aufzeichnungen"
+anker = "aufzeichnungen.reiter"
+text = "Zwei Listen: „Strecken“ für Trainings mit GPS, „Messungen“ für Aufnahmen vom Gurt. In den Beispieldaten liegt eine Messung."
+
+[[schritt]]
+art = "ziel"
+anker = "aufzeichnungen.titel.{messung}"
+text = "Ein Tipp öffnet die Auswertung. Tippe auf „Ruhe am Abend“."
+
+[[schritt]]
+route = "/messung/{messung}"
+ort = "Aufzeichnung · Ruhe am Abend"
+anker = "aufzeichnung.herzfrequenz"
+band = "oben"
+text = "Fünf Minuten in Ruhe, hier gerechnet statt gemessen. Die Sicht „Herzfrequenz“ zeigt Mittel, Gipfel und Minimum, darunter die Kurve über die ganze Aufnahme."
+
+[[schritt]]
+anker = "aufzeichnung.sicht"
+text = "Zwei Sichten auf dieselbe Aufnahme. „HRV“ zeigt, wie stark der Abstand von Schlag zu Schlag schwankt: RMSSD, SDNN und das Tachogramm. Die App zeigt Zahlen und Kurven, sie bewertet sie nicht."
+
+[[schritt]]
+art = "frei"
+anker = "aufzeichnung.sicht"
+text = "Schalte auf „HRV“ um und sieh dich um: Im Tachogramm lassen sich Werte ablesen, Abschnitte setzen und Notizen anheften. Dann „Weiter“."
+
+[[schritt]]
+anker = "aufzeichnung.kopf"
+text = "Oben rechts lässt sich die Aufnahme zuschneiden, exportieren oder aus der Liste nehmen. Der Stift gibt ihr einen Titel. Das war der Rundgang durchs Messen: „Fertig“ bringt dich zurück zu deinen eigenen Daten."

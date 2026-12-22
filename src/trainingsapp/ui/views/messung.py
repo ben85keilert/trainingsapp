@@ -63,6 +63,7 @@ from hrv_core.trends import KENNZAHLEN
 
 from trainingsapp import config
 from trainingsapp.config import datenverzeichnis, messungenverzeichnis
+from trainingsapp.core import tutorial as tu
 from trainingsapp.core.hf_training import BEZUG_AUFNAHME, BEZUG_NAMEN
 from trainingsapp.core.hf_ziel import wertebereich, ziel_grenzen
 from trainingsapp.core.hrv_ansicht import HF_SPANNE_MIN_BPM, ROH, ROH_MAX_MS, ROH_MIN_MS
@@ -107,6 +108,7 @@ from trainingsapp.devices.simulated import (
 )
 from trainingsapp.ui import einheit as einheit_ui
 from trainingsapp.ui import gurt_leerlauf, ziele_liste
+from trainingsapp.ui import tutorial as tutorial_ui
 from trainingsapp.ui.components import zaehl_stand
 from trainingsapp.ui.components.analyse import Analyse
 from trainingsapp.ui.components.atem_live import einatem_schatten
@@ -879,55 +881,58 @@ def _verbinden_teil(page: ft.Page, state: AppState) -> ft.Control:
     diagnose = ft.Container(visible=False)
     bekannte_zeichnen()
 
+    verbinden_karte = karte(
+        ft.Text("Gerät verbinden", size=18, weight=ft.FontWeight.W_600),
+        ft.Text(
+            "Polar H10 (Brustgurt, RR-Intervalle), Polar Verity Sense "
+            "(optisch, Pulsintervalle) oder eine Uhr, die ihren Puls überträgt "
+            "(nur Herzfrequenz). Den Gurt vorher anfeuchten.",
+            size=12,
+            opacity=0.7,
+        ),
+        bekannte,
+        ft.Row(
+            spacing=10,
+            controls=[
+                ft.FilledButton("Geräte suchen", icon=ft.Icons.SEARCH, on_click=suchen),
+                ring,
+            ],
+        ),
+        hinweis_text,
+        ergebnisse,
+        diagnose,
+    )
+    simulator_karte = karte(
+        kartentitel("Ohne Gerät ausprobieren"),
+        ft.Row(
+            wrap=True,
+            spacing=4,
+            controls=[
+                ft.TextButton(
+                    "Simulator wie H10",
+                    icon=ft.Icons.SCIENCE,
+                    on_click=simulator(SIM_SYNTH, "Simulator H10"),
+                ),
+                ft.TextButton(
+                    "Simulator wie Verity",
+                    icon=ft.Icons.SCIENCE_OUTLINED,
+                    on_click=simulator(SIM_PPI, "Simulator Verity"),
+                ),
+                # Wie eine Uhr, die nur den Puls sendet (Ben, 17.10.2026)
+                ft.TextButton(
+                    "Simulator wie Uhr (nur Puls)",
+                    icon=ft.Icons.WATCH_OUTLINED,
+                    on_click=simulator(SIM_PULS, "Simulator Uhr"),
+                ),
+            ],
+        ),
+    )
     return ft.Column(
         spacing=12,
         controls=[
-            karte(
-                ft.Text("Gerät verbinden", size=18, weight=ft.FontWeight.W_600),
-                ft.Text(
-                    "Polar H10 (Brustgurt, RR-Intervalle), Polar Verity Sense "
-                    "(optisch, Pulsintervalle) oder eine Uhr, die ihren Puls überträgt "
-                    "(nur Herzfrequenz). Den Gurt vorher anfeuchten.",
-                    size=12,
-                    opacity=0.7,
-                ),
-                bekannte,
-                ft.Row(
-                    spacing=10,
-                    controls=[
-                        ft.FilledButton("Geräte suchen", icon=ft.Icons.SEARCH, on_click=suchen),
-                        ring,
-                    ],
-                ),
-                hinweis_text,
-                ergebnisse,
-                diagnose,
-            ),
-            karte(
-                kartentitel("Ohne Gerät ausprobieren"),
-                ft.Row(
-                    wrap=True,
-                    spacing=4,
-                    controls=[
-                        ft.TextButton(
-                            "Simulator wie H10",
-                            icon=ft.Icons.SCIENCE,
-                            on_click=simulator(SIM_SYNTH, "Simulator H10"),
-                        ),
-                        ft.TextButton(
-                            "Simulator wie Verity",
-                            icon=ft.Icons.SCIENCE_OUTLINED,
-                            on_click=simulator(SIM_PPI, "Simulator Verity"),
-                        ),
-                        # Wie eine Uhr, die nur den Puls sendet (Ben, 17.10.2026)
-                        ft.TextButton(
-                            "Simulator wie Uhr (nur Puls)",
-                            icon=ft.Icons.WATCH_OUTLINED,
-                            on_click=simulator(SIM_PULS, "Simulator Uhr"),
-                        ),
-                    ],
-                ),
-            ),
+            # Ankerpunkte der Tutorials (`ui/tutorial.py`)
+            tutorial_ui.anker(state, "live.verbinden", verbinden_karte, radius=16),
+            tutorial_ui.anker(state, "live.simulator", simulator_karte, radius=16),
         ],
     )
 
@@ -2725,13 +2730,19 @@ def _hrv_liste(page: ft.Page, state: AppState, eintraege: list[Any]) -> ft.Contr
             ),
         )
         zeilen.append(
-            ft.ListTile(
-                leading=ft.Icon(ft.Icons.MONITOR_HEART_OUTLINED),
-                title=ft.Text(a.title or datum, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
-                subtitle=ft.Text("  ·  ".join(unten), size=12, max_lines=2),
-                trailing=ziele_liste.symbol(haupt, blatt),
-                on_click=oeffner(a.id),
-                on_long_press=blatt,
+            tutorial_ui.anker(
+                state,
+                f"aufzeichnungen.zeile.{a.id}",
+                ft.ListTile(
+                    leading=ft.Icon(ft.Icons.MONITOR_HEART_OUTLINED),
+                    title=ft.Text(a.title or datum, max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+                    subtitle=ft.Text("  ·  ".join(unten), size=12, max_lines=2),
+                    trailing=ziele_liste.symbol(haupt, blatt),
+                    on_click=oeffner(a.id),
+                    on_long_press=blatt,
+                ),
+                # „aufzeichnungen.titel.…“: links — dort öffnet der Tipp die Auswertung
+                teile={f"aufzeichnungen.titel.{a.id}": (0.0, 0.0, 0.8, 1.0)},
             )
         )
     liste = ft.ListView(expand=True, padding=ft.Padding.only(bottom=24), controls=zeilen)
@@ -2770,13 +2781,21 @@ def _aufzeichnungen(page: ft.Page, state: AppState, eintraege: list[Any]) -> ft.
             expand=True,
             spacing=0,
             controls=[
-                ft.TabBar(
-                    secondary=True,
-                    scrollable=False,
-                    tabs=[
-                        _reiter(zahl("Strecken", len(trainings)), ft.Icons.ROUTE),
-                        _reiter(zahl("Messungen", len(eintraege)), ft.Icons.MONITOR_HEART_OUTLINED),
-                    ],
+                tutorial_ui.anker(
+                    state,
+                    "aufzeichnungen.reiter",
+                    ft.TabBar(
+                        secondary=True,
+                        scrollable=False,
+                        tabs=[
+                            _reiter(zahl("Strecken", len(trainings)), ft.Icons.ROUTE),
+                            _reiter(
+                                zahl("Messungen", len(eintraege)),
+                                ft.Icons.MONITOR_HEART_OUTLINED,
+                            ),
+                        ],
+                    ),
+                    radius=0,
                 ),
                 ft.Container(expand=True, content=inhalt),
             ],
@@ -2853,20 +2872,30 @@ def messung(page: ft.Page, state: AppState) -> ft.Control:
             spacing=0,
             controls=[
                 # Gleich breit über die ganze Zeile, wie unter „Übungen" (Ben, 16.10.2026)
-                ft.TabBar(
-                    scrollable=False,
-                    on_click=reiter_getippt,
-                    tabs=[
-                        ft.Tab(
-                            label=ft.Row(
-                                tight=True,
-                                spacing=6,
-                                controls=[live_reiter.symbol, live_reiter.text],
-                            )
-                        ),
-                        _reiter("GPS", ft.Icons.GPS_FIXED),
-                        _reiter("Aufzeichnungen", ft.Icons.FOLDER_OPEN_OUTLINED),
-                    ],
+                tutorial_ui.anker(
+                    state,
+                    "messung.reiter",
+                    ft.TabBar(
+                        scrollable=False,
+                        on_click=reiter_getippt,
+                        tabs=[
+                            ft.Tab(
+                                label=ft.Row(
+                                    tight=True,
+                                    spacing=6,
+                                    controls=[live_reiter.symbol, live_reiter.text],
+                                )
+                            ),
+                            _reiter("GPS", ft.Icons.GPS_FIXED),
+                            _reiter("Aufzeichnungen", ft.Icons.FOLDER_OPEN_OUTLINED),
+                        ],
+                    ),
+                    radius=0,
+                    # je Unterreiter ein eigener Ankerpunkt: „messung.reiter.gps“ …
+                    teile={
+                        f"messung.reiter.{name}": (i / 3, 0.0, 1 / 3, 1.0)
+                        for i, name in enumerate(tu.TABS["messung"])
+                    },
                 ),
                 ft.Container(expand=True, content=inhalt),
             ],

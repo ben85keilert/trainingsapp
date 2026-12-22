@@ -413,7 +413,9 @@ def hauptansicht(page: ft.Page, state: AppState) -> ft.View:
             title=ft.Text("Trainingsassistent"),
             center_title=False,
             actions=[
-                timer_knopf(page, state, "leiste"),
+                tutorial_ui.anker(
+                    state, "haupt.timer", timer_knopf(page, state, "leiste"), radius=20
+                ),
                 ft.Container(
                     padding=ft.Padding.only(left=4, right=4),
                     content=ft.Text(state.profil.name, size=13, opacity=0.8),

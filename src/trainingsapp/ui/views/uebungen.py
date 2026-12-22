@@ -148,7 +148,13 @@ def plaene_liste(page: ft.Page, state: AppState) -> ft.Control:
             on_click=oeffner(plan.id),
             on_long_press=blatt,
         )
-        return tutorial_ui.anker(state, f"plaene.zeile.{plan.id}", zeile)
+        # „plaene.titel.…“: die linke Hälfte — dort öffnet der Tipp den Plan zum Bearbeiten
+        return tutorial_ui.anker(
+            state,
+            f"plaene.zeile.{plan.id}",
+            zeile,
+            teile={f"plaene.titel.{plan.id}": (0.0, 0.0, 0.5, 1.0)},
+        )
 
     if not plaene:
         return ft.Container(

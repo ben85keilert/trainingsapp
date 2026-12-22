@@ -1,8 +1,11 @@
-"""Lage eines Controls auf dem Bildschirm als Flet-Service (nur in der gebauten App).
+"""Lage eines Controls auf dem Bildschirm und die Sperrschicht der Tutorials als
+Flet-Service (nur in der gebauten App).
 
 Flet meldet die Größe eines Controls, nicht seine Lage. Die Dart-Seite sucht das Widget, das
-Flet für ein Control gebaut hat, und gibt sein Rechteck in Fensterkoordinaten zurück — für den
-Lichtkegel der Tutorials (`docs/plan_tutorials.md` §6).
+Flet für ein Control gebaut hat, und gibt sein Rechteck in Fensterkoordinaten zurück. Dazu
+legt sie auf Wunsch eine Abdunklung über die **ganze** App, die Tipps nur an zwei Stellen
+durchlässt (`sperren`) — Flets ``page.overlay`` liegt im Körper der Ansicht und erreicht
+Titelleiste, Navigationsleiste und runden Knopf nicht (`docs/plan_tutorials.md` §6).
 
 Regeln für Aufrufer (wie flet_ton):
 
@@ -46,6 +49,36 @@ class FletLage(ft.Service):
                 lagen.append(None)
         lagen += [None] * (len(controls) - len(lagen))
         return lagen[: len(controls)]
+
+    async def sperren(
+        self,
+        ziel: ft.Control | None,
+        blase: ft.Control,
+        *,
+        anteil: Sequence[float] = (0.0, 0.0, 1.0, 1.0),
+        durchlass: bool = False,
+        radius: float = 14.0,
+    ) -> bool:
+        """Legt die Sperrschicht über die ganze App: abgedunkelt bis auf ein Loch um ``ziel``
+        (``anteil``: ein Teil davon, je 0–1) und die Stelle von ``blase``. Tipps kommen nur
+        an der Blase an — mit ``durchlass`` auch am Ziel. Ein neuer Aufruf zieht die Schicht
+        um. ``True``, wenn sie steht und die Blase gefunden ist; sonst sperrt sie nichts."""
+        antwort = await self._invoke_method(
+            "sperren",
+            {
+                "ziel": ziel._i if ziel is not None else None,
+                "blase": blase._i,
+                "anteil": [float(a) for a in anteil],
+                "durchlass": bool(durchlass),
+                "radius": float(radius),
+            },
+            timeout=_FRIST,
+        )
+        return antwort is True
+
+    async def entsperren(self) -> None:
+        """Nimmt die Sperrschicht weg (nichts passiert, wenn keine steht)."""
+        await self._invoke_method("entsperren", {}, timeout=_FRIST)
 
 
 def verfuegbar(page: ft.Page) -> bool:

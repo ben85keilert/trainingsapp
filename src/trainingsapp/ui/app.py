@@ -338,6 +338,11 @@ def hauptansicht(page: ft.Page, state: AppState) -> ft.View:
 
     def reiter_zeigen(reiter: str) -> None:
         state.reiter = reiter
+        if state.tutorial is not None:
+            # Im Tutorial zeichnet jeder Wechsel des Orts ganz neu: Anker, Rahmen und die
+            # Frage, ob ein geführter Schritt angekommen ist (`ui/tutorial.vor_dem_bauen`)
+            state.neu_zeichnen()
+            return
         koerper.content = inhalt()
         hauptansicht_aktualisieren()
         leiste_auffrischen(state)  # auf „Heute“ steht die Einheit im eigenen Reiter
@@ -428,7 +433,20 @@ def hauptansicht(page: ft.Page, state: AppState) -> ft.View:
         # Die Leiste gehört der View, nicht dem Inhalt: So setzt Flutter den
         # runden Knopf darüber und hält beides aus der Android-Systemleiste.
         # Tutorial: mit dem Rahmen kommt ein Stack um die Leiste zurück, sonst sie selbst
-        navigation_bar=cast(Any, tutorial_ui.anker(state, "haupt.navigation", leiste, radius=0)),
+        navigation_bar=cast(
+            Any,
+            tutorial_ui.anker(
+                state,
+                "haupt.navigation",
+                leiste,
+                radius=0,
+                # je Reiter ein eigener Ankerpunkt: „haupt.nav.uebungen“ …
+                teile={
+                    f"haupt.nav.{name}": (i / len(schluessel), 0.0, 1 / len(schluessel), 1.0)
+                    for i, name in enumerate(schluessel)
+                },
+            ),
+        ),
         controls=[*label, koerper],
         can_pop=False,
         on_confirm_pop=zurueck_auf_der_startseite,

@@ -1,10 +1,17 @@
 # Tutorial „Die Startseite“ — das Muster für alle weiteren (`docs/plan_tutorials.md` §3).
 #
-# Je Schritt: `anker` (worauf er zeigt; die Ansicht meldet den Namen an), `art` („kegel“ =
-# Lichtkegel, nur erklären, Vorgabe · „rahmen“ = Rahmen und Textband, die App bleibt bedienbar),
-# `text`. Dazu nach Bedarf `route` und `reiter` (wo der Schritt steht; gilt weiter, bis ein
-# Schritt etwas anderes nennt), `band` („oben“ | „unten“: wo das Band steht, wenn die Lage
-# nicht gemessen ist) und `weiter` (eine Route — ist die Person dort, geht es von selbst weiter).
+# Je Schritt: `anker` (worauf er zeigt; die Ansicht meldet den Namen an), `art` und `text`.
+# Die Art sagt, wie weit die App gesperrt ist:
+#   „kegel“ (Vorgabe)  alles gesperrt, abgedunkelt bis auf das Ziel — zum Lesen
+#   „ziel“             geführt: nur das Ziel nimmt den Tipp an; weiter geht es, sobald die App
+#                      dort ist, wo der nächste Schritt steht
+#   „frei“             Rahmen und Textband, die App bleibt bedienbar — zum Ausprobieren
+# Wo der Schritt steht: `route`, `reiter` (heute · uebungen · messung · verlauf), `tab`
+# (Unterreiter) und `ort` — wie der Ort für die Person heißt („Übungen › Pläne“). Alle vier
+# gelten weiter, bis ein Schritt etwas anderes nennt. Dazu nach Bedarf `band` („oben“ |
+# „unten“: wo das Band steht, wenn die Lage nicht gemessen ist), `weiter` (eine Route — ist
+# die Person dort, geht es von selbst weiter) und `auch` (eine Route, die beim freien
+# Ausprobieren noch zum Schritt gehört; „*“ am Ende erlaubt).
 # Beispieldaten: `ui/tutorial_daten.py`.
 
 id = "startseite"
@@ -13,6 +20,7 @@ text = "Was heute ansteht, was gemacht ist, Notizen und Werte zum Tag"
 minuten = 3
 
 [[schritt]]
+ort = "Heute"
 anker = "heute.kopf"
 text = "Die Startseite zeigt den heutigen Tag. Der Pfeil geht einen Tag zurück, der Kalender springt zu jedem anderen Tag."
 
@@ -26,7 +34,7 @@ text = "Unter „Steht an“ liegen die Pläne für heute. Die Morgenrunde ist b
 
 [[schritt]]
 anker = "heute.offen"
-art = "rahmen"
+art = "frei"
 text = "Probier es aus: Tippe auf „Beckenheben (Brücke)“. Damit ist die Übung für heute abgehakt. Es sind Beispieldaten, deinen eigenen Einträgen passiert nichts."
 
 [[schritt]]
@@ -41,7 +49,7 @@ text = "„Zum Tag“ sammelt, was zu keiner Übung gehört: Notizen und eigene 
 
 [[schritt]]
 anker = "heute.zum_tag"
-art = "rahmen"
+art = "frei"
 band = "oben"
 text = "Probier es aus: Tippe auf „+ Notiz“ und schreib einen Satz. Gespeichert wird von selbst, „Fertig“ schließt die Notiz."
 

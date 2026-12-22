@@ -694,11 +694,13 @@ class AppState:
     verbindet: bool = False
     #: Tutorials (`ui/tutorial.py`, `docs/plan_tutorials.md`): das laufende
     #: (`ui.tutorial.Tutoriallauf`, ``None`` = keines), die Ankerpunkte der gebauten Ansichten
-    #: (Name → Control; jeder Aufbau meldet sie neu an) und das Control im Overlay (Band oder
-    #: Lichtkegel)
+    #: (Name → `ui.tutorial.Ankerpunkt`; jeder Aufbau meldet sie neu an) und was im Overlay
+    #: liegt (Band oder Blase)
     tutorial: Any = None
     tutorial_anker: dict[str, Any] = field(default_factory=dict)
-    tutorial_overlay: Any = None
+    tutorial_overlay: list[Any] = field(default_factory=list)
+    #: Eben durchgegangenes Tutorial (ID) — die Karte am Ende kommt, wenn die Ansicht steht
+    tutorial_ende: str | None = None
     #: Lage eines Controls messen (`flet_lage.FletLage`, nur in der gebauten App und der
     #: gebauten Web-Fassung) — ohne sie wird aus dem Lichtkegel der Rahmen
     lage: Any = None

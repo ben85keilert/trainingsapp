@@ -1,11 +1,22 @@
 import 'package:flet/flet.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
-/// Flet-Service „FletLage": wo liegt ein Control auf dem Bildschirm?
+import 'sperrschicht.dart';
+
+/// Flet-Service „FletLage": wo liegt ein Control auf dem Bildschirm — und die
+/// Sperrschicht der Tutorials.
 ///
-/// Methode (Python → Dart): `messen` {ids: [int], zeigen: bool} →
-/// je ID `[x, y, breite, hoehe]` in logischen Pixeln des Fensters oder `null`,
-/// wenn Flet für das Control gerade kein Widget gebaut hat.
+/// Methoden (Python → Dart):
+///
+/// - `messen` {ids: [int], zeigen: bool} → je ID `[x, y, breite, hoehe]` in
+///   logischen Pixeln des Fensters oder `null`, wenn Flet für das Control
+///   gerade kein Widget gebaut hat.
+/// - `sperren` {ziel: int?, blase: int, anteil: [4 × double], durchlass: bool,
+///   radius: double} → `true`, wenn die Sperrschicht steht **und** die Blase
+///   gefunden ist. Legt die Abdunklung über die ganze App (`sperrschicht.dart`)
+///   mit Loch um das Ziel; `anteil` nimmt einen Teil des Ziels (ein Reiter
+///   einer Leiste). Ziel und Blase werden mit jedem Bild nachgemessen.
+/// - `entsperren` {} → nimmt die Schicht weg.
 ///
 /// Flet baut jedes Control über ein `ControlWidget`, das sein `Control` (mit
 /// der ID) trägt. Der Dienst geht den Element-Baum ab der Wurzel durch, bis er
@@ -16,8 +27,19 @@ import 'package:flutter/widgets.dart';
 ///
 /// Steht dieselbe ID mehrfach im Baum (die alte Ansicht unter der neuen), gilt
 /// der letzte Fund: Der Navigator baut die oberste Route zuletzt.
+///
+/// **Die Sperrschicht gibt von selbst auf:** Findet sie die Blase länger als
+/// [Sperre.geduld] nicht (Python hat neu gezeichnet und sich nicht mehr gemeldet),
+/// nimmt sie sich weg. Ohne Blase sperrt sie ohnehin nichts.
 class FletLageService extends FletService {
   FletLageService({required super.control});
+
+  late final Sperre _sperre = Sperre(suchen: _suchen);
+
+  /// Zählt `sperren` und `entsperren` — ein `sperren`, das noch auf sein Bild
+  /// wartet, gilt nicht mehr, wenn inzwischen ein neuer Auftrag kam
+  int _auftrag = 0;
+  bool _weg = false;
 
   @override
   void init() {
@@ -41,15 +63,8 @@ class FletLageService extends FletService {
   }
 
   List<double>? _rechteck(Element? element) {
-    if (element == null || !element.mounted) return null;
-    final render = element.findRenderObject();
-    if (render is! RenderBox || !render.attached || !render.hasSize) {
-      return null;
-    }
-    final ecke = render.localToGlobal(Offset.zero);
-    final groesse = render.size;
-    if (!ecke.dx.isFinite || !ecke.dy.isFinite) return null;
-    return [ecke.dx, ecke.dy, groesse.width, groesse.height];
+    final r = Sperre.rechteck(element);
+    return r == null ? null : [r.left, r.top, r.width, r.height];
   }
 
   Future<dynamic> _invoke(String name, dynamic args) async {
@@ -80,6 +95,27 @@ class FletLageService extends FletService {
           }
         }
         return ids.map((id) => _rechteck(funde[id])).toList();
+      case "sperren":
+        final auftrag = ++_auftrag;
+        // Was Python eben geändert hat (die Blase an ihrem Platz), steht erst
+        // nach dem nächsten Bild
+        WidgetsBinding.instance.scheduleFrame();
+        await WidgetsBinding.instance.endOfFrame;
+        if (_weg || auftrag != _auftrag) return false;
+        final anteil = ((a["anteil"] as List?) ?? const [])
+            .map((e) => (e as num).toDouble())
+            .toList();
+        return _sperre.sperren(
+          ziel: (a["ziel"] as num?)?.toInt(),
+          blase: (a["blase"] as num?)?.toInt(),
+          anteil: anteil,
+          durchlass: a["durchlass"] == true,
+          radius: (a["radius"] as num?)?.toDouble() ?? 14,
+        );
+      case "entsperren":
+        ++_auftrag;
+        _sperre.entsperren();
+        return true;
       default:
         throw Exception("Unbekannte Methode: $name");
     }
@@ -88,6 +124,8 @@ class FletLageService extends FletService {
   @override
   void dispose() {
     debugPrint("FletLageService(${control.id}).dispose");
+    _weg = true;
+    _sperre.dispose();
     control.removeInvokeMethodListener(_invoke);
     super.dispose();
   }

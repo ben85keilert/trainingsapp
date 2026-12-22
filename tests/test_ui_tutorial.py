@@ -1,6 +1,7 @@
 """Tutorials in der laufenden App (`ui/tutorial.py`, `docs/plan_tutorials.md` §4–§6): Start und
 Ende tauschen den Zustand und lassen die Daten der Person unberührt; jeder Ankerpunkt der
-mitgelieferten Dateien meldet sich an seinem Ort an; Rahmen, Band und Lichtkegel. Nur mit flet."""
+mitgelieferten Dateien meldet sich an seinem Ort an; Rahmen und Band, Sperre und Blase, der
+Rückweg nach dem Verlaufen und die Karte am Ende. Nur mit flet."""
 
 from __future__ import annotations
 
@@ -171,7 +172,8 @@ def test_durchgehen_bis_fertig_merkt_das_tutorial(page, state) -> None:
     lauf(tutorial_ui.starten(page, state, tutorial))
     for i in range(len(tutorial.schritte)):
         (band,) = marken(page, tutorial_ui.BAND)
-        assert f"schritt {i + 1} von {len(tutorial.schritte)}" in texte(band)
+        assert f"{i + 1} von {len(tutorial.schritte)}" in texte(band)
+        assert "tutorial · die startseite" in texte(band) and "heute" in texte(band)
         letzter = i == len(tutorial.schritte) - 1
         lauf(knopf(band, "Fertig" if letzter else "Weiter").on_click())
     assert state.tutorial is None and state.tutorials_gesehen() == {"startseite"}
@@ -257,39 +259,166 @@ def test_schritt_mit_weiter_geht_von_selbst_wenn_die_person_ankommt(page, state)
         "titel": "X",
         "minuten": 1,
         "schritt": [
-            {"text": "Öffne die Einstellungen", "art": "rahmen", "weiter": "/einstellungen"},
-            {"text": "Da bist du", "route": "/einstellungen"},
+            {
+                "text": "Öffne die Einstellungen",
+                "ort": "Heute",
+                "art": "frei",
+                "weiter": "/einstellungen",
+            },
+            {"text": "Da bist du", "route": "/einstellungen", "ort": "Einstellungen"},
         ],
     }
     lauf(tutorial_ui.starten(page, state, tu.lesen(roh)))
     assert state.tutorial.lauf.index == 0
     lauf(page.push_route("/einstellungen"))  # die Person tippt auf das Zahnrad
     assert state.tutorial.lauf.index == 1
-    assert "schritt 2 von 2" in texte(marken(page, tutorial_ui.BAND)[0])
+    band = texte(marken(page, tutorial_ui.BAND)[0])
+    assert "2 von 2" in band and "einstellungen" in band
 
 
 # ---------------------------------------------------------------------------
-# Lichtkegel (mit der Erweiterung flet_lage)
+# Der Ort: geführte Schritte, Verlaufen, Rückweg
+# ---------------------------------------------------------------------------
+
+#: Vier Schritte über drei Orte: Heute → Übungen › Katalog → Übungen › Pläne → Einstellungen
+RUNDE = {
+    "id": "runde",
+    "titel": "Runde",
+    "minuten": 1,
+    "schritt": [
+        {"text": "Tippe unten auf Übungen", "ort": "Heute", "art": "ziel",
+         "anker": "haupt.nav.uebungen"},
+        {"text": "Tippe auf Pläne", "reiter": "uebungen", "tab": "katalog",
+         "ort": "Übungen › Katalog", "art": "ziel", "anker": "haupt.nav.uebungen"},
+        {"text": "Tippe auf das Zahnrad", "tab": "plaene", "ort": "Übungen › Pläne",
+         "art": "ziel", "anker": "haupt.einstellungen"},
+        {"text": "Da bist du", "route": "/einstellungen", "ort": "Einstellungen"},
+    ],
+}  # fmt: skip
+
+
+def test_gefuehrter_schritt_geht_weiter_sobald_die_app_am_naechsten_ort_ist(page, state) -> None:
+    lauf(tutorial_ui.starten(page, state, tu.lesen(RUNDE)))
+    t = state.tutorial
+    assert t.lauf.index == 0 and tutorial_ui.app_ort(page, state) == tu.Ort("/", "heute")
+    # ohne Erweiterung: Rahmen um den einen Reiter der Leiste, die App bleibt bedienbar
+    (rahmen,) = marken(page, tutorial_ui.RAHMEN)
+    assert rahmen.expand == 250 and rahmen.ignore_interactions
+    assert knopf(marken(page, tutorial_ui.BAND)[0], "Für mich tippen")
+
+    state.reiter = "uebungen"  # die Person tippt unten auf „Übungen“ …
+    page.zeichnen()
+    assert t.lauf.index == 1 and "übungen › katalog" in texte(marken(page, tutorial_ui.BAND)[0])
+    state.uebungen_tab = 1  # … dann auf den Reiter „Pläne“
+    page.zeichnen()
+    assert t.lauf.index == 2
+    lauf(page.push_route("/einstellungen"))  # … dann auf das Zahnrad
+    assert t.lauf.index == 3 and t.am_ort
+
+
+def test_fuer_mich_tippen_bringt_die_app_an_den_naechsten_ort(page, state) -> None:
+    lauf(tutorial_ui.starten(page, state, tu.lesen(RUNDE)))
+    for ort in (
+        tu.Ort("/", "uebungen", "katalog"),
+        tu.Ort("/", "uebungen", "plaene"),
+        tu.Ort("/einstellungen"),
+    ):
+        lauf(knopf(marken(page, tutorial_ui.BAND)[0], "Für mich tippen").on_click())
+        assert tutorial_ui.app_ort(page, state) == ort and state.tutorial.am_ort
+    # und „Zurück“ bringt sie wieder an den Ort des Schritts davor
+    lauf(knopf(marken(page, tutorial_ui.BAND)[0], "Zurück").on_click())
+    assert tutorial_ui.app_ort(page, state) == tu.Ort("/", "uebungen", "plaene")
+    assert state.tutorial.lauf.index == 2
+
+
+def test_wer_sich_verlaeuft_bekommt_den_rueckweg(page, state) -> None:
+    """Ben, 22.12.2026: „gerade beim ersten mal soll man nicht verloren gehen“."""
+    lauf(tutorial_ui.starten(page, state, startseite()))
+    for _ in range(3):
+        lauf(tutorial_ui.weiter(page, state))
+    t = state.tutorial
+    assert t.lauf.schritt.art == tu.FREI and marken(page, tutorial_ui.RAHMEN)
+
+    state.reiter = "verlauf"  # beim Ausprobieren unten auf „Verlauf“ getippt
+    page.zeichnen()
+    (band,) = marken(page, tutorial_ui.BAND)
+    assert not t.am_ort and tutorial_ui.VERLAUFEN.lower() in texte(band)
+    (zeile,) = marken(page, tutorial_ui.RUECKWEG)
+    assert zeile.value == "Schritt 4 steht unter: Heute"
+    assert not marken(page, tutorial_ui.RAHMEN), "kein Rahmen um etwas, das hier nicht gemeint ist"
+    with pytest.raises(AssertionError):
+        knopf(band, "Weiter")  # erst zurück, dann weiter
+
+    lauf(knopf(band, "Zurück zum Schritt").on_click())
+    assert t.am_ort and state.reiter == "heute" and t.lauf.index == 3
+    assert marken(page, tutorial_ui.RAHMEN) and not marken(page, tutorial_ui.RUECKWEG)
+
+    # auch eine andere Route (Zahnrad, Zurück-Taste) ist „woanders“
+    lauf(page.push_route("/einstellungen"))
+    assert not t.am_ort and marken(page, tutorial_ui.RUECKWEG)
+    lauf(knopf(marken(page, tutorial_ui.BAND)[0], "Zurück zum Schritt").on_click())
+    assert page.route == "/" and t.am_ort
+
+
+def test_auch_laesst_beim_ausprobieren_weitere_routen_gelten(page, state) -> None:
+    roh = {
+        "id": "x",
+        "titel": "X",
+        "minuten": 1,
+        "schritt": [
+            {"text": "Sieh dich um", "ort": "Heute", "art": "frei", "auch": "/einstellungen*"},
+            {"text": "Ende"},
+        ],
+    }
+    lauf(tutorial_ui.starten(page, state, tu.lesen(roh)))
+    lauf(page.push_route("/einstellungen/tutorials"))
+    assert state.tutorial.am_ort and not marken(page, tutorial_ui.RUECKWEG)
+    lauf(page.push_route("/pakete"))
+    assert not state.tutorial.am_ort and marken(page, tutorial_ui.RUECKWEG)
+
+
+# ---------------------------------------------------------------------------
+# Sperre und Blase (mit der Erweiterung flet_lage)
 # ---------------------------------------------------------------------------
 
 
 class Lage:
-    """Statt der Erweiterung: jedes Ziel an derselben Stelle, die Fläche ist der Bildschirm."""
+    """Statt der Erweiterung: der Körper zwischen Titel- und Navigationsleiste, jedes Ziel an
+    derselben Stelle. Merkt sich, was gesperrt wurde."""
 
-    def __init__(self, antwortet: bool = True) -> None:
+    def __init__(self, antwortet: bool = True, steht: bool = True) -> None:
         self.antwortet = antwortet
-        self.gefragt: list[int] = []
+        self.steht = steht
+        self.gefragt = 0
+        self.gesperrt: list[SimpleNamespace] = []
+        self.entsperrt = 0
 
     async def messen(self, controls, *, zeigen=False):
-        self.gefragt.append(len(controls))
+        self.gefragt += 1
         if not self.antwortet:
             raise TimeoutError
-        return [
-            (0.0, 0.0, 412.0, 860.0)
-            if getattr(c, "data", None) == tutorial_ui.KEGEL
-            else (12.0, 60.0, 388.0, 46.0)
-            for c in controls
-        ]
+        lagen = []
+        for c in controls:
+            if getattr(c, "height", None) == 0:  # die Marken am Rand des Körpers
+                lagen.append((0.0, 64.0 if c.top == 0 else 780.0, 412.0, 0.0))
+            else:
+                leiste = isinstance(c, ft.NavigationBar)  # sie liegt unter dem Körper
+                lagen.append((0.0, 780.0, 412.0, 80.0) if leiste else self.ziel)
+        return lagen
+
+    #: Wo ein Ziel im Körper liegt
+    ziel = (12.0, 120.0, 388.0, 46.0)
+
+    async def sperren(self, ziel, blase, *, anteil, durchlass, radius):
+        if not self.antwortet:
+            raise TimeoutError
+        self.gesperrt.append(
+            SimpleNamespace(ziel=ziel, blase=blase, anteil=tuple(anteil), durchlass=durchlass)
+        )
+        return self.steht
+
+    async def entsperren(self):
+        self.entsperrt += 1
 
 
 async def _aufgaben(page) -> None:
@@ -297,38 +426,105 @@ async def _aufgaben(page) -> None:
         await page.aufgaben.pop(0)
 
 
-def test_lichtkegel_ist_ein_dialog_ueber_alles_mit_loch_und_blase(page, state) -> None:
+def test_sperre_mit_blase_neben_dem_ziel(page, state) -> None:
     state.lage = Lage()
 
     async def ablauf() -> None:
         await tutorial_ui.starten(page, state, startseite())
         await _aufgaben(page)
-        (dialog,) = page.dialoge
-        assert isinstance(dialog, ft.AlertDialog) and dialog.modal and dialog.open
-        assert dialog.inset_padding == 0 and dialog.bgcolor == ft.Colors.TRANSPARENT
-        # kein Rahmen, kein Band im Körper: die App ist gesperrt, die Blase trägt die Knöpfe
-        assert not page.overlay and not marken(page, tutorial_ui.RAHMEN)
-        assert len(marken(page, tutorial_ui.LOCH)) == 1
-        (blase,) = marken(page, tutorial_ui.BAND)
-        assert "schritt 1 von 10" in texte(blase)
+        t = state.tutorial
+        # kein Rahmen, kein Band: Die App ist gesperrt, die Blase trägt Text und Knöpfe
+        assert not marken(page, tutorial_ui.RAHMEN) and not marken(page, tutorial_ui.BAND)
+        (blase,) = marken(page, tutorial_ui.BLASE)
+        assert page.overlay == [t.oben, t.unten, blase]
+        assert "1 von 10" in texte(blase) and "beispieldaten" in texte(blase)
+        # das Ziel liegt oben im Körper (120 − 64): die Blase steht darunter
+        assert blase.top == 120 + 46 + tu.LUFT + 14 - 64 and blase.bottom is None
+        (auftrag,) = state.lage.gesperrt
+        assert auftrag.ziel is state.tutorial_anker["heute.kopf"].control
+        assert auftrag.blase is blase and not auftrag.durchlass and auftrag.anteil == tu.GANZ
 
-        # Schritt 2 liegt auf derselben Ansicht: derselbe Dialog, neues Loch — nichts baut neu
+        # Schritt 2 liegt auf derselben Ansicht: dieselbe Blase, neues Loch — nichts baut neu
         ansicht = page.views[-1]
         await knopf(blase, "Weiter").on_click()
         await _aufgaben(page)
-        assert page.dialoge == [dialog] and dialog.open and page.views[-1] is ansicht
-        assert "schritt 2 von 10" in texte(marken(page, tutorial_ui.BAND)[0])
+        assert page.views[-1] is ansicht and marken(page, tutorial_ui.BLASE) == [blase]
+        assert "2 von 10" in texte(blase)
+        assert state.lage.gesperrt[-1].ziel is state.tutorial_anker["heute.darstellung"].control
 
-        # Schritt 4 ist zum Ausprobieren: der Dialog geht zu, Rahmen und Band kommen
+        # baut die App von sich aus neu, bleibt die Blase stehen und die Sperre zieht nach
+        page.zeichnen()
+        await _aufgaben(page)
+        assert marken(page, tutorial_ui.BLASE) == [blase] and len(state.lage.gesperrt) == 3
+        assert state.lage.gesperrt[-1].ziel is state.tutorial_anker["heute.darstellung"].control
+
+        # Schritt 4 ist zum Ausprobieren: Die Sperre geht, Rahmen und Band kommen
         await tutorial_ui.weiter(page, state)
         await _aufgaben(page)
         await tutorial_ui.weiter(page, state)
         await _aufgaben(page)
-        assert state.tutorial.lauf.schritt.art == tu.RAHMEN
-        assert not dialog.open and len(page.overlay) == 1 and marken(page, tutorial_ui.RAHMEN)
+        assert t.lauf.schritt.art == tu.FREI and state.lage.entsperrt == 1
+        assert not marken(page, tutorial_ui.BLASE)
+        assert marken(page, tutorial_ui.BAND) and marken(page, tutorial_ui.RAHMEN)
+
+        # und mit dem nächsten Schritt liegt sie wieder
+        await tutorial_ui.weiter(page, state)
+        await _aufgaben(page)
+        assert marken(page, tutorial_ui.BLASE) and not marken(page, tutorial_ui.BAND)
 
         await tutorial_ui.beenden(page, state, fertig=False)
-        assert all(not d.open for d in page.dialoge)
+        assert state.lage.entsperrt == 2 and not page.overlay
+
+    lauf(ablauf())
+
+
+def test_gefuehrter_schritt_laesst_nur_das_ziel_durch(page, state) -> None:
+    state.lage = Lage()
+
+    async def ablauf() -> None:
+        await tutorial_ui.starten(page, state, tu.lesen(RUNDE))
+        await _aufgaben(page)
+        (auftrag,) = state.lage.gesperrt
+        # nur der Reiter „Übungen“ der Leiste: ein Viertel, das zweite
+        assert auftrag.durchlass
+        assert auftrag.ziel is state.tutorial_anker["haupt.navigation"].control
+        assert auftrag.anteil == (0.25, 0.0, 0.25, 1.0)
+        (blase,) = marken(page, tutorial_ui.BLASE)
+        # die Leiste liegt unter dem Körper: die Blase steht an seinem unteren Rand, über
+        # dem runden Knopf
+        assert blase.top is None and blase.bottom == tutorial_ui.KNOPF_PX
+        assert knopf(blase, "Für mich tippen")
+        with pytest.raises(AssertionError):
+            knopf(blase, "Weiter")
+
+        state.reiter = "uebungen"  # der Tipp kommt durch das Loch bei der App an
+        page.zeichnen()
+        await _aufgaben(page)
+        assert state.tutorial.lauf.index == 1
+        assert "übungen › katalog" in texte(marken(page, tutorial_ui.BLASE)[0])
+
+    lauf(ablauf())
+
+
+def test_verlaufen_hebt_die_sperre_auf(page, state) -> None:
+    """Die Zurück-Taste des Geräts geht an der Sperre vorbei — danach ist die App woanders."""
+    state.lage = Lage()
+
+    async def ablauf() -> None:
+        await tutorial_ui.starten(page, state, tu.lesen(RUNDE))
+        for _ in range(3):
+            await tutorial_ui.weiter(page, state)
+        await _aufgaben(page)
+        assert page.route == "/einstellungen" and marken(page, tutorial_ui.BLASE)
+        vorher = state.lage.entsperrt
+        await page.push_route("/")  # Zurück-Taste
+        await _aufgaben(page)
+        assert state.lage.entsperrt == vorher + 1 and not marken(page, tutorial_ui.BLASE)
+        (band,) = marken(page, tutorial_ui.BAND)
+        assert "schritt 4 steht unter: einstellungen" in texte(band)
+        await knopf(band, "Zurück zum Schritt").on_click()
+        await _aufgaben(page)
+        assert page.route == "/einstellungen" and marken(page, tutorial_ui.BLASE)
 
     lauf(ablauf())
 
@@ -339,32 +535,82 @@ def test_antwortet_die_erweiterung_nicht_bleibt_die_app_bedienbar(page, state) -
     async def ablauf() -> None:
         await tutorial_ui.starten(page, state, startseite())
         await _aufgaben(page)
-        assert all(not d.open for d in page.dialoge), "ein leerer Schleier sperrte die App"
-        assert len(page.overlay) == 1 and marken(page, tutorial_ui.RAHMEN)
-        assert state.lage.gefragt[:2] == [2, 2]  # ein zweiter Versuch, dann der Rahmen
-        # der nächste Lichtkegel-Schritt versucht es wieder
+        assert not marken(page, tutorial_ui.BLASE)
+        assert marken(page, tutorial_ui.BAND) and marken(page, tutorial_ui.RAHMEN)
+        # gefragt wird einmal — nicht bei jedem Schritt wieder drei Sekunden lang
+        assert state.lage.gefragt == 1 and state.tutorial.sperre_aus
         await tutorial_ui.weiter(page, state)
-        assert state.tutorial.zeichnet(True) == tu.KEGEL
         await _aufgaben(page)
-        assert state.tutorial.zeichnet(True) == tu.RAHMEN and len(page.overlay) == 1
+        assert state.lage.gefragt == 1 and marken(page, tutorial_ui.BAND)
 
     lauf(ablauf())
 
 
-def test_weggedrueckter_lichtkegel_wird_zum_rahmen(page, state) -> None:
-    """Die Zurück-Taste schließt einen Dialog — das Tutorial stünde sonst ohne Knöpfe da."""
-    state.lage = Lage()
+def test_steht_die_sperre_nicht_wird_der_schritt_zum_rahmen(page, state) -> None:
+    """`sperren` meldet, ob die Schicht liegt **und** die Blase gefunden ist — sonst stünde
+    die Blase ohne Abdunklung da (oder gar nicht)."""
+    state.lage = Lage(steht=False)
 
     async def ablauf() -> None:
         await tutorial_ui.starten(page, state, startseite())
         await _aufgaben(page)
-        (dialog,) = page.dialoge
-        dialog.open = False  # Flutter hat ihn geschlossen
-        await dialog.on_dismiss(None)
+        t = state.tutorial
+        assert t.ohne_sperre == 0 and not t.sperre_aus
+        assert not marken(page, tutorial_ui.BLASE)
+        assert marken(page, tutorial_ui.BAND) and marken(page, tutorial_ui.RAHMEN)
+        # der nächste Schritt versucht es wieder
+        state.lage.steht = True
+        await tutorial_ui.weiter(page, state)
         await _aufgaben(page)
-        assert state.tutorial is not None and state.tutorial.dialog is None
-        assert len(page.overlay) == 1 and marken(page, tutorial_ui.RAHMEN)
-        assert page.dialoge == [dialog]
+        assert marken(page, tutorial_ui.BLASE) and not marken(page, tutorial_ui.BAND)
+
+    lauf(ablauf())
+
+
+# ---------------------------------------------------------------------------
+# Am Ende: der Weg durch alle Tutorials
+# ---------------------------------------------------------------------------
+
+
+def test_karte_am_ende_zeigt_den_weg_und_startet_das_naechste(page, state) -> None:
+    tutorials = tu.laden()
+
+    async def ablauf() -> None:
+        page.route = "/einstellungen/tutorials"
+        await tutorial_ui.starten(page, state, tutorials[0])
+        for _ in tutorials[0].schritte:
+            await tutorial_ui.weiter(page, state)
+        # die Person ist zurück bei ihren Daten — erst dann kommt die Karte
+        assert state.tutorial is None and page.route == "/einstellungen/tutorials"
+        assert not page.dialoge
+        await _aufgaben(page)
+        (karte,) = page.dialoge
+        assert karte.data == tutorial_ui.ENDE and karte.modal
+        inhalt = texte(karte)
+        assert f"{tutorials[0].titel.lower()}: geschafft" in inhalt
+        assert "wieder bei deinen eigenen daten" in inhalt
+        for tutorial in tutorials:
+            assert tutorial.titel.lower() in inhalt
+        if len(tutorials) == 1:
+            assert "das waren alle tutorials" in inhalt
+            return
+        assert "als nächstes" in inhalt
+        await_knopf = knopf(karte, "Weiter mit 2")
+        await_knopf.on_click()
+        assert not karte.open and state.tutorial is None  # erst, wenn die Karte zu ist
+        await karte.on_dismiss(None)
+        assert state.tutorial.lauf.tutorial.id == tutorials[1].id
+        assert state.tutorial.zurueck == "/einstellungen/tutorials"
+
+    lauf(ablauf())
+
+
+def test_beenden_vor_dem_ende_zeigt_keine_karte(page, state) -> None:
+    async def ablauf() -> None:
+        await tutorial_ui.starten(page, state, startseite())
+        await tutorial_ui.beenden(page, state, fertig=False)
+        await _aufgaben(page)
+        assert not page.dialoge and state.tutorials_gesehen() == set()
 
     lauf(ablauf())
 

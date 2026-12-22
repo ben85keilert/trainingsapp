@@ -1,9 +1,10 @@
 """Tutorials — Route `/einstellungen/tutorials` (Ben, 21.12.2026; `docs/plan_tutorials.md` §5).
 
-Die Liste der Rundgänge: je Tutorial eine Zeile (Titel, was es zeigt, Dauer, „durchgegangen“)
-mit „Starten“. Starten wechselt auf die Beispieldaten (`ui/tutorial.starten`) — die Daten der
-Person bleiben unberührt, das steht über der Liste. Läuft gerade etwas (Messung, Uhr,
-Einheit), startet nichts; die Zeile sagt, warum.
+Die Rundgänge als Weg: je Tutorial eine Zeile mit Nummer oder Haken (Titel, was es zeigt,
+Dauer, „durchgegangen“ oder „als Nächstes“) und „Starten“. Starten wechselt auf die
+Beispieldaten (`ui/tutorial.starten`) — die Daten der Person bleiben unberührt, das steht
+über der Liste. Läuft gerade etwas (Messung, Uhr, Einheit), startet nichts; die Zeile sagt,
+warum.
 
 `tutorial_karte` ist die Karte ganz oben im Menü der Einstellungen: der Verweis hierher und
 der Schalter „Auf der Startseite zeigen“ (`AppState.tutorials_startseite`).
@@ -14,7 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 import flet as ft
 
@@ -32,7 +33,8 @@ START = "tutorial_start:"
 SCHALTER = "tutorials_startseite"
 HINWEIS = (
     "Ein Tutorial führt Schritt für Schritt durch die App. Es spielt mit Beispieldaten: "
-    "Du kannst alles antippen und ausprobieren, deine eigenen Einträge bleiben unberührt."
+    "Deine eigenen Einträge bleiben unberührt. Die Reihenfolge ist ein Vorschlag — jedes "
+    "Tutorial geht auch für sich."
 )
 
 
@@ -76,7 +78,7 @@ def tutorials_view(page: Any, state: AppState) -> ft.View:
     tutorials, fehler = tutorials_lesen()
     gesehen = state.tutorials_gesehen()
 
-    def starter(t: tu.Tutorial, knopf: ft.FilledTonalButton) -> Callable[[], Any]:
+    def starter(t: tu.Tutorial, knopf: ft.FilledTonalButton | ft.FilledButton) -> Callable[[], Any]:
         async def starten() -> None:
             knopf.disabled = True
             knopf.content = "Beispieldaten …"
@@ -91,21 +93,26 @@ def tutorials_view(page: Any, state: AppState) -> ft.View:
 
         return starten
 
-    def zeile(t: tu.Tutorial) -> ft.Control:
-        knopf = ft.FilledTonalButton("Starten", icon=ft.Icons.PLAY_ARROW, data=START + t.id)
+    dran = tu.naechstes(tutorials, gesehen)
+
+    def zeile(t: tu.Tutorial, marke: ft.Control) -> ft.Control:
+        knopf: ft.FilledTonalButton | ft.FilledButton
+        if dran is not None and t.id == dran.id:
+            knopf = ft.FilledButton("Starten", icon=ft.Icons.PLAY_ARROW, data=START + t.id)
+        else:
+            knopf = ft.FilledTonalButton("Starten", icon=ft.Icons.PLAY_ARROW, data=START + t.id)
         knopf.on_click = starter(t, knopf)
         schritte = len(t.schritte)
         angaben = f"{schritte} Schritte · etwa {t.minuten} min"
         if t.id in gesehen:
             angaben += " · durchgegangen"
+        elif dran is not None and t.id == dran.id:
+            angaben = f"als Nächstes · {angaben}"
         return ft.Row(
             spacing=12,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
             controls=[
-                ft.Icon(
-                    ft.Icons.CHECK_CIRCLE if t.id in gesehen else ft.Icons.SCHOOL_OUTLINED,
-                    opacity=0.8,
-                ),
+                marke,
                 ft.Column(
                     spacing=1,
                     tight=True,
@@ -120,11 +127,16 @@ def tutorials_view(page: Any, state: AppState) -> ft.View:
             ],
         )
 
+    # Die Marken (Nummer oder Haken) sind dieselben wie auf der Karte am Ende eines Tutorials
+    marken = [cast(ft.Row, z).controls[0] for z in tutorial_ui.weg_zeilen(tutorials, gesehen, dran)]
+
     inhalt: list[ft.Control] = [ft.Text(HINWEIS, size=13, opacity=0.8)]
     if fehler is not None:
         inhalt.append(ft.Text(f"Tutorials nicht gelesen: {fehler}", size=13, color=ft.Colors.ERROR))
     if tutorials:
-        inhalt.append(karte(*[zeile(t) for t in tutorials], abstand=14))
+        inhalt.append(
+            karte(*[zeile(t, m) for t, m in zip(tutorials, marken, strict=True)], abstand=14)
+        )
     if state.tutorial is None:  # im Tutorial schriebe der Schalter in die Beispieldaten
         inhalt.append(karte(schalter_zeile(state), abstand=0))
     return ft.View(

@@ -1,6 +1,6 @@
-"""Tutorials spielen: Beispieldaten, Ankerpunkte, Rahmen, Textband, Lichtkegel.
+"""Tutorials spielen: Beispieldaten, Ankerpunkte, Sperre mit Blase, Rahmen mit Textband.
 
-Vertrag: `docs/plan_tutorials.md` §3–§6 (Ben, 21.12.2026). Was ein Tutorial sagt, steht in
+Vertrag: `docs/plan_tutorials.md` §3–§8 (Ben, 21./22.12.2026). Was ein Tutorial sagt, steht in
 seiner Datei (`core/tutorial.py`); hier steht, wie es über der laufenden App liegt.
 
 **Beispieldaten in einer eigenen Datenbank** (`starten`, `beenden`). Die App spielt das
@@ -14,27 +14,38 @@ gelöscht. Gestartet wird nur, wenn nichts läuft (`laeuft_etwas`) — eine lauf
 schriebe sonst in den umgelenkten Ordner.
 
 **Ankerpunkte** (`anker`). Eine Ansicht meldet beim Bauen die Controls an, auf die ein
-Schritt zeigen darf: ``anker(state, "heute.kopf", control)``. Ohne Tutorial kostet das einen
-Eintrag im Wörterbuch; die Namen prüft `tests/test_ui_tutorial.py` gegen die Dateien.
+Schritt zeigen darf: ``anker(state, "heute.kopf", control)`` — auch Teile eines Controls
+(``teile``: die vier Reiter der Navigationsleiste). Ohne Tutorial kostet das einen Eintrag im
+Wörterbuch; die Namen prüft `tests/test_ui_tutorial.py` gegen die Dateien.
+
+**Der Ort** (`app_ort`, `core.tutorial.Ort`): Route, Reiter und Unterreiter. Jeder Schritt
+steht an einem Ort. Ist die App woanders (Zurück-Taste, ein Tipp beim Ausprobieren), zeigt
+das Band den **Rückweg** („Zurück zum Schritt“) statt des Schritts — niemand geht verloren.
+Kommt die App bei einem geführten Schritt dort an, wo der nächste steht, gilt der nächste
+(`vor_dem_bauen`); ein eigenes Tipp-Ereignis braucht es dafür nicht.
 
 **Zwei Zeichnungen** (`nach_dem_bauen`):
 
-- *Rahmen und Textband* — reines Flet: `anker` legt den Rahmen als `Stack` über das Control,
-  das Band liegt in ``page.overlay``. Die App bleibt bedienbar. ``page.overlay`` liegt im
-  **Körper** der obersten Ansicht (Flet 1.0.5, ``view.dart``), also unter Titelleiste,
-  Navigationsleiste und rundem Knopf: Das Band hält darum Abstand zum runden Knopf — auch zu
-  dem Platz, an den ihn eine Meldung unten kurz hochschiebt (`KNOPF_PX`).
-- *Lichtkegel und Blase* — ein **Dialog über den ganzen Bildschirm** (durchsichtig, modal):
-  Nur er liegt über der Titel- und der Navigationsleiste. Darin die Abdunklung mit Loch um das
-  Ziel und die Blase. Dafür braucht es die Lage des Ziels; Flet meldet sie nicht, die
-  Erweiterung `flet_lage` misst sie (`AppState.lage`, nur in der gebauten App und der gebauten
-  Web-Fassung). Fehlt sie oder antwortet sie nicht, wird aus dem Lichtkegel der Rahmen bzw.
-  das Band allein. Solange der Dialog offen ist, baut die App nichts neu
-  (`components/dialoge.py`) — vor jedem Schrittwechsel, der neu zeichnet, geht er darum erst
-  zu; wechselt nur das Ziel auf derselben Ansicht, bleibt er offen und bekommt ein neues Loch.
+- *Sperre und Blase* (Schritte „kegel“ und „ziel“) — die Erweiterung `flet_lage` legt eine
+  Abdunklung über die **ganze** App (`AppState.lage.sperren`, Dart: ``sperrschicht.dart``):
+  ein Loch um das Ziel, eines an der Stelle der Blase; Tipps kommen nur an der Blase an, beim
+  geführten Schritt auch am Ziel. Die Blase selbst ist reines Flet und liegt in
+  ``page.overlay``. Das liegt im **Körper** der obersten Ansicht (Flet 1.0.5, ``view.dart``),
+  also unter Titelleiste, Navigationsleiste und rundem Knopf — darum zeichnet Dart die
+  Abdunklung, und die Blase hält Abstand zum runden Knopf (`KNOPF_PX`). Ohne Blase sperrt die
+  Schicht nichts, und sie nimmt sich nach drei Sekunden ohne Blase selbst weg: Die Knöpfe des
+  Tutorials stehen in der Blase.
+- *Rahmen und Textband* (Schritte „frei“ — und jeder Schritt, wenn die Sperre nicht geht:
+  Desktop-Vorschau, Flet-Web-Server, keine Antwort der Erweiterung) — reines Flet: `anker`
+  legt den Rahmen als `Stack` über das Control, das Band liegt in ``page.overlay``. Die App
+  bleibt bedienbar.
 
-Die Schritte selbst bauen nichts um: Ein Schrittwechsel zeichnet die Ansicht neu
-(`AppState.neu_zeichnen`), die Anker melden sich dabei neu an.
+Wechselt nur das Ziel auf derselben Ansicht, bleibt die Blase stehen und bekommt neuen Inhalt
+und Platz; sonst zeichnet ein Schrittwechsel die Ansicht neu (`AppState.neu_zeichnen`), die
+Anker melden sich dabei neu an.
+
+**Am Ende** (`ende_karte`): Die Person ist wieder bei ihren Daten, eine Karte zeigt den Weg
+durch alle Tutorials und bietet das nächste an — erst, wenn die Ansicht wieder steht.
 """
 
 from __future__ import annotations
@@ -43,40 +54,38 @@ import asyncio
 import contextlib
 import logging
 import shutil
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 import flet as ft
-import flet.canvas as cv
 
 from trainingsapp import config
 from trainingsapp.core import tutorial as tu
 from trainingsapp.core.einheit import Zustand
 from trainingsapp.ui import navigation
-from trainingsapp.ui.components.dialoge import schliessen
+from trainingsapp.ui.components.dialoge import Nachher, dialog_offen, meldung, schliessen
 from trainingsapp.ui.state import AppState
 from trainingsapp.ui.tutorial_daten import einspielen
 
-#: Farbe des Rahmens — auf jedem Farbprofil sichtbar
+#: Farbe des Rahmens — auf jedem Farbprofil sichtbar (derselbe Ton wie der Ring der Sperre)
 RAHMENFARBE = "#e8710a"
-#: Abdunklung um den Lichtkegel
-SCHLEIER = "#c2061411"
 #: Woran Tests das Overlay und seine Teile erkennen (``data``)
 BAND = "tutorial_band"
-KEGEL = "tutorial_kegel"
-LOCH = "tutorial_loch"
+BLASE = "tutorial_blase"
 RAHMEN = "tutorial_rahmen"
-#: So weit steht das Band über dem unteren Rand, wenn die Ansicht einen runden Knopf hat (px):
-#: Der Knopf (56 + 16 Rand) wandert über eine Meldung unten (rund 50) — das Band bleibt frei
+RUECKWEG = "tutorial_rueckweg"
+ENDE = "tutorial_ende"
+#: So weit stehen Band und Blase über dem unteren Rand, wenn die Ansicht einen runden Knopf
+#: hat (px): Der Knopf (56 + 16 Rand) wandert über eine Meldung unten (rund 50) — beides
+#: bleibt frei
 KNOPF_PX = 128.0
-#: Rundung der Ecken des Lochs (px)
-LOCH_RADIUS = 14.0
-#: Abstand des Bands zum Rand des Körpers (px)
+#: Abstand von Band und Blase zum Rand des Körpers (px)
 RAND_PX = 8.0
 #: So lange braucht Flutter, bis ein Dialog steht bzw. weg ist (s)
 DIALOG_S = 0.3
+VERLAUFEN = "Du bist woanders gelandet. Das macht nichts, es sind Beispieldaten."
 
 #: Felder des Zustands, die zur Hülle gehören und beim Tausch stehen bleiben: Dienste an der
 #: Seite, Controls im Overlay, Rückrufe und Zähler der App-Hülle. Alles andere (Datenbank,
@@ -105,9 +114,32 @@ BEHALTEN: tuple[str, ...] = (
     "tutorial",
     "tutorial_anker",
     "tutorial_overlay",
+    "tutorial_ende",
 )
 
 Rechteck = tu.Rechteck
+
+
+@dataclass(frozen=True, slots=True)
+class Ankerpunkt:
+    """Worauf ein Schritt zeigt: ein Control oder ein Teil davon."""
+
+    control: Any
+    anteil: tu.Anteil = tu.GANZ
+    #: Rundung von Rahmen und Loch (px)
+    radius: float = 12.0
+
+
+def _marke(*, oben: bool) -> ft.Control:
+    """Eine Linie ohne Höhe am Rand des Körpers — gemessen sagt sie, wo der Körper liegt."""
+    return ft.Container(
+        left=0,
+        right=0,
+        height=0,
+        top=0 if oben else None,
+        bottom=None if oben else 0,
+        ignore_interactions=True,
+    )
 
 
 @dataclass
@@ -127,23 +159,59 @@ class Tutoriallauf:
     zeichnung: int = 0
     #: Wo das Band gerade steht (kann der Messung folgen)
     band: str = tu.UNTEN
-    #: Der offene Dialog des Lichtkegels und die Fläche darin, die Loch und Blase trägt
-    dialog: Any = None
-    flaeche: Any = None
-    #: Wir schließen den Dialog gerade selbst (sonst war es die Zurück-Taste)
-    schliesst: bool = False
-    #: Schritt (Index), bei dem der Lichtkegel nicht ging oder weggedrückt wurde — er wird
-    #: als Rahmen mit Band gezeichnet
-    ohne_kegel: int | None = None
+    #: Steht die App dort, wo der Schritt steht? (`vor_dem_bauen`)
+    am_ort: bool = True
+    #: Die Blase des gesperrten Schritts im Overlay — und der Schritt (Index), den sie zeigt
+    blase: Any = None
+    blase_schritt: int | None = None
+    #: Die Sperre ist bestellt (oder liegt) — beim Verlassen wird sie abbestellt
+    gesperrt: bool = False
+    #: Schritt (Index), bei dem die Sperre nicht ging — er wird als Rahmen mit Band gezeichnet
+    ohne_sperre: int | None = None
+    #: Die Erweiterung antwortet nicht: für den Rest des Laufs Rahmen und Band
+    sperre_aus: bool = False
+    #: Oberer und unterer Rand des Körpers, zum Messen
+    oben: Any = field(default_factory=lambda: _marke(oben=True))
+    unten: Any = field(default_factory=lambda: _marke(oben=False))
 
-    def zeichnet(self, lage_da: bool) -> str:
-        """Wie der Schritt jetzt gezeichnet wird — der Lichtkegel nur mit der Erweiterung."""
-        s = self.lauf.schritt
-        kegel = s.art == tu.KEGEL and lage_da and self.ohne_kegel != self.lauf.index
-        return tu.KEGEL if kegel else tu.RAHMEN
+    def sperrt(self, lage_da: bool) -> bool:
+        """Wird der Schritt mit Sperre und Blase gezeichnet? Nur mit der Erweiterung."""
+        return (
+            self.lauf.schritt.art in (tu.KEGEL, tu.ZIEL)
+            and lage_da
+            and not self.sperre_aus
+            and self.ohne_sperre != self.lauf.index
+        )
 
-    def ort(self) -> tuple[str, str]:
+    def ort(self) -> tu.Ort:
         return self.lauf.tutorial.ort(self.lauf.index, self.platzhalter)
+
+
+def app_ort(page: Any, state: AppState) -> tu.Ort:
+    """Wo die App gerade ist: Route, auf ``/`` der Reiter und sein Unterreiter."""
+    route = navigation.normal(page.route)
+    if route != "/":
+        return tu.Ort(route)
+    reiter = state.reiter
+    tabs = tu.TABS.get(reiter, ())
+    if not tabs:
+        return tu.Ort("/", reiter)
+    index = getattr(state, f"{reiter}_tab", 0) or 0
+    return tu.Ort("/", reiter, tabs[min(max(int(index), 0), len(tabs) - 1)])
+
+
+def _ort_setzen(state: AppState, ort: tu.Ort) -> None:
+    """Reiter und Unterreiter so stellen, wie der Schritt sie nennt (die Route setzt, wer ruft)."""
+    if not ort.reiter:
+        return
+    state.reiter = ort.reiter
+    if ort.tab:
+        setattr(state, f"{ort.reiter}_tab", tu.TABS[ort.reiter].index(ort.tab))
+
+
+def _am_ort(page: Any, state: AppState, t: Tutoriallauf) -> bool:
+    hier = app_ort(page, state)
+    return t.ort().passt(hier) or tu.erreicht(t.lauf.schritt.auch, hier.route, t.platzhalter)
 
 
 # ---------------------------------------------------------------------------
@@ -246,11 +314,12 @@ async def starten(page: Any, state: AppState, tutorial: tu.Tutorial) -> str | No
 
 async def beenden(page: Any, state: AppState, *, fertig: bool) -> None:
     """Legt den Zustand der Person zurück, löscht die Beispieldaten und geht dorthin, wo das
-    Tutorial gestartet wurde. ``fertig``: bis zum letzten Schritt durchgegangen."""
+    Tutorial gestartet wurde. ``fertig``: bis zum letzten Schritt durchgegangen — dann kommt
+    die Karte mit dem Weg durch alle Tutorials, sobald die Ansicht wieder steht."""
     t = state.tutorial
     if t is None:
         return
-    await _dialog_schliessen(t)
+    await _entsperren(state, t)
     _sichern(state)
     echt = t.echt
     for name in BEHALTEN:
@@ -265,6 +334,7 @@ async def beenden(page: Any, state: AppState, *, fertig: bool) -> None:
     shutil.rmtree(t.ordner, ignore_errors=True)
     if fertig:
         state.tutorial_gesehen_merken(t.lauf.tutorial.id)
+        state.tutorial_ende = t.lauf.tutorial.id  # `nach_dem_bauen` zeigt die Karte
     if navigation.normal(page.route) != t.zurueck:
         await page.push_route(t.zurueck)
     else:
@@ -276,27 +346,26 @@ async def zum_schritt(page: Any, state: AppState) -> None:
     t = state.tutorial
     if t is None:
         return
-    await _dialog_schliessen(t)
-    route, reiter = t.ort()
-    if reiter:
-        state.reiter = reiter
+    ort = t.ort()
+    _ort_setzen(state, ort)
     t.band = t.lauf.schritt.band
-    if navigation.normal(page.route) != route:
-        await page.push_route(route)
+    if navigation.normal(page.route) != ort.route:
+        await page.push_route(ort.route)
     else:
         state.neu_zeichnen()
 
 
-async def _wechseln(page: Any, state: AppState, t: Tutoriallauf, vorher: tuple[str, str]) -> None:
-    """Nach einem Schrittwechsel: Bleibt die Ansicht dieselbe und der Lichtkegel offen,
-    wandert nur das Loch — sonst wird neu gezeichnet."""
+async def _wechseln(page: Any, state: AppState, t: Tutoriallauf, vorher: tu.Ort) -> None:
+    """Nach einem Schrittwechsel: Bleibt die Ansicht dieselbe und die Blase stehen, bekommt
+    sie nur neuen Inhalt und die Sperre ein neues Loch — sonst wird neu gezeichnet."""
     if (
-        t.dialog is not None
+        t.blase is not None
         and t.ort() == vorher
-        and t.zeichnet(state.lage is not None) == tu.KEGEL
+        and _am_ort(page, state, t)
+        and t.sperrt(state.lage is not None)
     ):
         t.zeichnung += 1
-        await _kegel_fuellen(page, state, t, t.zeichnung)
+        await _sperre_zeichnen(page, state, t, t.zeichnung)
         return
     await zum_schritt(page, state)
 
@@ -326,27 +395,61 @@ async def zurueck(page: Any, state: AppState) -> None:
 # ---------------------------------------------------------------------------
 
 
-def anker(state: AppState, name: str, control: ft.Control, *, radius: float = 12) -> ft.Control:
+def anker(
+    state: AppState,
+    name: str,
+    control: ft.Control,
+    *,
+    radius: float = 12,
+    teile: Mapping[str, tu.Anteil] | None = None,
+) -> ft.Control:
     """Meldet ``control`` als Ankerpunkt ``name`` an und gibt zurück, was die Ansicht einsetzt.
 
-    Fast immer ``control`` selbst. Zeigt der aktuelle Schritt mit dem Rahmen darauf, kommt ein
-    `Stack` zurück, der den Rahmen darüberlegt — ohne das Layout zu verschieben (der Rahmen ist
-    positioniert und nimmt keine Tipps).
+    ``teile`` meldet dazu Teile desselben Controls an (Name → Anteil ``(links, oben, breite,
+    hoehe)``, je 0–1): die Reiter einer Leiste, die als Ganzes ein Control ist.
+
+    Fast immer kommt ``control`` selbst zurück. Zeigt der aktuelle Schritt mit dem Rahmen
+    darauf, kommt ein `Stack`, der den Rahmen darüberlegt — ohne das Layout zu verschieben
+    (der Rahmen ist positioniert und nimmt keine Tipps).
     """
-    state.tutorial_anker[name] = control
+    punkte = {name: tu.GANZ, **(teile or {})}
+    for n, stueck in punkte.items():
+        state.tutorial_anker[n] = Ankerpunkt(control, stueck, radius)
     t = state.tutorial
-    if t is None or t.lauf.schritt.anker != name or t.zeichnet(state.lage is not None) != tu.RAHMEN:
+    if t is None or not t.am_ort or t.sperrt(state.lage is not None):
         return control
-    rahmen = ft.Container(
-        left=-3,
-        top=-3,
-        right=-3,
-        bottom=-3,
+    anteil = punkte.get(t.lauf.schritt.anker)
+    if anteil is None:
+        return control
+    rahmen: ft.Control
+    kante = ft.Container(
         border=ft.Border.all(3, RAHMENFARBE),
         border_radius=radius,
         ignore_interactions=True,
         data=RAHMEN,
     )
+    if anteil == tu.GANZ:
+        kante.left = kante.top = kante.right = kante.bottom = -3
+        rahmen = kante
+    else:
+        # Ein Teil in der Breite (ein Reiter): drei Stücke teilen sich die Zeile
+        links = round(anteil[0] * 1000)
+        mitte = max(1, round(anteil[2] * 1000))
+        rechts = max(0, 1000 - links - mitte)
+        kante.expand = mitte
+        rahmen = ft.Row(
+            left=0,
+            top=0,
+            right=0,
+            bottom=0,
+            spacing=0,
+            vertical_alignment=ft.CrossAxisAlignment.STRETCH,
+            controls=[
+                *([ft.Container(expand=links, ignore_interactions=True)] if links else []),
+                kante,
+                *([ft.Container(expand=rechts, ignore_interactions=True)] if rechts else []),
+            ],
+        )
     return ft.Stack(
         clip_behavior=ft.ClipBehavior.NONE,
         # Was der Platz dem Control vorgibt (volle Breite in einer Spalte), gilt weiter
@@ -368,142 +471,161 @@ def vor_dem_bauen(page: Any, state: AppState) -> None:
     t = state.tutorial
     if t is None:
         return
-    route = navigation.normal(page.route)
-    if tu.erreicht(t.lauf.schritt.weiter, route, t.platzhalter) and t.lauf.weiter():
-        t.band = t.lauf.schritt.band
+    s = t.lauf.schritt
+    hier = app_ort(page, state)
+    if not t.lauf.letzter:
+        danach = t.lauf.tutorial.ort(t.lauf.index + 1, t.platzhalter)
+        gefuehrt = s.art == tu.ZIEL and danach.passt(hier) and not t.ort().passt(hier)
+        if gefuehrt or tu.erreicht(s.weiter, hier.route, t.platzhalter):
+            t.lauf.weiter()
+            t.band = t.lauf.schritt.band
+    t.am_ort = _am_ort(page, state, t)
 
 
-def _overlay_setzen(page: Any, state: AppState, neu: ft.Control | None) -> None:
-    alt = state.tutorial_overlay
-    if alt is not None:
-        page.overlay[:] = [c for c in page.overlay if c is not alt]
-    state.tutorial_overlay = neu
-    if neu is not None:
-        page.overlay.append(neu)
+def _overlay_setzen(page: Any, state: AppState, *neu: ft.Control) -> None:
+    alt = list(state.tutorial_overlay or [])
+    if alt:
+        page.overlay[:] = [c for c in page.overlay if all(c is not a for a in alt)]
+    state.tutorial_overlay = list(neu)
+    page.overlay.extend(neu)
 
 
 def nach_dem_bauen(page: Any, state: AppState) -> None:
-    """Von `app.zeige_route`, wenn die Ansichten stehen (vor ``page.update()``): das Band ins
-    Overlay oder den Lichtkegel öffnen — oder alles wegnehmen, wenn kein Tutorial läuft."""
+    """Von `app.zeige_route`, wenn die Ansichten stehen (vor ``page.update()``): Blase und
+    Sperre bestellen oder das Band ins Overlay legen — oder alles wegnehmen, wenn kein
+    Tutorial läuft."""
     t = state.tutorial
     if t is None:
-        _overlay_setzen(page, state, None)
+        _overlay_setzen(page, state)
+        if state.tutorial_ende is not None:
+            fertig, state.tutorial_ende = state.tutorial_ende, None
+            page.run_task(_ende_zeigen, page, state, fertig)
         return
     t.zeichnung += 1
     s = t.lauf.schritt
-    route, reiter = t.ort()
-    am_ort = navigation.normal(page.route) == route and (not reiter or state.reiter == reiter)
-    if t.zeichnet(state.lage is not None) == tu.KEGEL and am_ort:
-        _overlay_setzen(page, state, None)
-        page.run_task(_kegel_oeffnen, page, state, t, t.zeichnung)
+    lage_da = state.lage is not None
+    if t.am_ort and t.sperrt(lage_da):
+        # Dieselbe Blase bleibt über den Neuaufbau stehen, wenn sie diesen Schritt schon zeigt
+        if t.blase is not None and t.blase_schritt == t.lauf.index:
+            _overlay_setzen(page, state, t.oben, t.unten, t.blase)
+        else:
+            t.blase, t.blase_schritt = None, None
+            _overlay_setzen(page, state, t.oben, t.unten)
+        t.gesperrt = True
+        page.run_task(_sperre_zeichnen, page, state, t, t.zeichnung)
         return
+    t.blase, t.blase_schritt = None, None
+    if t.gesperrt and lage_da:
+        page.run_task(_entsperren, state, t)
     _overlay_setzen(page, state, band(page, state, t))
-    ziel = state.tutorial_anker.get(s.anker) if s.anker and am_ort else None
-    if ziel is not None and state.lage is not None:
-        page.run_task(_band_nachziehen, page, state, t, t.zeichnung, ziel)
+    punkt = state.tutorial_anker.get(s.anker) if s.anker and t.am_ort else None
+    if punkt is not None and lage_da and not t.sperre_aus:
+        page.run_task(_band_nachziehen, page, state, t, t.zeichnung, punkt)
 
 
-async def _messen(
-    state: AppState, ziel: ft.Control | None, flaeche: ft.Control | None
-) -> tuple[Rechteck | None, Rechteck | None]:
-    """Lage des Ziels und der Fläche des Lichtkegels — ``None``, wo nichts zu messen war."""
-    controls = [c for c in (ziel, flaeche) if c is not None]
-    if state.lage is None or not controls:
-        return None, None
-    try:
-        lagen = await state.lage.messen(controls, zeigen=ziel is not None)
-    except Exception:
-        logging.getLogger(__name__).exception("Tutorial: Lage nicht gemessen")
-        return None, None
-    lagen = [*lagen, None, None]
-    if ziel is None:
-        return None, lagen[0]
-    return lagen[0], (lagen[1] if flaeche is not None else None)
-
-
-async def _dialog_schliessen(t: Tutoriallauf) -> None:
-    """Den Lichtkegel schließen und warten, bis Flutter ihn weggenommen hat — erst dann darf
-    die App neu zeichnen (`components/dialoge.py`)."""
-    dialog, t.dialog, t.flaeche = t.dialog, None, None
-    if dialog is None:
+async def _entsperren(state: AppState, t: Tutoriallauf) -> None:
+    """Die Sperre abbestellen — antwortet die Erweiterung nicht, gibt die Schicht nach drei
+    Sekunden ohne Blase selbst auf."""
+    t.blase, t.blase_schritt = None, None
+    if not t.gesperrt or state.lage is None:
         return
-    t.schliesst = True
+    t.gesperrt = False
     try:
-        schliessen(dialog)
-        await asyncio.sleep(DIALOG_S)
-    finally:
-        t.schliesst = False
+        await state.lage.entsperren()
+    except Exception:
+        logging.getLogger(__name__).exception("Tutorial: Sperre nicht abbestellt")
 
 
-async def _ohne_kegel(page: Any, state: AppState, t: Tutoriallauf) -> None:
-    """Der Lichtkegel geht für diesen Schritt nicht (keine Antwort der Erweiterung, oder die
-    Person hat ihn mit der Zurück-Taste weggedrückt): Rahmen und Band, die App bleibt bedienbar."""
-    await _dialog_schliessen(t)
-    t.ohne_kegel = t.lauf.index
+def _ohne_sperre(state: AppState, t: Tutoriallauf, *, ganz: bool) -> None:
+    """Die Sperre geht nicht — für diesen Schritt (das Ziel ließ sich nicht messen) oder für
+    den ganzen Lauf (die Erweiterung antwortet nicht): Rahmen und Band, die App bleibt
+    bedienbar."""
+    t.ohne_sperre = t.lauf.index
+    t.sperre_aus = t.sperre_aus or ganz
+    t.blase, t.blase_schritt = None, None
     state.neu_zeichnen()
 
 
-async def _kegel_oeffnen(page: Any, state: AppState, t: Tutoriallauf, nummer: int) -> None:
-    if state.tutorial is not t or t.zeichnung != nummer:
+async def _sperre_zeichnen(page: Any, state: AppState, t: Tutoriallauf, nummer: int) -> None:
+    """Blase neben das Ziel legen und die Sperre bestellen (oder umziehen)."""
+
+    def ueberholt() -> bool:
+        return state.tutorial is not t or t.zeichnung != nummer
+
+    if ueberholt() or state.lage is None:
         return
-    if t.dialog is None:
-        breite, hoehe = getattr(page, "width", None), getattr(page, "height", None)
-        flaeche = ft.Container(
-            width=breite if isinstance(breite, int | float) and breite > 0 else 4000,
-            height=hoehe if isinstance(hoehe, int | float) and hoehe > 0 else 4000,
-            bgcolor=SCHLEIER,  # bis die Lage gemessen ist: alles abgedunkelt
-            data=KEGEL,
-        )
-
-        async def weggedrueckt(_e: object = None) -> None:
-            if state.tutorial is t and t.dialog is dialog and not t.schliesst:
-                t.dialog, t.flaeche = None, None
-                await asyncio.sleep(DIALOG_S)
-                await _ohne_kegel(page, state, t)
-
-        dialog = ft.AlertDialog(
-            modal=True,
-            bgcolor=ft.Colors.TRANSPARENT,
-            barrier_color=ft.Colors.TRANSPARENT,
-            shadow_color=ft.Colors.TRANSPARENT,
-            elevation=0,
-            inset_padding=0,
-            content_padding=0,
-            shape=ft.RoundedRectangleBorder(radius=0),
-            content=flaeche,
-            on_dismiss=weggedrueckt,
-        )
-        t.dialog, t.flaeche = dialog, flaeche
-        page.show_dialog(dialog)
-        await asyncio.sleep(DIALOG_S)  # erst wenn er steht, lässt sich seine Fläche messen
-    await _kegel_fuellen(page, state, t, nummer)
-
-
-async def _kegel_fuellen(page: Any, state: AppState, t: Tutoriallauf, nummer: int) -> None:
-    """Loch und Blase für den aktuellen Schritt in den offenen Dialog."""
     s = t.lauf.schritt
-    ziel = state.tutorial_anker.get(s.anker) if s.anker else None
-    lage, raum = await _messen(state, ziel, t.flaeche)
-    if raum is None and state.tutorial is t and t.zeichnung == nummer:
-        await asyncio.sleep(DIALOG_S)  # der Dialog stand noch nicht: ein zweiter Versuch
-        lage, raum = await _messen(state, ziel, t.flaeche)
-    if state.tutorial is not t or t.zeichnung != nummer or t.flaeche is None:
-        return  # inzwischen neu gezeichnet
-    if raum is None:
-        await _ohne_kegel(page, state, t)
+    punkt: Ankerpunkt | None = state.tutorial_anker.get(s.anker) if s.anker else None
+    ziel = punkt.control if punkt is not None else None
+    try:
+        lagen = await state.lage.messen(
+            [c for c in (ziel, t.oben, t.unten) if c is not None], zeigen=ziel is not None
+        )
+    except Exception:
+        logging.getLogger(__name__).exception("Tutorial: Lage nicht gemessen")
+        if not ueberholt():
+            _ohne_sperre(state, t, ganz=True)
         return
-    t.flaeche.bgcolor = None
-    t.flaeche.content = kegel(page, state, t, lage, raum)
+    if ueberholt():
+        return
+    gemessen: list[Rechteck | None] = [*([None] if ziel is None else []), *lagen]
+    gemessen += [None, None, None]
+    oben, unten = gemessen[1], gemessen[2]
+    if oben is None or unten is None:
+        _ohne_sperre(state, t, ganz=False)  # das Overlay steht (noch) nicht
+        return
+    koerper = (oben[0], oben[1], oben[2], unten[1] - oben[1])
+    lage = gemessen[0]
+    if lage is not None and punkt is not None:
+        lage = tu.teil(lage, punkt.anteil)
+    platz_oben, platz_unten = tu.blase_lage(lage, koerper, rand=RAND_PX, unten_frei=_unten(page))
+    neu = t.blase is None
+    if neu:
+        t.blase = ft.Container(
+            left=12,
+            right=12,
+            bgcolor=ft.Colors.SURFACE,
+            border_radius=16,  # dieselbe Rundung schneidet die Sperre aus (``blasenRadius``)
+            padding=ft.Padding.only(left=16, right=12, top=12, bottom=8),
+            data=BLASE,
+        )
+    t.blase.content = _inhalt(page, state, t, hell=True)
+    t.blase.top, t.blase.bottom = platz_oben, platz_unten
+    t.blase_schritt = t.lauf.index
+    if neu:
+        _overlay_setzen(page, state, t.oben, t.unten, t.blase)
     with contextlib.suppress(Exception):
-        t.flaeche.update()
+        page.update()
+    try:
+        steht = await state.lage.sperren(
+            ziel,
+            t.blase,
+            anteil=punkt.anteil if punkt is not None else tu.GANZ,
+            durchlass=s.art == tu.ZIEL,
+            radius=(punkt.radius if punkt is not None else 12.0) + 2,
+        )
+    except Exception:
+        logging.getLogger(__name__).exception("Tutorial: Sperre nicht bestellt")
+        if not ueberholt():
+            _ohne_sperre(state, t, ganz=True)
+        return
+    if not steht and not ueberholt():
+        _ohne_sperre(state, t, ganz=False)
 
 
 async def _band_nachziehen(
-    page: Any, state: AppState, t: Tutoriallauf, nummer: int, ziel: Any
+    page: Any, state: AppState, t: Tutoriallauf, nummer: int, punkt: Ankerpunkt
 ) -> None:
     """Rahmen: Das Ziel in den Blick rollen; liegt es dort, wo das Band steht, wechselt das
     Band die Seite."""
-    lage, _ = await _messen(state, ziel, None)
+    if state.lage is None:
+        return
+    try:
+        (lage,) = await state.lage.messen([punkt.control], zeigen=True)
+    except Exception:
+        logging.getLogger(__name__).exception("Tutorial: Lage nicht gemessen")
+        t.sperre_aus = True  # nicht bei jedem Aufbau wieder drei Sekunden warten
+        return
     hoehe = getattr(page, "height", None)
     if lage is None or not isinstance(hoehe, int | float) or hoehe <= 0:
         return
@@ -519,15 +641,78 @@ async def _band_nachziehen(
 
 
 def _unten(page: Any) -> float:
-    """Abstand des Bands zum unteren Rand des Körpers — über dem runden Knopf, wenn die
-    oberste Ansicht einen hat."""
+    """Abstand von Band und Blase zum unteren Rand des Körpers — über dem runden Knopf, wenn
+    die oberste Ansicht einen hat."""
     oben = page.views[-1] if getattr(page, "views", None) else None
     knopf = getattr(oben, "floating_action_button", None) is not None
     return KNOPF_PX if knopf else RAND_PX
 
 
+def _farben(hell: bool) -> tuple[str, str, str]:
+    """``(Schrift, Akzent, Schrift auf Akzent)`` — auf der hellen Blase oder dem dunklen Band."""
+    if hell:
+        return ft.Colors.ON_SURFACE, ft.Colors.PRIMARY, ft.Colors.ON_PRIMARY
+    return ft.Colors.ON_INVERSE_SURFACE, ft.Colors.INVERSE_PRIMARY, ft.Colors.INVERSE_SURFACE
+
+
+def _kopf(t: Tutoriallauf, *, hell: bool, ort: bool = True) -> list[ft.Control]:
+    """Was über jedem Schritt steht — die Orientierung: welches Tutorial, wie weit, und wo
+    in der App man gerade ist."""
+    schrift, akzent, _ = _farben(hell)
+    lauf = t.lauf
+
+    def klein(text: str, **mehr: Any) -> ft.Text:
+        return ft.Text(
+            text, size=10, weight=ft.FontWeight.W_600, color=schrift, opacity=0.7, **mehr
+        )
+
+    teile: list[ft.Control] = [
+        ft.Row(
+            spacing=8,
+            controls=[
+                klein(
+                    f"Tutorial · {lauf.tutorial.titel}".upper(),
+                    expand=True,
+                    max_lines=1,
+                    overflow=ft.TextOverflow.ELLIPSIS,
+                ),
+                klein(f"{lauf.nummer} von {lauf.anzahl}"),
+            ],
+        ),
+        ft.ProgressBar(
+            value=lauf.nummer / lauf.anzahl,
+            height=3,
+            border_radius=2,
+            color=akzent,
+            bgcolor=ft.Colors.with_opacity(0.25, schrift),
+        ),
+    ]
+    if ort and lauf.ortszeile:
+        teile.append(
+            ft.Row(
+                spacing=4,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    ft.Icon(ft.Icons.PLACE_OUTLINED, size=14, color=akzent),
+                    ft.Text(
+                        lauf.ortszeile,
+                        size=12,
+                        weight=ft.FontWeight.W_600,
+                        color=schrift,
+                        expand=True,
+                        max_lines=1,
+                        overflow=ft.TextOverflow.ELLIPSIS,
+                    ),
+                    ft.Text("Beispieldaten", size=10, color=schrift, opacity=0.6),
+                ],
+            )
+        )
+    return teile
+
+
 def _knoepfe(page: Any, state: AppState, t: Tutoriallauf, *, hell: bool) -> ft.Control:
-    """Beenden · Zurück · Weiter — ``hell``: auf der hellen Blase, sonst auf dem dunklen Band."""
+    """Beenden · Zurück · Weiter — beim geführten Schritt „Für mich tippen“, nach dem Verlaufen
+    nur der Rückweg."""
 
     def tun(aktion: Callable[..., Any], **mehr: Any) -> Callable[[], Any]:
         async def handler() -> None:
@@ -535,35 +720,51 @@ def _knoepfe(page: Any, state: AppState, t: Tutoriallauf, *, hell: bool) -> ft.C
 
         return handler
 
-    akzent = ft.Colors.PRIMARY if hell else ft.Colors.INVERSE_PRIMARY
-    auf_akzent = ft.Colors.ON_PRIMARY if hell else ft.Colors.INVERSE_SURFACE
-    schrift = ft.Colors.ON_SURFACE if hell else ft.Colors.ON_INVERSE_SURFACE
+    schrift, akzent, auf_akzent = _farben(hell)
+    voll = ft.ButtonStyle(bgcolor=akzent, color=auf_akzent)
+    umriss = ft.ButtonStyle(color=schrift, side=ft.BorderSide(1, schrift))
     rechts: list[ft.Control] = []
-    if not t.lauf.erster:
+    if not t.am_ort:
         rechts.append(
-            ft.OutlinedButton(
-                "Zurück",
-                on_click=tun(zurueck),
-                style=ft.ButtonStyle(color=schrift, side=ft.BorderSide(1, schrift)),
-                data="tutorial_zurueck",
+            ft.FilledButton(
+                "Zurück zum Schritt",
+                icon=ft.Icons.UNDO,
+                on_click=tun(zum_schritt),
+                style=voll,
+                data="tutorial_zum_schritt",
             )
         )
-    rechts.append(
-        ft.FilledButton(
-            "Fertig" if t.lauf.letzter else "Weiter",
-            on_click=tun(weiter),
-            style=ft.ButtonStyle(bgcolor=akzent, color=auf_akzent),
-            data="tutorial_weiter",
-        )
-    )
+    else:
+        if not t.lauf.erster:
+            rechts.append(
+                ft.OutlinedButton(
+                    "Zurück", on_click=tun(zurueck), style=umriss, data="tutorial_zurueck"
+                )
+            )
+        if t.lauf.schritt.art == tu.ZIEL:
+            # Hier tippt die Person selbst — der Knopf ist nur der Ausweg
+            rechts.append(
+                ft.OutlinedButton(
+                    "Für mich tippen", on_click=tun(weiter), style=umriss, data="tutorial_weiter"
+                )
+            )
+        else:
+            rechts.append(
+                ft.FilledButton(
+                    "Fertig" if t.lauf.letzter else "Weiter",
+                    on_click=tun(weiter),
+                    style=voll,
+                    data="tutorial_weiter",
+                )
+            )
     return ft.Row(
-        spacing=8,
+        spacing=6,
         vertical_alignment=ft.CrossAxisAlignment.CENTER,
         controls=[
             ft.TextButton(
                 "Beenden",
                 on_click=tun(beenden, fertig=False),
-                style=ft.ButtonStyle(color=akzent),
+                style=ft.ButtonStyle(color=akzent, padding=ft.Padding.symmetric(horizontal=8)),
                 data="tutorial_beenden",
             ),
             ft.Container(expand=True),
@@ -572,14 +773,34 @@ def _knoepfe(page: Any, state: AppState, t: Tutoriallauf, *, hell: bool) -> ft.C
     )
 
 
-def _text(t: Tutoriallauf, *, hell: bool) -> list[ft.Control]:
-    schrift = ft.Colors.ON_SURFACE if hell else ft.Colors.ON_INVERSE_SURFACE
-    return [
-        ft.Text(
-            t.lauf.kopf().upper(), size=10, weight=ft.FontWeight.W_600, color=schrift, opacity=0.7
-        ),
-        ft.Text(t.lauf.schritt.text, size=14, color=schrift),
-    ]
+def _inhalt(page: Any, state: AppState, t: Tutoriallauf, *, hell: bool) -> ft.Control:
+    """Kopf, Text und Knöpfe eines Schritts — oder der Rückweg, wenn die App woanders ist."""
+    schrift, _, _ = _farben(hell)
+    if t.am_ort:
+        mitte: list[ft.Control] = [
+            *_kopf(t, hell=hell),
+            ft.Text(t.lauf.schritt.text, size=14, color=schrift),
+        ]
+    else:
+        ortszeile = t.lauf.ortszeile
+        mitte = [
+            *_kopf(t, hell=hell, ort=False),
+            ft.Text(VERLAUFEN, size=14, color=schrift),
+            *(
+                [
+                    ft.Text(
+                        f"Schritt {t.lauf.nummer} steht unter: {ortszeile}",
+                        size=12,
+                        weight=ft.FontWeight.W_600,
+                        color=schrift,
+                        data=RUECKWEG,
+                    )
+                ]
+                if ortszeile
+                else []
+            ),
+        ]
+    return ft.Column(spacing=6, tight=True, controls=[*mitte, _knoepfe(page, state, t, hell=hell)])
 
 
 def band(page: Any, state: AppState, t: Tutoriallauf) -> ft.Control:
@@ -590,16 +811,12 @@ def band(page: Any, state: AppState, t: Tutoriallauf) -> ft.Control:
         padding=ft.Padding.only(left=16, right=12, top=12, bottom=8),
         shadow=ft.BoxShadow(blur_radius=12, color="#55000000", offset=ft.Offset(0, 3)),
         data=BAND,
-        content=ft.Column(
-            spacing=6,
-            tight=True,
-            controls=[*_text(t, hell=False), _knoepfe(page, state, t, hell=False)],
-        ),
+        content=_inhalt(page, state, t, hell=False),
     )
     # Der Körper endet an Titel- und Navigationsleiste; fehlt eine, hält die SafeArea die
     # Systemleisten frei (wie `components/marken_leiste`)
     oben = page.views[-1] if getattr(page, "views", None) else None
-    if t.band == tu.OBEN:
+    if t.band == tu.OBEN and t.am_ort:
         return ft.SafeArea(
             left=RAND_PX,
             right=RAND_PX,
@@ -618,106 +835,153 @@ def band(page: Any, state: AppState, t: Tutoriallauf) -> ft.Control:
     )
 
 
-def _schleier(breite: float, hoehe: float, loch: Rechteck | None) -> ft.Control:
-    """Die Abdunklung als eine Fläche mit ausgespartem Loch (runde Ecken): außen im
-    Uhrzeigersinn, das Loch dagegen — so bleibt es beim Füllen frei. Die Fläche reicht über
-    den Rand hinaus: Lässt der Dialog die Systemleisten frei, sind auch sie abgedunkelt.
-
-    (Ein Schatten mit ``BlurStyle.OUTER`` um das Loch ginge kürzer, zeichnet im Browser aber
-    je nach Unschärfe alles oder nichts.)
-    """
-    ueber = 400.0
-    elemente: list[cv.Path.PathElement] = [
-        cv.Path.MoveTo(-ueber, -ueber),
-        cv.Path.LineTo(breite + ueber, -ueber),
-        cv.Path.LineTo(breite + ueber, hoehe + ueber),
-        cv.Path.LineTo(-ueber, hoehe + ueber),
-        cv.Path.Close(),
-    ]
-    if loch is not None:
-        x, y, b, h = loch
-        r = min(LOCH_RADIUS, b / 2, h / 2)
-        elemente += [
-            cv.Path.MoveTo(x + r, y),
-            cv.Path.QuadraticTo(x, y, x, y + r),
-            cv.Path.LineTo(x, y + h - r),
-            cv.Path.QuadraticTo(x, y + h, x + r, y + h),
-            cv.Path.LineTo(x + b - r, y + h),
-            cv.Path.QuadraticTo(x + b, y + h, x + b, y + h - r),
-            cv.Path.LineTo(x + b, y + r),
-            cv.Path.QuadraticTo(x + b, y, x + b - r, y),
-            cv.Path.Close(),
-        ]
-    return cv.Canvas(
-        left=0,
-        top=0,
-        width=breite,
-        height=hoehe,
-        shapes=[cv.Path(elemente, paint=ft.Paint(color=SCHLEIER, style=ft.PaintingStyle.FILL))],
-        data=LOCH,
-    )
+# ---------------------------------------------------------------------------
+# Am Ende: der Weg durch alle Tutorials
+# ---------------------------------------------------------------------------
 
 
-def kegel(
-    page: Any, state: AppState, t: Tutoriallauf, lage: Rechteck | None, raum: Rechteck
-) -> ft.Control:
-    """Abdunklung mit Loch um das Ziel, darunter oder darüber die Blase mit Spitze."""
-    loch, darunter, spitze_x = tu.kegel_lage(lage, raum)
-    hoehe = raum[3]
-    teile: list[ft.Control] = []
-    blase = ft.Container(
-        bgcolor=ft.Colors.SURFACE,
-        border_radius=16,
-        padding=ft.Padding.only(left=16, right=12, top=12, bottom=8),
-        left=12,
-        right=12,
-        data=BAND,
-        content=ft.Column(
-            spacing=6,
-            tight=True,
-            controls=[*_text(t, hell=True), _knoepfe(page, state, t, hell=True)],
-        ),
-    )
-    teile.append(_schleier(raum[2], hoehe, loch))
-    if loch is None:
-        blase.top = hoehe * 0.3
-    else:
-        _x, y, _b, h = loch
-        abstand = 14.0
-        spitze = ft.Container(
-            width=16,
-            height=16,
-            left=spitze_x - 8,
-            bgcolor=ft.Colors.SURFACE,
-            rotate=ft.Rotate(0.7853981633974483),
-        )
-        if darunter:
-            blase.top = y + h + abstand
-            spitze.top = y + h + abstand - 7
+async def _ende_zeigen(page: Any, state: AppState, fertig: str) -> None:
+    """Die Karte nach dem letzten Schritt — erst, wenn die Ansicht der Person wieder steht,
+    und nie über einem anderen Dialog."""
+    await asyncio.sleep(DIALOG_S)
+    if state.tutorial is not None or dialog_offen(page):
+        return
+    try:
+        tutorials = tu.laden()
+    except ValueError:
+        logging.getLogger(__name__).exception("Tutorials nicht gelesen")
+        return
+    page.show_dialog(ende_karte(page, state, tutorials, fertig))
+
+
+def weg_zeilen(
+    tutorials: list[tu.Tutorial], gesehen: set[str], dran: tu.Tutorial | None
+) -> list[ft.Control]:
+    """Der Weg durch alle Tutorials: Nummer oder Haken, Titel, Dauer — „als Nächstes“ am
+    ersten offenen. Für die Karte am Ende und die Seite „Tutorials“."""
+    zeilen: list[ft.Control] = []
+    for nr, tutorial in enumerate(tutorials, start=1):
+        durch = tutorial.id in gesehen
+        ist_dran = dran is not None and tutorial.id == dran.id
+        marke: ft.Control
+        if durch:
+            marke = ft.Icon(ft.Icons.CHECK_CIRCLE, size=22, color=ft.Colors.PRIMARY)
         else:
-            blase.bottom = hoehe - y + abstand
-            spitze.bottom = hoehe - y + abstand - 7
-        teile.append(spitze)
-    teile.append(blase)
-    return ft.Stack(expand=True, clip_behavior=ft.ClipBehavior.NONE, controls=teile)
+            marke = ft.Container(
+                width=22,
+                height=22,
+                border_radius=11,
+                alignment=ft.Alignment.CENTER,
+                bgcolor=ft.Colors.PRIMARY if ist_dran else None,
+                border=None if ist_dran else ft.Border.all(1.5, ft.Colors.OUTLINE),
+                content=ft.Text(
+                    str(nr),
+                    size=11,
+                    weight=ft.FontWeight.W_600,
+                    color=ft.Colors.ON_PRIMARY if ist_dran else ft.Colors.ON_SURFACE_VARIANT,
+                ),
+            )
+        angabe = "durchgegangen" if durch else f"etwa {tutorial.minuten} min"
+        if ist_dran:
+            angabe = f"als Nächstes · {angabe}"
+        zeilen.append(
+            ft.Row(
+                spacing=10,
+                vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                controls=[
+                    marke,
+                    ft.Text(
+                        tutorial.titel,
+                        size=14,
+                        weight=ft.FontWeight.W_600 if ist_dran else None,
+                        opacity=0.6 if durch else 1,
+                        expand=True,
+                    ),
+                    ft.Text(
+                        angabe,
+                        size=11,
+                        opacity=0.7,
+                        color=ft.Colors.PRIMARY if ist_dran else None,
+                    ),
+                ],
+            )
+        )
+    return zeilen
+
+
+def ende_karte(
+    page: Any, state: AppState, tutorials: list[tu.Tutorial], fertig: str
+) -> ft.AlertDialog:
+    """„Geschafft“ mit dem Weg durch alle Tutorials — „Weiter mit …“ startet das nächste."""
+    gesehen = state.tutorials_gesehen()
+    dran = tu.naechstes(tutorials, gesehen, fertig)
+    titel = next((t.titel for t in tutorials if t.id == fertig), "Tutorial")
+    nachher = Nachher()  # das nächste startet erst, wenn die Karte zu ist
+
+    async def naechstes_starten() -> None:
+        if dran is None:
+            return
+        grund = await starten(page, state, dran)
+        if grund is not None:
+            page.show_dialog(meldung(grund))
+
+    def spaeter() -> None:
+        schliessen(karte)
+
+    def weitermachen() -> None:
+        nachher.danach(naechstes_starten)
+        schliessen(karte)
+
+    if dran is None:
+        text = "Du bist wieder bei deinen eigenen Daten. Das waren alle Tutorials."
+    else:
+        text = (
+            "Du bist wieder bei deinen eigenen Daten. So geht es weiter, wenn du magst — du "
+            "findest alle Tutorials auch in den Einstellungen ganz oben."
+        )
+    knoepfe: list[ft.Control] = [ft.TextButton("Später" if dran else "Schließen", on_click=spaeter)]
+    if dran is not None:
+        nummer = tutorials.index(dran) + 1
+        knoepfe.append(
+            ft.FilledButton(
+                f"Weiter mit {nummer}", on_click=weitermachen, data="tutorial_naechstes"
+            )
+        )
+    karte = ft.AlertDialog(
+        modal=True,
+        title=ft.Text(f"{titel}: geschafft"),
+        content=ft.Column(
+            tight=True,  # ohne ``scroll``: eine scrollbare Spalte füllte den ganzen Dialog
+            spacing=12,
+            controls=[ft.Text(text, size=13), *weg_zeilen(tutorials, gesehen, dran)],
+        ),
+        actions=knoepfe,
+        on_dismiss=nachher.bei_schliessen,
+        data=ENDE,
+    )
+    return karte
 
 
 __all__ = [
     "BAND",
     "BEHALTEN",
-    "KEGEL",
-    "LOCH",
+    "BLASE",
+    "ENDE",
     "RAHMEN",
+    "RUECKWEG",
+    "Ankerpunkt",
     "Tutoriallauf",
     "anker",
+    "app_ort",
     "aufraeumen",
     "band",
     "beenden",
-    "kegel",
+    "ende_karte",
     "laeuft_etwas",
     "nach_dem_bauen",
     "starten",
     "vor_dem_bauen",
+    "weg_zeilen",
     "weiter",
     "zum_schritt",
     "zurueck",

@@ -77,6 +77,7 @@ BLASE = "tutorial_blase"
 RAHMEN = "tutorial_rahmen"
 RUECKWEG = "tutorial_rueckweg"
 ENDE = "tutorial_ende"
+LAEUFT = "tutorial_laeuft"
 #: So weit stehen Band und Blase über dem unteren Rand, wenn die Ansicht einen runden Knopf
 #: hat (px): Der Knopf (56 + 16 Rand) wandert über eine Meldung unten (rund 50) — beides
 #: bleibt frei
@@ -186,6 +187,10 @@ class Tutoriallauf:
     def ort(self) -> tu.Ort:
         return self.lauf.tutorial.ort(self.lauf.index, self.platzhalter)
 
+    def anker_name(self) -> str:
+        """Der Ankerpunkt des Schritts — Platzhalter gefüllt (``plaene.zeile.{kraftrunde}``)."""
+        return tu.einsetzen(self.lauf.schritt.anker, self.platzhalter)
+
 
 def app_ort(page: Any, state: AppState) -> tu.Ort:
     """Wo die App gerade ist: Route, auf ``/`` der Reiter und sein Unterreiter."""
@@ -219,31 +224,51 @@ def _am_ort(page: Any, state: AppState, t: Tutoriallauf) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def _laufendes(state: AppState) -> str | None:
+    """Was gerade läuft („eine Messung“) — ``None``: nichts."""
+    einheit = state.einheit
+    return next(
+        (
+            name
+            for name, ist in (
+                ("eine Messung", state.messlauf is not None),
+                ("ein Training", state.ausdauer is not None),
+                ("eine Uhr", state.timer is not None),
+                ("eine Einheit", einheit is not None and einheit.zustand is not Zustand.BEENDET),
+                ("eine Geräteprobe", state.geraeteprobe is not None),
+                ("der GPS-Test", state.gps_test is not None),
+                ("ein Testlauf im Kurs", state.kurs_test is not None),
+            )
+            if ist
+        ),
+        None,
+    )
+
+
 def laeuft_etwas(state: AppState) -> str | None:
     """Warum ein Tutorial jetzt nicht starten darf — ``None``: es darf."""
     if state.tutorial is not None or config.datenverzeichnis_umgeleitet():
         # das zweite: eine andere Sitzung desselben Prozesses (nur am Flet-Web-Server)
         return "Es läuft schon ein Tutorial."
-    einheit = state.einheit
-    laufend = [
-        name
-        for name, ist in (
-            ("eine Messung", state.messlauf is not None),
-            ("ein Training", state.ausdauer is not None),
-            ("eine Uhr", state.timer is not None),
-            ("eine Einheit", einheit is not None and einheit.zustand is not Zustand.BEENDET),
-            ("eine Geräteprobe", state.geraeteprobe is not None),
-            ("der GPS-Test", state.gps_test is not None),
-            ("ein Testlauf im Kurs", state.kurs_test is not None),
-        )
-        if ist
-    ]
-    if not laufend:
+    if (was := _laufendes(state)) is None:
         return None
     return (
-        f"Gerade läuft {laufend[0]}. Das Tutorial wechselt auf Beispieldaten — erst beenden, "
-        "dann starten."
+        f"Gerade läuft {was}. Das Tutorial wechselt auf Beispieldaten — erst beenden, dann starten."
     )
+
+
+async def _anhalten(state: AppState) -> str | None:
+    """Vor dem Ende: Was im Tutorial gestartet wurde und noch läuft, schriebe nach dem Tausch
+    in die Daten der Person. Eine Verbindung ohne Aufnahme (der Simulator) wird getrennt wie
+    mit „Trennen“; alles andere beendet die Person selbst — zurück kommt, was noch läuft."""
+    lauf = state.messlauf
+    if lauf is not None and getattr(lauf, "aufnahme", None) is None:
+        try:
+            await lauf.trennen()
+        except Exception:
+            logging.getLogger(__name__).exception("Tutorial: Verbindung nicht getrennt")
+        state.messlauf = None
+    return _laufendes(state)
 
 
 def aufraeumen() -> None:
@@ -320,6 +345,21 @@ async def beenden(page: Any, state: AppState, *, fertig: bool) -> None:
     if t is None:
         return
     await _entsperren(state, t)
+    if (was := await _anhalten(state)) is not None:
+        # Der Dialog liegt unter der Sperre — darum erst nach dem Entsperren; ist er zu,
+        # zeichnet die App neu und die Sperre liegt wieder
+        page.show_dialog(
+            ft.AlertDialog(
+                title=ft.Text("Im Tutorial läuft noch etwas"),
+                content=ft.Text(
+                    f"Gerade läuft {was}. Beende das zuerst — die Leiste oben zeigt, was "
+                    "läuft. Danach geht es zurück zu deinen eigenen Daten."
+                ),
+                on_dismiss=lambda _e: state.neu_zeichnen(),
+                data=LAEUFT,
+            )
+        )
+        return
     _sichern(state)
     echt = t.echt
     for name in BEHALTEN:
@@ -418,7 +458,7 @@ def anker(
     t = state.tutorial
     if t is None or not t.am_ort or t.sperrt(state.lage is not None):
         return control
-    anteil = punkte.get(t.lauf.schritt.anker)
+    anteil = punkte.get(t.anker_name())
     if anteil is None:
         return control
     rahmen: ft.Control
@@ -518,7 +558,7 @@ def nach_dem_bauen(page: Any, state: AppState) -> None:
     if t.gesperrt and lage_da:
         page.run_task(_entsperren, state, t)
     _overlay_setzen(page, state, band(page, state, t))
-    punkt = state.tutorial_anker.get(s.anker) if s.anker and t.am_ort else None
+    punkt = state.tutorial_anker.get(t.anker_name()) if s.anker and t.am_ort else None
     if punkt is not None and lage_da and not t.sperre_aus:
         page.run_task(_band_nachziehen, page, state, t, t.zeichnung, punkt)
 
@@ -555,7 +595,7 @@ async def _sperre_zeichnen(page: Any, state: AppState, t: Tutoriallauf, nummer: 
     if ueberholt() or state.lage is None:
         return
     s = t.lauf.schritt
-    punkt: Ankerpunkt | None = state.tutorial_anker.get(s.anker) if s.anker else None
+    punkt: Ankerpunkt | None = state.tutorial_anker.get(t.anker_name()) if s.anker else None
     ziel = punkt.control if punkt is not None else None
     try:
         lagen = await state.lage.messen(
@@ -967,6 +1007,7 @@ __all__ = [
     "BEHALTEN",
     "BLASE",
     "ENDE",
+    "LAEUFT",
     "RAHMEN",
     "RUECKWEG",
     "Ankerpunkt",

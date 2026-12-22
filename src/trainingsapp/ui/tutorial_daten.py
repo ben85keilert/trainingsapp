@@ -3,7 +3,13 @@
 Gefüllt wird die **eigene Datenbank** des Tutorials (`ui/tutorial.py`), nie die der Person:
 ein Profil „Beispiel“, der Plan „Morgenrunde“ mit drei Übungen aus dem Paket „Standard“,
 Einträge von heute (zwei von drei erledigt) und den Tagen davor, Notizen zum Tag und zwei
-Tagesfelder. Alles hängt am heutigen Tag — das Tutorial sieht jeden Tag gleich aus.
+Tagesfelder. Dazu der Plan „Kraftrunde“ (steht heute nicht an: die Startseite bleibt, wie
+das erste Tutorial sie beschreibt) mit einer Übung je Art der Eingabe — Sätze, Haltezeit,
+nur abhaken — und eine kurze Messung, damit unter „Aufzeichnungen“ etwas liegt. Alles hängt
+am heutigen Tag — das Tutorial sieht jeden Tag gleich aus.
+
+Die Messung ist **gerechnet**, nicht gemessen (`_beispielmessung`): gleichmäßige Schläge mit
+einer Atemwelle. Sie zeigt, wie eine Aufzeichnung aussieht, nicht, wie ein Herz schlägt.
 
 `PLATZHALTER` nennt die festen IDs, auf die Routen der Tutorials zeigen dürfen
 (``/plan/{morgenrunde}``, `core/tutorial.einsetzen`).
@@ -11,26 +17,112 @@ Tagesfelder. Alles hängt am heutigen Tag — das Tutorial sieht jeden Tag gleic
 
 from __future__ import annotations
 
+import math
 import uuid
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
+from hrv_core.recording import Beat, Recording, speichern
+
+from trainingsapp import config
 from trainingsapp.core import tagesfelder as tf
-from trainingsapp.core.models import DayNote, Plan
-from trainingsapp.data.seed import seed_id
+from trainingsapp.core.models import DayNote, HrvRecording, Plan, PlanItem
+from trainingsapp.data.seed import SPECS, seed_id
 
 PROFILNAME = "Beispiel"
 _RAUM = uuid.UUID("5f0a1c3e-7b1d-4e7a-9d53-2a1f6c0e8b11")
 #: Feste IDs der Beispieldaten — die Platzhalter der Routen
 PLATZHALTER: dict[str, str] = {
     "morgenrunde": str(uuid.uuid5(_RAUM, "plan:morgenrunde")),
+    "kraftrunde": str(uuid.uuid5(_RAUM, "plan:kraftrunde")),
+    "kniebeuge": seed_id("kniebeuge"),
+    "kraft_kniebeuge": str(uuid.uuid5(_RAUM, "planuebung:kraft:kniebeuge")),
+    "kraft_planke": str(uuid.uuid5(_RAUM, "planuebung:kraft:planke")),
+    "kraft_beckenheben": str(uuid.uuid5(_RAUM, "planuebung:kraft:beckenheben")),
+    "messung": str(uuid.uuid5(_RAUM, "messung:ruhe")),
 }
 #: Die Übungen der Morgenrunde (Schlüssel im Paket „Standard“)
 UEBUNGEN = ("atem_4_7_8", "aufstehen_stuhl", "beckenheben")
+#: Die Übungen der Kraftrunde: Sätze · Haltezeit · nur abhaken
+KRAFT = ("kniebeuge", "planke", "beckenheben")
+#: Gerät der Beispielmessung — der Name sagt, dass niemand gemessen hat
+MESSGERAET = "Beispiel (gerechnet)"
 
 
 def _um(tag: date, stunde: int, minute: int = 0) -> datetime:
     return datetime.combine(tag, time(stunde, minute)).astimezone()
+
+
+def _uebung(state: Any, key: str) -> Any:
+    uebung = state.uebungen.laden(seed_id(key))
+    if uebung is None:
+        raise LookupError(f"Beispieldaten: Übung {key!r} fehlt im Paket „Standard“")
+    return uebung
+
+
+def _kraftrunde(state: Any, profil: str, heute: date) -> None:
+    """Ein zweiter Plan für die Tutorials „Eine Übung machen“ und „Einen Plan bauen“.
+
+    Die Kniebeuge bekommt hier Sätze mit Wiederholungen und ein Ziel — so, als hätte die
+    Person sie unter „Übung bearbeiten“ eingestellt (das Paket liefert sie ohne Felder: nur
+    abhaken). Die Planke bringt ihre Haltezeit aus dem Paket mit.
+    """
+    knie = _uebung(state, "kniebeuge")
+    knie.result_spec = SPECS["saetze_wdh"]
+    knie.default_target = {"reps": [10, 10, 10]}
+    state.uebungen.speichern(knie)
+    # an zwei Wochentagen, nie heute: „Heute“ zeigt weiter nur die Morgenrunde
+    tage = sorted({(heute.weekday() + 1) % 7, (heute.weekday() + 3) % 7})
+    plan = Plan(id=PLATZHALTER["kraftrunde"], name="Kraftrunde", subject_id=profil, wochentage=tage)
+    # feste IDs der Planübungen: Die Route des Fokus nennt sie (`/plan/…/timer/uebung/…/<id>`)
+    plan.items = [
+        PlanItem(id=PLATZHALTER[f"kraft_{key}"], plan_id=plan.id, exercise_id=seed_id(key), order=i)
+        for i, key in enumerate(KRAFT)
+    ]
+    state.plaene.speichern(plan)
+    # ein Eintrag von vorgestern: Der Verlauf der Kniebeuge ist nicht leer
+    tag = heute - timedelta(days=2)
+    session = state.sitzungen.session_fuer(profil, plan.id, tag)
+    state.sitzungen.eintrag_anlegen(
+        session, knie, {"reps": [10, 10, 8]}, "letzter Satz schwer", started_at=_um(tag, 18)
+    )
+
+
+def _beispielmessung(state: Any, profil: str, heute: date) -> None:
+    """Fünf Minuten „Messung“ von gestern Abend: 62 Schläge je Minute mit einer Atemwelle
+    (sechs Atemzüge je Minute, ±45 ms) und einer langsamen Welle darunter — gerechnet."""
+    beats: list[Beat] = []
+    t = 0.0
+    while t < 300.0:
+        rr = 968.0 + 45.0 * math.sin(2 * math.pi * t / 10.0) + 18.0 * math.sin(t / 23.0)
+        t += rr / 1000.0
+        beats.append(
+            Beat(t_s=round(t, 3), rr_ms=round(rr), hf_bpm=round(60000.0 / rr), t_wall_s=round(t, 3))
+        )
+    beginn = _um(heute - timedelta(days=1), 21, 30)
+    aufnahme = Recording(
+        beats=beats,
+        geraet=MESSGERAET,
+        geraet_profil="polar_h10",
+        titel="Ruhe am Abend",
+        start_utc=beginn.astimezone(UTC),
+        simulation=True,
+    )
+    ordner = config.messungenverzeichnis()
+    pfad = speichern(aufnahme, ordner / "Beispiel")
+    state.hrv.anlegen(
+        HrvRecording(
+            id=PLATZHALTER["messung"],
+            subject_id=profil,
+            file_path=pfad.relative_to(ordner).as_posix(),
+            geraet=MESSGERAET,
+            geraet_profil="polar_h10",
+            datenqualitaet=aufnahme.effektive_qualitaet(),
+            started_at=beginn,
+            duration_s=round(beats[-1].t_s, 1),
+            title=aufnahme.titel,
+        )
+    )
 
 
 def einspielen(state: Any) -> dict[str, str]:
@@ -86,7 +178,9 @@ def einspielen(state: Any) -> dict[str, str]:
         state.tagesfelder.speichern(feld)
     state.tageswerte.hinzufuegen(kaffee, heute, _um(heute, 8, 15), wert=1)
     state.tageswerte.einmal_setzen(essen, heute, note="Mittags Gemüse")
+    _kraftrunde(state, profil, heute)
+    _beispielmessung(state, profil, heute)
     return dict(PLATZHALTER)
 
 
-__all__ = ["PLATZHALTER", "PROFILNAME", "UEBUNGEN", "einspielen"]
+__all__ = ["KRAFT", "MESSGERAET", "PLATZHALTER", "PROFILNAME", "UEBUNGEN", "einspielen"]

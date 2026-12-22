@@ -15,6 +15,7 @@ import flet as ft
 
 from trainingsapp.core.models import Exercise
 from trainingsapp.core.uebungsfilter import paket_wahl
+from trainingsapp.ui import tutorial as tutorial_ui
 from trainingsapp.ui.components import ziele as zl
 from trainingsapp.ui.components.scroll import scroll_merken
 from trainingsapp.ui.components.uebungsbild import uebungsbild
@@ -112,6 +113,8 @@ def katalog(page: ft.Page, state: AppState) -> ft.Control:
         gefunden = treffer()
         if gefunden:
             liste.controls = [uebungs_zeile(u) for u in gefunden]
+            # Tutorial: die erste Zeile steht für alle (eine Liste baut nur, was zu sehen ist)
+            liste.controls[0] = tutorial_ui.anker(state, "katalog.zeile", liste.controls[0])
         else:
             liste.controls = [
                 ft.Container(
@@ -207,14 +210,18 @@ def katalog(page: ft.Page, state: AppState) -> ft.Control:
         controls=[
             ft.Container(
                 padding=ft.Padding.only(left=16, right=8, top=12),
-                content=leiste.suchzeile(
-                    ft.TextField(
-                        value=state.suchtext,
-                        hint_text="Übung suchen",
-                        prefix_icon=ft.Icons.SEARCH,
-                        border=ft.OutlineInputBorder(border_radius=12),
-                        on_change=suchen,
-                    )
+                content=tutorial_ui.anker(
+                    state,
+                    "katalog.suche",
+                    leiste.suchzeile(
+                        ft.TextField(
+                            value=state.suchtext,
+                            hint_text="Übung suchen",
+                            prefix_icon=ft.Icons.SEARCH,
+                            border=ft.OutlineInputBorder(border_radius=12),
+                            on_change=suchen,
+                        )
+                    ),
                 ),
             ),
             leiste.labels,  # nur, wenn ein Filter wirkt

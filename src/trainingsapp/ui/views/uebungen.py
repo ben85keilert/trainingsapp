@@ -14,9 +14,11 @@ from collections.abc import Awaitable, Callable
 import flet as ft
 
 from trainingsapp.core import ablauf as ab
+from trainingsapp.core import tutorial as tu
 from trainingsapp.core.models import Plan
 from trainingsapp.core.plaene import erledigte, tage_text
 from trainingsapp.core.plan_durchlauf import startet_als_workout
+from trainingsapp.ui import tutorial as tutorial_ui
 from trainingsapp.ui.components import ziele as zl
 from trainingsapp.ui.components.dialoge import Nachher, schliessen
 from trainingsapp.ui.components.scroll import scroll_merken
@@ -115,7 +117,7 @@ def plaene_liste(page: ft.Page, state: AppState) -> ft.Control:
             page, state, plan, hier={zl.BEARBEITEN}, ueben=heute_trainieren(page, state, plan.id)
         )
         blatt = zl.blatt_oeffner(page, plan.name, "", weitere, hauptziel=haupt)
-        return ft.ListTile(
+        zeile = ft.ListTile(
             leading=ft.Icon(
                 ft.Icons.LIST_ALT if plan.aktiv else ft.Icons.PAUSE_CIRCLE_OUTLINE,
                 opacity=1 if plan.aktiv else 0.5,
@@ -126,14 +128,19 @@ def plaene_liste(page: ft.Page, state: AppState) -> ft.Control:
                 tight=True,
                 spacing=0,
                 controls=[
-                    trainieren_knopf(
-                        heute_trainieren(page, state, plan.id),
-                        (
-                            "Heute als Workout trainieren — Schritt für Schritt"
-                            if als_workout
-                            else "Heute trainieren — auch wenn der Plan heute nicht ansteht"
+                    tutorial_ui.anker(
+                        state,
+                        f"plaene.trainieren.{plan.id}",
+                        trainieren_knopf(
+                            heute_trainieren(page, state, plan.id),
+                            (
+                                "Heute als Workout trainieren — Schritt für Schritt"
+                                if als_workout
+                                else "Heute trainieren — auch wenn der Plan heute nicht ansteht"
+                            ),
+                            workout=als_workout,
                         ),
-                        workout=als_workout,
+                        radius=20,
                     ),
                     zl.zielsymbol(haupt, on_click=blatt),
                 ],
@@ -141,6 +148,7 @@ def plaene_liste(page: ft.Page, state: AppState) -> ft.Control:
             on_click=oeffner(plan.id),
             on_long_press=blatt,
         )
+        return tutorial_ui.anker(state, f"plaene.zeile.{plan.id}", zeile)
 
     if not plaene:
         return ft.Container(
@@ -185,13 +193,23 @@ def uebungen(page: ft.Page, state: AppState) -> ft.Control:
             controls=[
                 # Nicht scrollbar: die drei Reiter teilen sich die Breite gleichmäßig
                 # (Ben, 16.10.2026) — scrollbar standen sie links gedrängt.
-                ft.TabBar(
-                    scrollable=False,
-                    tabs=[
-                        ft.Tab(label="Übungen", icon=ft.Icons.FITNESS_CENTER),
-                        ft.Tab(label="Pläne", icon=ft.Icons.LIST_ALT),
-                        ft.Tab(label="Kurse", icon=ft.Icons.SCHOOL_OUTLINED),
-                    ],
+                tutorial_ui.anker(
+                    state,
+                    "uebungen.reiter",
+                    ft.TabBar(
+                        scrollable=False,
+                        tabs=[
+                            ft.Tab(label="Übungen", icon=ft.Icons.FITNESS_CENTER),
+                            ft.Tab(label="Pläne", icon=ft.Icons.LIST_ALT),
+                            ft.Tab(label="Kurse", icon=ft.Icons.SCHOOL_OUTLINED),
+                        ],
+                    ),
+                    radius=0,
+                    # je Unterreiter ein eigener Ankerpunkt: „uebungen.reiter.plaene“ …
+                    teile={
+                        f"uebungen.reiter.{name}": (i / 3, 0.0, 1 / 3, 1.0)
+                        for i, name in enumerate(tu.TABS["uebungen"])
+                    },
                 ),
                 ft.TabBarView(
                     expand=True,

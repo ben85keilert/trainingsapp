@@ -1,0 +1,72 @@
+# Tutorial „Übungen, Pläne, Kurse“ — die drei Ebenen und wo sie liegen. Format und Arten der
+# Schritte: Kopf von `01_startseite.toml`. Beispieldaten: `ui/tutorial_daten.py`.
+
+id = "uebungen_plaene_kurse"
+titel = "Übungen, Pläne, Kurse"
+text = "Der Vorrat an Übungen, Pläne als Rahmen, Kurse als Weg"
+minuten = 4
+
+[[schritt]]
+ort = "Heute"
+art = "ziel"
+anker = "haupt.nav.uebungen"
+band = "oben"
+text = "Übungen, Pläne und Kurse liegen zusammen in einem Bereich. Tippe unten auf „Übungen“."
+
+[[schritt]]
+reiter = "uebungen"
+tab = "katalog"
+ort = "Übungen › Übungen"
+anker = "uebungen.reiter"
+text = "Drei Reiter, drei Ebenen: „Übungen“ ist der Vorrat. Ein Plan bündelt Übungen, die du regelmäßig machst. Ein Kurs führt Kapitel für Kapitel durch ein Thema."
+
+[[schritt]]
+anker = "katalog.suche"
+text = "Die Übungen stehen nach dem Alphabet. Die Suche findet sie nach Name und Beschreibung, der Knopf rechts daneben filtert nach Typ, Region und Paket."
+
+[[schritt]]
+anker = "katalog.zeile"
+text = "Ein Tipp auf die Zeile öffnet die Übungsseite mit Beschreibung, Bildern und Verlauf. „Trainieren“ startet die Übung gleich, ohne Plan. Das i oder gedrückt halten zeigt alle Wege zu ihr."
+
+[[schritt]]
+anker = "haupt.neu"
+band = "oben"
+text = "Der runde Knopf legt eine eigene Übung an. Fertige Übungen kommen über Pakete: Der Paketmanager steht ganz unten in dieser Liste."
+
+[[schritt]]
+art = "ziel"
+anker = "uebungen.reiter.plaene"
+text = "Weiter zu den Plänen: Tippe oben auf „Pläne“."
+
+[[schritt]]
+tab = "plaene"
+ort = "Übungen › Pläne"
+anker = "plaene.zeile.{morgenrunde}"
+text = "Die Morgenrunde steht täglich an und erscheint darum unter „Heute“. Ein Tipp auf die Zeile öffnet den Plan zum Bearbeiten: Übungen, Ziele, Wochentage."
+
+[[schritt]]
+anker = "plaene.trainieren.{kraftrunde}"
+text = "Die Kraftrunde ist heute nicht dran. „Trainieren“ nimmt einen Plan trotzdem für heute auf und öffnet ihn zum Üben."
+
+[[schritt]]
+art = "ziel"
+anker = "uebungen.reiter.kurse"
+text = "Und die Kurse: Tippe oben auf „Kurse“."
+
+[[schritt]]
+tab = "kurse"
+ort = "Übungen › Kurse"
+anker = "kurse.zeile"
+text = "Ein Kurs führt durch ein Thema: lesen, üben, weiter. Das nächste Kapitel öffnet sich, wenn das davor geschafft ist. Kurse kommen mit Paketen, „Kurs anlegen“ baut einen eigenen."
+
+[[schritt]]
+art = "ziel"
+anker = "haupt.nav.heute"
+band = "oben"
+text = "Zurück zur Startseite: Tippe unten auf „Heute“."
+
+[[schritt]]
+reiter = "heute"
+ort = "Heute"
+anker = "heute.steht_an"
+text = "Hier schließt sich der Kreis: Unter „Steht an“ liegen die Pläne, die heute dran sind. „Fertig“ bringt dich zurück zu deinen eigenen Daten."

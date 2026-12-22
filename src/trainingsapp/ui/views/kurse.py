@@ -75,6 +75,7 @@ from trainingsapp.core.kurswerte import deine_werte
 from trainingsapp.core.models import Exercise, Media, Plan, lokaler_tag
 from trainingsapp.core.plaene import erledigte, tage_text
 from trainingsapp.core.plan_durchlauf import startet_als_workout
+from trainingsapp.ui import tutorial as tutorial_ui
 from trainingsapp.ui.components.dialoge import Nachher, schliessen
 from trainingsapp.ui.components.karte import hinweis, karte, titel
 from trainingsapp.ui.components.kommt_noch import kommt_noch_karte
@@ -191,10 +192,12 @@ def kurse_liste(page: ft.Page, state: AppState) -> ft.Control:
             opacity=0.6,
         ),
     )
+    zeilen = [zeile(k) for k in kurse]
+    zeilen[0] = tutorial_ui.anker(state, "kurse.zeile", zeilen[0])  # die erste steht für alle
     liste = ft.ListView(
         expand=True,
         padding=ft.Padding.only(bottom=88),
-        controls=[erklaerung, *[zeile(k) for k in kurse], anlegen_knopf],
+        controls=[erklaerung, *zeilen, anlegen_knopf],
     )
     return scroll_merken(page, state, "uebungen_kurse", liste)
 

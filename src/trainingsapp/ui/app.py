@@ -456,12 +456,30 @@ def hauptansicht(page: ft.Page, state: AppState) -> ft.View:
         # Der runde Knopf hängt am Reiter: Katalog → neue Übung, Pläne → neuer Plan,
         # Kurse → keiner (sie kommen über Pakete; ein Editor ist Zukunft).
         if state.reiter == "uebungen" and state.uebungen_tab == 0:
-            ansicht.floating_action_button = ft.FloatingActionButton(
-                icon=ft.Icons.ADD, tooltip="Neue Übung", on_click=neue_uebung
+            ansicht.floating_action_button = cast(
+                Any,
+                tutorial_ui.anker(
+                    state,
+                    "haupt.neu",
+                    ft.FloatingActionButton(
+                        icon=ft.Icons.ADD, tooltip="Neue Übung", on_click=neue_uebung
+                    ),
+                    radius=18,
+                ),
             )
         elif state.reiter == "uebungen" and state.uebungen_tab == 1:
-            ansicht.floating_action_button = ft.FloatingActionButton(
-                icon=ft.Icons.ADD, tooltip="Neuer Plan", on_click=neuen_plan_anlegen(page, state)
+            ansicht.floating_action_button = cast(
+                Any,
+                tutorial_ui.anker(
+                    state,
+                    "haupt.neu",
+                    ft.FloatingActionButton(
+                        icon=ft.Icons.ADD,
+                        tooltip="Neuer Plan",
+                        on_click=neuen_plan_anlegen(page, state),
+                    ),
+                    radius=18,
+                ),
             )
         elif state.reiter == "heute" and (
             not einheit_ui.zu_zeigen(state)

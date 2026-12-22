@@ -199,6 +199,31 @@ def test_reste_eines_abgebrochenen_tutorials_gehen_beim_start_der_app(page, stat
     assert state.tutorial.ordner.exists()
 
 
+def test_ende_wartet_solange_im_tutorial_etwas_laeuft(page, state) -> None:
+    """Was im Tutorial gestartet wurde, schriebe nach dem Tausch in die Daten der Person."""
+    eigene_db = state.con
+    lauf(tutorial_ui.starten(page, state, startseite()))
+    state.timer = object()  # beim Ausprobieren eine Stoppuhr gestartet
+    lauf(tutorial_ui.beenden(page, state, fertig=False))
+    assert state.tutorial is not None and state.con is not eigene_db
+    assert page.dialoge[-1].data == tutorial_ui.LAEUFT and "eine uhr" in texte(page.dialoge[-1])
+    state.timer = None
+
+    # eine Verbindung ohne Aufnahme (der Simulator) trennt das Tutorial selbst
+    getrennt = []
+
+    class Verbindung:
+        aufnahme = None
+
+        async def trennen(self) -> None:
+            getrennt.append(True)
+
+    state.messlauf = Verbindung()
+    lauf(tutorial_ui.beenden(page, state, fertig=False))
+    assert getrennt == [True] and state.tutorial is None and state.con is eigene_db
+    assert state.messlauf is None
+
+
 def test_tutorialordner_liegt_nie_im_datenverzeichnis(tmp_path, monkeypatch) -> None:
     monkeypatch.delenv("FLET_APP_STORAGE_TEMP")
     monkeypatch.setenv("TRAININGSAPP_DATA_DIR", str(tmp_path / "a"))
@@ -219,8 +244,10 @@ def test_jeder_ankerpunkt_der_dateien_meldet_sich_an_seinem_ort(page, state) -> 
         for i, schritt in enumerate(tutorial.schritte):
             stelle = f"{tutorial.id}, Schritt {i + 1}"
             assert page.route in ORTE, f"{stelle}: für {page.route} fehlt der Bauer in ORTE"
+            assert state.tutorial.am_ort, f"{stelle}: die App steht woanders"
             if schritt.anker:
-                assert schritt.anker in state.tutorial_anker, f"{stelle}: {schritt.anker} fehlt"
+                name = state.tutorial.anker_name()
+                assert name in state.tutorial_anker, f"{stelle}: Ankerpunkt {name} fehlt"
                 # ohne die Erweiterung flet_lage: immer der Rahmen um das Ziel
                 (rahmen,) = marken(page, tutorial_ui.RAHMEN)
                 assert rahmen.ignore_interactions, stelle
@@ -626,10 +653,15 @@ def test_einstellungen_zeigen_die_tutorials_ganz_oben(page, state) -> None:
     erste = next(
         c for c in alle(einstellungen(page, state, ft.UrlLauncher())) if isinstance(c, ft.ListTile)
     )
-    assert erste.data == ROUTE and "1 rundgang" in texte(erste) and "1 neu" in texte(erste)
-    state.tutorial_gesehen_merken("startseite")
+    anzahl = len(tu.laden())
+    assert erste.data == ROUTE and f"{anzahl} rundgänge" in texte(erste)
+    assert f"{anzahl} neu" in texte(erste)
+    for tutorial in tu.laden():
+        state.tutorial_gesehen_merken(tutorial.id)
     state.tutorials_startseite_setzen(False)
-    assert MENUE[0].untertitel(state) == "1 Rundgang mit Beispieldaten · nicht auf der Startseite"
+    assert MENUE[0].untertitel(state) == (
+        f"{anzahl} Rundgänge mit Beispieldaten · nicht auf der Startseite"
+    )
 
 
 def test_schalter_auf_der_seite_stellt_den_verweis_der_startseite(page, state) -> None:

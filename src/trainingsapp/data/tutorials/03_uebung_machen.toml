@@ -1,0 +1,84 @@
+# Tutorial „Eine Übung machen“ — eintragen mit und ohne Sätze, Uhr, Fokus, Medien. Format und
+# Arten der Schritte: Kopf von `01_startseite.toml`. Beispieldaten: `ui/tutorial_daten.py`
+# (Plan „Kraftrunde“: Kniebeuge mit Sätzen, Planke mit Haltezeit, Beckenheben nur abhaken).
+
+id = "uebung_machen"
+titel = "Eine Übung machen"
+text = "Eintragen mit und ohne Sätze, Uhr, Fokus und Medien"
+minuten = 5
+
+[[schritt]]
+ort = "Heute"
+art = "ziel"
+anker = "haupt.nav.uebungen"
+band = "oben"
+text = "Geübt wird in einem Plan oder an einer einzelnen Übung. Wir nehmen den Plan „Kraftrunde“ aus den Beispieldaten. Tippe unten auf „Übungen“."
+
+[[schritt]]
+reiter = "uebungen"
+tab = "katalog"
+ort = "Übungen › Übungen"
+art = "ziel"
+anker = "uebungen.reiter.plaene"
+text = "Tippe oben auf „Pläne“."
+
+[[schritt]]
+tab = "plaene"
+ort = "Übungen › Pläne"
+art = "ziel"
+anker = "plaene.trainieren.{kraftrunde}"
+text = "„Trainieren“ öffnet einen Plan zum Üben. Tippe bei der Kraftrunde darauf."
+
+[[schritt]]
+route = "/plan/{kraftrunde}"
+ort = "Kraftrunde · Üben"
+anker = "ueben.wechsel"
+text = "Beim Üben steht eine Übung je Bild. Oben siehst du, welche: 1/3. Die Pfeile blättern, der Streifen darunter zeigt, was heute schon gemacht ist."
+
+[[schritt]]
+anker = "ueben.eintragen"
+band = "oben"
+text = "Die Kniebeuge fragt Wiederholungen je Satz. Ein Tipp auf +10 trägt einen Satz mit 10 ein, der nächste Tipp den zweiten Satz. Andere Zahlen gehen über „Sätze × Wdh.“ und „Eintragen“."
+
+[[schritt]]
+art = "frei"
+anker = "ueben.eintragen"
+band = "oben"
+text = "Probier es aus: Tippe dreimal auf +10. Es sind Beispieldaten, nichts davon bleibt. Danach geht es mit „Weiter“ weiter."
+
+[[schritt]]
+anker = "ueben.geleistet"
+band = "oben"
+text = "„Heute geleistet“ sammelt die Einträge von heute, Satz für Satz. Der offene Eintrag nimmt weitere Sätze auf. Ein Tipp auf einen Eintrag zeigt, was sich damit tun lässt."
+
+[[schritt]]
+anker = "ueben.abhaken"
+band = "oben"
+text = "„Wie geplant“ trägt das Ziel des Plans in einem Tipp ein, hier 3 × 10. Der Knopf darunter schließt den offenen Eintrag ab. Ohne Zahlen heißt er „Gemacht“ und hakt nur ab, so beim Beckenheben in diesem Plan."
+
+[[schritt]]
+art = "frei"
+anker = "ueben.wechsel"
+text = "Jede Übung fragt, was zu ihr passt. Blättere mit dem Pfeil oben rechts zur Planke: Dort ist es die Haltezeit. Beim Beckenheben gibt es nur „Gemacht“. Sieh es dir an, dann „Weiter“."
+
+[[schritt]]
+anker = "ueben.uhr"
+text = "Zu jeder Übung gehört eine Uhr. Links wählst du die Stoppuhr, einen Timer oder „Ohne Uhr“, der runde Knopf rechts startet sie."
+
+[[schritt]]
+anker = "ueben.fokus"
+text = "Dieses Symbol schaltet den Fokus. Ist er an, öffnet der Startknopf ein eigenes Bild für die Übung: große Uhr, Eintragen und, wo es sie gibt, die Bewegung als Animation. Ist er aus, läuft die Uhr hier in der Zeile."
+
+[[schritt]]
+art = "frei"
+anker = "ueben.uhr"
+auch = "/plan/{kraftrunde}/timer/*"
+text = "Wenn du magst, probier den Fokus aus: Startknopf, umsehen, dann „Fertig“. Ein Blatt zeigt danach den Eintrag des Laufs, „Schließen“ bringt dich hierher zurück. Dann geht es mit „Weiter“ weiter."
+
+[[schritt]]
+anker = "ueben.werkzeuge"
+text = "Diese Zeile gehört zur Übung: Notiz, Variante, ihre Uhr, der Verlauf als Kurve und „Info“ mit Beschreibung, Bildern und Videos. Hat eine Übung Medien fürs Üben, steht hier auch „Medien“."
+
+[[schritt]]
+anker = "ueben.art"
+text = "Oben wechselst du zwischen „Liste“ und „Workout“: Im Workout führt die App Schritt für Schritt durch den Plan. Was du einträgst, steht unter „Heute“ und im Verlauf. „Fertig“ bringt dich zurück zu deinen Daten."

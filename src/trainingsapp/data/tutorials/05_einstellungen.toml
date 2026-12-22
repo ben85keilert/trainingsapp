@@ -1,0 +1,43 @@
+# Tutorial „Einstellungen“ — kurz: was wo steht. Format und Arten der Schritte: Kopf von
+# `01_startseite.toml`. Beispieldaten: `ui/tutorial_daten.py`.
+
+id = "einstellungen"
+titel = "Einstellungen"
+text = "Was wo steht: Person, Üben, Messen, Inhalte und Daten"
+minuten = 2
+
+[[schritt]]
+ort = "Heute"
+art = "ziel"
+anker = "haupt.einstellungen"
+text = "Das Zahnrad oben rechts öffnet die Einstellungen. Tippe darauf."
+
+[[schritt]]
+route = "/einstellungen"
+ort = "Einstellungen"
+anker = "einstellungen.einstieg"
+text = "Die Einstellungen sind ein Menü: Jede Zeile führt auf eine eigene Seite, die kleine Zeile darunter sagt, was dort gerade gilt. Ganz oben stehen die Tutorials."
+
+[[schritt]]
+anker = "einstellungen.person"
+text = "„Person“: Unter „Profil“ steht, wessen Daten das sind, mehrere Profile sind möglich. „Darstellung“ stellt Farbe, hell oder dunkel und den Hintergrund ein."
+
+[[schritt]]
+anker = "einstellungen.ueben"
+band = "oben"
+text = "„Üben“: wie Übungen eingetragen werden und ob der Startknopf den Fokus öffnet, Signale und Schnellzeiten der Uhren, die eigenen Werte unter „Zum Tag“ und die Tags der Notizen."
+
+[[schritt]]
+anker = "einstellungen.messen"
+band = "oben"
+text = "„Messen“: Ruhepuls, Maximalpuls und Zielbereiche, was die HRV-Messung zeigt, und die Vorgaben für das Training mit GPS."
+
+[[schritt]]
+anker = "einstellungen.inhalte"
+band = "oben"
+text = "„Inhalte und Daten“: Pakete mit Übungen und Kursen, Updates für App und Pakete, der Platz für Fotos und Videos, und die Sicherung deiner Daten."
+
+[[schritt]]
+anker = "einstellungen.app"
+band = "oben"
+text = "„Hilfe und Über“ erklärt die Eingabe und nennt die Version. Mehr braucht es für den Anfang nicht: „Fertig“ bringt dich zurück zu deinen eigenen Daten."

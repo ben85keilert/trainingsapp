@@ -6,6 +6,7 @@ Rückweg nach dem Verlaufen und die Karte am Ende. Nur mit flet."""
 from __future__ import annotations
 
 import asyncio
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,6 +23,7 @@ from trainingsapp.ui.app import hauptansicht  # noqa: E402
 from trainingsapp.ui.state import AppState  # noqa: E402
 from trainingsapp.ui.tutorial_daten import PROFILNAME  # noqa: E402
 from trainingsapp.ui.views.einstellungen import MENUE, einstellungen  # noqa: E402
+from trainingsapp.ui.views.plan import plan_view  # noqa: E402
 from trainingsapp.ui.views.tutorials import (  # noqa: E402
     ROUTE,
     SCHALTER,
@@ -29,9 +31,22 @@ from trainingsapp.ui.views.tutorials import (  # noqa: E402
     tutorials_view,
 )
 
-#: Wer baut die Ansicht einer Route? Ein Tutorial an einem neuen Ort trägt seinen Bauer hier ein
-#: — sonst prüft niemand, ob seine Ankerpunkte dort wirklich angemeldet werden.
-ORTE = {"/": hauptansicht}
+#: Wer baut die Ansicht einer Route (Muster → Bauer mit ``(page, state, *gruppen)``)? Ein
+#: Tutorial an einem neuen Ort trägt seinen Bauer hier ein — sonst prüft niemand, ob seine
+#: Ankerpunkte dort wirklich angemeldet werden.
+ORTE = {
+    r"/": hauptansicht,
+    r"/einstellungen": lambda p, s: einstellungen(p, s, ft.UrlLauncher()),
+    r"/plan/([^/]+)": lambda p, s, plan_id: plan_view(p, s, s.plaene.laden(plan_id)),
+}
+
+
+def ansicht_bauen(page, state):
+    """Die Ansicht zur Route der Seite — ``None``, wenn `ORTE` sie nicht kennt."""
+    for muster, bauer in ORTE.items():
+        if (treffer := re.fullmatch(muster, page.route)) is not None:
+            return bauer(page, state, *treffer.groups())
+    return None
 
 
 @pytest.fixture(autouse=True)
@@ -67,7 +82,7 @@ def page(state):
 
     def zeichnen() -> None:
         tutorial_ui.vor_dem_bauen(p, state)
-        p.views = [ORTE[p.route](p, state)] if p.route in ORTE else [ft.View(route=p.route)]
+        p.views = [ansicht_bauen(p, state) or ft.View(route=p.route)]
         tutorial_ui.nach_dem_bauen(p, state)
 
     async def push_route(route: str) -> None:
@@ -199,6 +214,18 @@ def test_reste_eines_abgebrochenen_tutorials_gehen_beim_start_der_app(page, stat
     assert state.tutorial.ordner.exists()
 
 
+def test_gefuehrt_in_einen_reiter_stellt_dessen_unterreiter(page, state) -> None:
+    """Der Unterreiter steht noch vom letzten Besuch woanders — angekommen ist man trotzdem."""
+    tutorial = next(t for t in tu.laden() if t.id == "uebungen_plaene_kurse")
+    lauf(tutorial_ui.starten(page, state, tutorial))
+    state.uebungen_tab = 2  # zuletzt bei den Kursen gewesen
+    state.reiter = "uebungen"  # der Tipp auf „Übungen“ in der Navigationsleiste
+    state.neu_zeichnen()
+    assert state.tutorial.lauf.index == 1 and state.tutorial.am_ort
+    assert state.uebungen_tab == 0
+    lauf(tutorial_ui.beenden(page, state, fertig=False))
+
+
 def test_ende_wartet_solange_im_tutorial_etwas_laeuft(page, state) -> None:
     """Was im Tutorial gestartet wurde, schriebe nach dem Tausch in die Daten der Person."""
     eigene_db = state.con
@@ -243,7 +270,7 @@ def test_jeder_ankerpunkt_der_dateien_meldet_sich_an_seinem_ort(page, state) -> 
         lauf(tutorial_ui.starten(page, state, tutorial))
         for i, schritt in enumerate(tutorial.schritte):
             stelle = f"{tutorial.id}, Schritt {i + 1}"
-            assert page.route in ORTE, f"{stelle}: für {page.route} fehlt der Bauer in ORTE"
+            assert ansicht_bauen(page, state), f"{stelle}: für {page.route} fehlt der Bauer in ORTE"
             assert state.tutorial.am_ort, f"{stelle}: die App steht woanders"
             if schritt.anker:
                 name = state.tutorial.anker_name()

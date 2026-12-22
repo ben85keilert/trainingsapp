@@ -156,6 +156,7 @@ from trainingsapp.core.zaehlen import ENDE_ABGEHAKT
 from trainingsapp.ui import einheit as einheit_ui
 from trainingsapp.ui import marken, navigation, uebung_lauf
 from trainingsapp.ui import plan_ablauf as plan_ablauf_ui
+from trainingsapp.ui import tutorial as tutorial_ui
 from trainingsapp.ui.components import einzel_seite, medien_stellen, zaehl_stand
 from trainingsapp.ui.components import nach_fokus as nf
 from trainingsapp.ui.components.dialoge import Nachher, obersten_schliessen, schliessen
@@ -2445,7 +2446,15 @@ def plan_view(
             if x
         )
         # Der Schalter „▶ öffnet den Fokus“ steht über dem ▶ der Uhr-Zeile (P145)
-        rechts = [fokus_schalter()] if t.uhr.zeile is not None else []
+        rechts = (
+            [tutorial_ui.anker(state, "ueben.fokus", fokus_schalter(), radius=20)]
+            if t.uhr.zeile is not None
+            else []
+        )
+        # Ankerpunkte der Tutorials: „ueben.uhr“, „ueben.werkzeuge“, „ueben.eintragen“ …
+        uhr_zeile = (
+            tutorial_ui.anker(state, "ueben.uhr", t.uhr.zeile) if t.uhr.zeile is not None else None
+        )
         einzel_kopf.content = einzel_seite.fester_kopf(
             einzel_seite.kopf(
                 uebungsbild(
@@ -2460,31 +2469,54 @@ def plan_view(
                 untertitel,
                 rechts,
             ),
-            [z for z in (t.uhr.zeile, t.zaehl) if z is not None],
+            [z for z in (uhr_zeile, t.zaehl) if z is not None],
         )
         einzel_kopf.visible = True
         mengen_teile = parameter_abschnitte(item, uebung)
         ausfuehrung = ausfuehrung_abschnitt(item, uebung, t.st, None)
         # Die Werkzeugzeile zuerst, direkt unter der festen Uhr (Ben, 12.11.2026, P190)
         karten: list[ft.Control] = [
-            einzel_seite.verwalten_zeile(einzel_verwalten(item, uebung, t.st))
+            tutorial_ui.anker(
+                state,
+                "ueben.werkzeuge",
+                einzel_seite.verwalten_zeile(einzel_verwalten(item, uebung, t.st)),
+            )
         ]
         if ausfuehrung is not None:
             karten.append(einzel_seite.bereich(ausfuehrung, einzel_seite.AUSFUEHRUNG))
         karten.append(
-            einzel_seite.eintragen_karte(
-                "EINTRAGEN",
-                _mit_linien([bauen() for _, _, bauen in mengen_teile]),
-                # Wohin der nächste Wert geht — nur, wo es Werte gibt
-                ziel_hinweis(item, uebung, t.st)
-                if mengen_teile or ausfuehrung is not None
-                else None,
-                einzel_seite.aktionszeile(
-                    [*([t.geplant] if t.geplant is not None else []), t.abhaken, *t.uhr.knoepfe]
+            tutorial_ui.anker(
+                state,
+                "ueben.eintragen",
+                einzel_seite.eintragen_karte(
+                    "EINTRAGEN",
+                    _mit_linien([bauen() for _, _, bauen in mengen_teile]),
+                    # Wohin der nächste Wert geht — nur, wo es Werte gibt
+                    ziel_hinweis(item, uebung, t.st)
+                    if mengen_teile or ausfuehrung is not None
+                    else None,
+                    tutorial_ui.anker(
+                        state,
+                        "ueben.abhaken",
+                        einzel_seite.aktionszeile(
+                            [
+                                *([t.geplant] if t.geplant is not None else []),
+                                t.abhaken,
+                                *t.uhr.knoepfe,
+                            ]
+                        ),
+                    ),
                 ),
+                radius=14,
             )
         )
-        karten.append(einzel_seite.bereich(geleistet_tafel(uebung, item, t.st), einzel_seite.HEUTE))
+        karten.append(
+            tutorial_ui.anker(
+                state,
+                "ueben.geleistet",
+                einzel_seite.bereich(geleistet_tafel(uebung, item, t.st), einzel_seite.HEUTE),
+            )
+        )
         return einzel_seite.spalte(karten, einzel_seite.OHNE_PLAN if einzel else None)
 
     def block(index: int, item: PlanItem) -> ft.Control:
@@ -3323,8 +3355,8 @@ def plan_view(
                     spacing=0,
                     controls=[
                         workout_hinweis(),
-                        uebmodus_zeile(),
-                        pfeile_halter,
+                        tutorial_ui.anker(state, "ueben.art", uebmodus_zeile(), radius=20),
+                        tutorial_ui.anker(state, "ueben.wechsel", pfeile_halter),
                         einzel_kopf,
                         liste,
                         griff_halter,

@@ -48,6 +48,7 @@ from trainingsapp.config import app_version, ist_aktiv, web_verweise
 from trainingsapp.core.anhaenge import groesse_text
 from trainingsapp.core.darstellung import HELLIGKEITEN
 from trainingsapp.core.eintraege import OFFEN_WAHL
+from trainingsapp.ui import tutorial as tutorial_ui
 from trainingsapp.ui.components.karte import karte, titel
 from trainingsapp.ui.components.layout import sicher
 from trainingsapp.ui.components.links import oeffnen as link_oeffnen
@@ -169,6 +170,16 @@ MESSEN = "Messen"
 INHALTE = "Inhalte und Daten"
 APP = "App"
 RECHTLICHES = "Rechtliches"
+#: Ankerpunkte der Gruppen für die Tutorials (`ui/tutorial.py`): „einstellungen.ueben“ …
+ANKER = {
+    EINSTIEG: "einstieg",
+    PERSON: "person",
+    UEBEN: "ueben",
+    MESSEN: "messen",
+    INHALTE: "inhalte",
+    APP: "app",
+    RECHTLICHES: "rechtliches",
+}
 
 #: Das Menü in seiner Reihenfolge: erst wer, dann was man täglich tut, dann die Messung,
 #: dann Inhalte und Daten, zuletzt die App selbst
@@ -281,7 +292,13 @@ def einstellungen(page: ft.Page, state: AppState, browser: ft.UrlLauncher) -> ft
                 ft.Column(
                     spacing=12,
                     controls=[
-                        karte(titel(name), *zeilen, abstand=0) for name, zeilen in gruppen.items()
+                        tutorial_ui.anker(
+                            state,
+                            f"einstellungen.{ANKER[name]}",
+                            karte(titel(name), *zeilen, abstand=0),
+                            radius=16,
+                        )
+                        for name, zeilen in gruppen.items()
                     ],
                 ),
                 expand=False,

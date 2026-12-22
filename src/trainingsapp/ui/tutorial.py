@@ -515,8 +515,20 @@ def vor_dem_bauen(page: Any, state: AppState) -> None:
     hier = app_ort(page, state)
     if not t.lauf.letzter:
         danach = t.lauf.tutorial.ort(t.lauf.index + 1, t.platzhalter)
-        gefuehrt = s.art == tu.ZIEL and danach.passt(hier) and not t.ort().passt(hier)
+        jetzt = t.ort()
+        # Im anderen Reiter angekommen, nur sein Unterreiter steht noch vom letzten Besuch:
+        # Das Ziel ist erreicht, der Unterreiter des nächsten Schritts wird gestellt
+        reiter_da = (
+            hier.route == "/"
+            and danach.route == "/"
+            and bool(danach.reiter)
+            and danach.reiter == hier.reiter
+            and danach.reiter != jetzt.reiter
+        )
+        gefuehrt = s.art == tu.ZIEL and not jetzt.passt(hier) and (danach.passt(hier) or reiter_da)
         if gefuehrt or tu.erreicht(s.weiter, hier.route, t.platzhalter):
+            if gefuehrt:
+                _ort_setzen(state, danach)
             t.lauf.weiter()
             t.band = t.lauf.schritt.band
     t.am_ort = _am_ort(page, state, t)

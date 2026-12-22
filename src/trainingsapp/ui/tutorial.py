@@ -45,7 +45,12 @@ und Platz; sonst zeichnet ein Schrittwechsel die Ansicht neu (`AppState.neu_zeic
 Anker melden sich dabei neu an.
 
 **Am Ende** (`ende_karte`): Die Person ist wieder bei ihren Daten, eine Karte zeigt den Weg
-durch alle Tutorials und bietet das nächste an — erst, wenn die Ansicht wieder steht.
+durch alle Tutorials und bietet das nächste an — erst, wenn die Ansicht wieder steht. Läuft im
+Tutorial noch etwas, das die Person im freien Schritt gestartet hat (`_anhalten`), wartet das
+Ende: Es schriebe nach dem Tausch in ihre Daten.
+
+**Spät gefüllte Ansichten** (`nachgemeldet`): Die Auswertung einer Messung baut ihren Inhalt
+erst nach dem Lesen der Datei; sie meldet ihre Ankerpunkte nach, dann liegt die Sperre neu.
 """
 
 from __future__ import annotations

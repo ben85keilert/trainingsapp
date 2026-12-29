@@ -1,7 +1,17 @@
 """Web-Fassung bauen — die App als statische Seite (Flutter zeichnet, Python über Pyodide).
 
-    uv run python scripts/web_bauen.py --basis /            # Wurzel einer Adresse — und lokal
-    uv run python scripts/web_bauen.py --basis /<ordner>/   # Unterordner eines Servers
+Ein Aufruf mit einer Angabe, der Basisadresse — welche, hängt davon ab, wo die Seite liegen wird:
+
+- **Seite der Praxis:** nicht von Hand bauen — das Upload-Skript der Praxis ruft dieses Skript
+  selbst auf (``--basis /``, siehe „Hochladen“ unten).
+- **Lokal ansehen:**
+
+      uv run python scripts/web_bauen.py --basis /
+      uv run flet serve dist/web
+
+- **Eigener Server, Seite in einem Unterordner:**
+
+      uv run python scripts/web_bauen.py --basis /<ordner>/
 
 Ergebnis: ``dist/web/`` — ein Ordner mit ``index.html``, den jeder Webserver ausliefern kann,
 und darin ``stand.json`` (Version, Commit, Basisadresse; das Upload-Skript der Praxis prüft sie).

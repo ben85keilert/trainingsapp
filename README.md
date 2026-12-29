@@ -171,65 +171,103 @@ Python läuft über Pyodide im Browser). Ein Server liefert nur Dateien aus; die
 Daten bleiben im Browser des Geräts. Gedacht als Demo und für schnelles Üben
 ohne Installation — was dort anders ist, steht in `docs/plan_web.md`.
 
-**Bauen** — immer über das Skript, nie mit `flet build web` direkt (es baut ohne
-fremde Server, lagert Inline-Skripte aus, legt Schriften ein und prüft, dass im
-App-Archiv keine Daten dieses Rechners liegen). Dauert rund drei Minuten:
+Es gibt drei Fälle. Für die Seite der Praxis und für lokal ist die Basisadresse
+immer `/`; einen Unterordner braucht nur, wer die Seite auf einem anderen Server
+unter einem Pfad ablegt (Fall C).
+
+| Fall | Befehl |
+|---|---|
+| A — neue Fassung auf die Seite der Praxis | `./hochladen-trainingswebapp.sh` im Homepage-Repo — **baut selbst** |
+| B — nur lokal ansehen | `uv run python scripts/web_bauen.py --basis /` |
+| C — eigener Server, Seite in einem Unterordner | `uv run python scripts/web_bauen.py --basis /<ordner>/` |
+
+Gebaut wird immer über `scripts/web_bauen.py`, nie mit `flet build web` direkt
+(das Skript baut ohne fremde Server, lagert Inline-Skripte aus, legt Schriften
+ein und prüft, dass im App-Archiv keine Daten dieses Rechners liegen). Ein Build
+dauert rund drei Minuten und landet in `dist/web/` (`index.html`, `stand.json`
+mit Version, Commit, Basisadresse, Prüfergebnissen).
+
+### A — Seite der Praxis: bauen und hochladen
+
+Die Seite liegt an der Wurzel von `https://trainingsapp.osteo-ebert.de/`. Das
+Upload-Skript gehört nicht zu diesem Repo; es liegt im privaten Repo der
+Homepage (`trainingsapp-web/hochladen-trainingswebapp.sh`, Anleitung dort:
+`docs/runbooks/trainingsapp-web.md`). **Es ruft das Bauskript selbst auf**
+(`--basis /`), wenn der vorhandene Build nicht zum Stand passt — von Hand bauen
+ist hier nicht nötig.
+
+1. **Hier:** alles committet und gepusht, CI grün. `../hrv-core` und
+   `../hrv-watch` stehen auf dem Commit der `.ref`-Dateien.
+
+   ```bash
+   git status --short                  # leer
+   gh run list --workflow CI --commit "$(git rev-parse HEAD)"
+   ```
+
+2. **Probelauf** im Homepage-Repo — baut wenn nötig, prüft den Build
+   (Basisadresse, keine fremden Server, App-Archiv ohne Daten) und zeigt, was
+   übertragen würde; es wird nichts übertragen. Gefragt wird nur am Anfang, im
+   Terminal: die Passphrase des Schlüssels (und beim Hochladen eine Rückfrage,
+   falls der Stand nicht sauber und gepusht ist).
+
+   ```bash
+   cd ../Homepage/trainingsapp-web
+   ./hochladen-trainingswebapp.sh --probe
+   ```
+
+3. **Hochladen** — der Build aus Schritt 2 wird wiederverwendet. Übertragen
+   wird per rsync mit `--delete`: Auf dem Server liegt danach genau dieser Build.
+
+   ```bash
+   ./hochladen-trainingswebapp.sh
+   ```
+
+4. **Prüfen:** Version und Commit müssen die neuen sein; im Browser die Konsole
+   ansehen (keine Zeile „Refused to …“, keine fremde Domain).
+
+   ```bash
+   curl -s https://trainingsapp.osteo-ebert.de/stand.json
+   ```
+
+Weitere Aufrufe: `--neu-bauen` baut auch dann, wenn der Build schon passt;
+`--sperren` leert den Ordner auf dem Server. Scheitert das Übertragen, einfach
+noch einmal aufrufen — gebaut wird dann nicht erneut.
+
+Ändert die neue Fassung, was die Seite im Browser ablegt oder wohin sie sich
+verbindet (Speichern, Pakete laden): **erst** die angepasste
+Datenschutzerklärung veröffentlichen, **dann** die App.
+
+Das Standardpaket bringt die Web-Fassung im Build mit (`data/seed/`) — ein
+neuer Seed erreicht den Browser erst mit dem nächsten Hochladen.
+
+### B — nur lokal ansehen
 
 ```bash
-uv run python scripts/web_bauen.py --basis /            # Seite liegt an der Wurzel einer Adresse
-uv run python scripts/web_bauen.py --basis /<ordner>/   # Seite liegt in einem Unterordner
-uv run flet serve dist/web                              # lokal ansehen (nur mit --basis /)
+uv run python scripts/web_bauen.py --basis /
+uv run flet serve dist/web
 ```
 
-Ergebnis: `dist/web/` mit `index.html` und `stand.json` (Version, Commit,
-Basisadresse, Prüfergebnisse).
+Aus einem Arbeitsbaum mit uncommitteten Änderungen geht das auch; das Skript
+vermerkt es in `stand.json`, und das Upload-Skript baut vor dem Hochladen neu.
 
-**Die Basisadresse (`--basis`)** ist der Pfad, unter dem die Seite später im
-Browser steht — nicht der Ordner auf dem Server und nicht die ganze Adresse:
+### C — eigener Server
+
+`--basis` ist der Pfad, unter dem die Seite später im Browser steht — nicht der
+Ordner auf dem Server und nicht die ganze Adresse:
 
 | Die Seite steht unter | `--basis` |
 |---|---|
 | `https://beispiel.de/` | `/` |
 | `https://beispiel.de/training/` | `/training/` |
-| lokal mit `flet serve` | `/` |
 
 Sie beginnt und endet mit „/“ (sonst nur Buchstaben, Ziffern, `-`, `_`) und ist
 fest in den Build eingebaut. Stimmt sie nicht, bleibt die Seite weiß (404 auf
-`canvaskit/…` und `pyodide/…`); zieht die Seite um, wird neu gebaut.
+`canvaskit/…` und `pyodide/…`); zieht die Seite um, wird neu gebaut. Ein Build
+mit Unterordner lässt sich nicht mit `flet serve` ansehen.
 
-**Die Web-Fassung der Praxis** liegt an der Wurzel von
-`https://trainingsapp.osteo-ebert.de/`, also `--basis /`. (Bis 14.11.2026 lag
-sie zur Probe unter `/app/<zufallsname>/` — das gilt nicht mehr.)
-
-**Hochladen** gehört nicht zu diesem Repo: Skript und Anleitung liegen beim
-Server der Praxis (privates Repo der Homepage,
-`trainingsapp-web/hochladen-trainingswebapp.sh`). Das Skript ruft dieses
-Bauskript selbst auf (`--basis /`), wenn der vorhandene Build nicht zum Stand
-passt. Der Ablauf für eine neue Fassung:
-
-1. Hier einen **committeten und gepushten** Stand mit grüner CI;
-   `../hrv-core` und `../hrv-watch` stehen auf dem Commit der `.ref`-Dateien.
-2. Im Homepage-Repo: `cd trainingsapp-web && ./hochladen-trainingswebapp.sh --probe`
-   — fragt zuerst (Passphrase des Schlüssels im Terminal), baut wenn nötig,
-   prüft den Build (Basisadresse, keine fremden Server, App-Archiv ohne Daten)
-   und zeigt, was übertragen würde.
-3. `./hochladen-trainingswebapp.sh` — überträgt per rsync mit `--delete`; auf
-   dem Server liegt danach genau dieser Build.
-4. Prüfen: `curl -s https://trainingsapp.osteo-ebert.de/stand.json` zeigt
-   Version und Commit, die online sind; im Browser die Konsole ansehen (keine
-   Zeile „Refused to …“, keine fremde Domain).
-
-Das Standardpaket bringt die Web-Fassung im Build mit (`data/seed/`) — ein
-neuer Seed erreicht den Browser erst mit dem nächsten Hochladen.
-
-Ändert die neue Fassung, was die Seite im Browser ablegt oder wohin sie sich
-verbindet (Speichern, Pakete laden): **erst** die angepasste
-Datenschutzerklärung veröffentlichen, **dann** die App. Sperren:
-`./hochladen-trainingswebapp.sh --sperren` leert den Ordner auf dem Server.
-
-Wer die Seite auf einen eigenen Server legt, braucht das Upload-Skript nicht:
-Der Inhalt von `dist/web/` ist alles. Der Server sollte keine Auffangregel auf
-`index.html` brauchen — die App baut ihre Adressen mit „#“ (`/#/einstellungen`).
+Das Upload-Skript braucht es dafür nicht: Der Inhalt von `dist/web/` ist alles.
+Der Server sollte keine Auffangregel auf `index.html` brauchen — die App baut
+ihre Adressen mit „#“ (`/#/einstellungen`).
 
 ---
 
